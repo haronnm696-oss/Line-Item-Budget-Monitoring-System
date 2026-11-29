@@ -314,6 +314,8 @@ class ProjectLeaderService
                 'id' => $project->id,
                 'code' => $project->code,
                 'title' => $project->title,
+                // LIB (Form B) approval: draft | submitted | approved | returned.
+                'lib_status' => $project->libStatus(),
                 'funder' => $project->fundingAgency ? ($project->fundingAgency->acronym ?: $project->fundingAgency->name) : null,
                 // The counterpart's owner (Form B field, else the IMPLEMENTING_AGENCY setting).
                 'implementing_agency' => ProjectFinancialService::implementingAgencyName($project),

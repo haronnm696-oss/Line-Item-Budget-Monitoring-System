@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { budgetCheckText, grantCheckText, libApproved, libBannerText, libCard, libStatusPill, LIB_NOT_APPROVED, moneyLockHint } from './libStatus.js';
+import { budgetCheckText, grantCheckText, libApproved, libBannerText, libCard, libPageView, libStatusPill, LIB_NOT_APPROVED, moneyLockHint } from './libStatus.js';
 
 test('the grant amount and total budget lock while the LIB is Submitted or Approved', () => {
   assert.match(moneyLockHint({ status: 'submitted' }), /Return the LIB to change it/);
@@ -20,10 +20,21 @@ test('allocated total against the total budget', () => {
 
 const peso = (value) => `₱${Number(value).toFixed(2)}`;
 
-test('only an approved LIB (or an older row without the field) allows recording', () => {
+test('the Line-item budget page: editor for Draft / Returned, read-only Form B for Submitted, balances for Approved', () => {
+  // A Draft project with zero line items gets the editor, not the empty balances table.
+  assert.equal(libPageView('draft'), 'editor');
+  assert.equal(libPageView('returned'), 'editor');
+  assert.equal(libPageView('submitted'), 'readonly');
+  assert.equal(libPageView('approved'), 'balances');
+  // Unknown (still loading): nothing is guessed, and never "approved".
+  assert.equal(libPageView(undefined), null);
+  assert.equal(libPageView(''), null);
+});
+
+test('only an approved LIB allows recording; a missing status is never read as approved', () => {
   assert.equal(libApproved({ lib_status: 'approved' }), true);
-  assert.equal(libApproved({}), true);
-  assert.equal(libApproved(null), true);
+  assert.equal(libApproved({}), false);
+  assert.equal(libApproved(null), false);
   for (const status of ['draft', 'submitted', 'returned']) {
     assert.equal(libApproved({ lib_status: status }), false, status);
   }

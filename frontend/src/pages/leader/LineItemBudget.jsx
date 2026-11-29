@@ -8,7 +8,7 @@ import ProgramPill from '../../components/program/ProgramPill';
 import { formatPct, peso } from '../../components/money';
 import Tip from '../../components/Tip';
 import { LibEditor, LibPill } from '../../components/projects/LibSection';
-import { libApproved } from '../../lib/libStatus';
+import { libPageView } from '../../lib/libStatus';
 
 const GROUPS = [
   ['PS', 'Personal Services (PS)'],
@@ -37,15 +37,19 @@ function Cells({ row }) {
 }
 
 /**
- * Line-item budget. Until the LIB is approved, the Project Leader prepares
- * it here (LibEditor: Form B, Add / Edit / Remove, Submit for approval).
- * Once approved: allocated, spent (verified), pending and available per
- * line item, from the balancing query (ProjectFinancialService::balancing),
- * grouped by PS and MOOE with subtotals and the total.
+ * Line-item budget. The view follows the LIB status from GET
+ * /projects/:id/lib (libPageView), never a guess: Draft or Returned, the
+ * Project Leader prepares it here (LibEditor: Form B, Add / Edit / Remove,
+ * Submit for approval), also with no line items yet; Submitted, the same
+ * Form B read-only. Approved: allocated, spent (verified), pending and
+ * available per line item, from the balancing query
+ * (ProjectFinancialService::balancing), grouped by PS and MOOE.
  */
 export default function LineItemBudget() {
   const picker = useAssignedProject();
-  const approved = libApproved(picker.project);
+  const lib = useApiData(picker.projectId ? ENDPOINTS.lib(picker.projectId) : null);
+  const view = libPageView(lib.data?.lib?.status);
+  const approved = view === 'balances';
   const url = picker.projectId && approved ? ENDPOINTS.balancing(picker.projectId) : null;
   const balancing = useApiData(url);
   const rows = Array.isArray(balancing.data?.line_items) ? balancing.data.line_items : [];
@@ -62,12 +66,14 @@ export default function LineItemBudget() {
             <p className="program-sub">{`${picker.project.title} · ${picker.project.code}`}</p>
           )}
         </div>
-        {picker.project && approved && <LibPill status="approved" />}
+        {picker.project && approved && <LibPill status={lib.data.lib.status} />}
       </div>
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
+        <LoadState state={lib} loadingText="Loading the Line-Item Budget…">
         {!approved ? (
-          <LibEditor projectId={picker.projectId} onChanged={picker.state.retry} />
+          // Draft / Returned: editable; Submitted: read-only (LibEditor reads lib.can_edit).
+          view && <LibEditor projectId={picker.projectId} state={lib} onChanged={picker.state.retry} />
         ) : (
         <LoadState state={balancing} loadingText="Loading line items…" emptyText="No line items yet." isEmpty={rows.length === 0}>
           <section className="program-card">
@@ -129,6 +135,7 @@ export default function LineItemBudget() {
           </section>
         </LoadState>
         )}
+        </LoadState>
       </LoadState>
     </div>
   );

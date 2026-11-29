@@ -23,8 +23,21 @@ test('line items use the Project Leader routes, not the old Program Leader ones'
   assert.equal(ENDPOINTS.programLineItem, undefined);
 });
 
+test('the Line-item budget page follows the status from GET /projects/:id/lib, not the project list', () => {
+  assert.match(leaderPage, /const lib = useApiData\(picker\.projectId \? ENDPOINTS\.lib\(picker\.projectId\) : null\);/);
+  assert.match(leaderPage, /const view = libPageView\(lib\.data\?\.lib\?\.status\);/);
+  assert.match(leaderPage, /const approved = view === 'balances';/);
+  assert.doesNotMatch(leaderPage, /libApproved\(/);
+  // The editor gets the same response (no second request, no other status).
+  assert.match(leaderPage, /<LibEditor projectId=\{picker\.projectId\} state=\{lib\}/);
+  // The old read-only empty text is gone everywhere.
+  for (const path of ['./leader/LineItemBudget.jsx', '../components/projects/LibSection.jsx']) {
+    assert.doesNotMatch(source(path), /The Program Leader adds them/, path);
+  }
+});
+
 test('the Project Leader sees the Form B editor and Submit for approval until the LIB is approved', () => {
-  assert.match(leaderPage, /!approved \? \(\s*<LibEditor/);
+  assert.match(leaderPage, /!approved \? \(\s*\/\/[^\n]*\n\s*view && <LibEditor/);
   // Editor: Add line item and Submit only while it can be edited (Draft / Returned).
   assert.match(lib, /\{canEdit && <button[^\n]*?>Add line item<\/button>\}/);
   assert.match(lib, /\{canEdit && \(\s*<button[^>]*disabled=\{!lib\.can_submit\}[\s\S]*?Submit for approval/);
