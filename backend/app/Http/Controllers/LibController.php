@@ -13,6 +13,7 @@ use App\Support\LineItemComputation;
 use App\Support\MoneyInput;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * The Line-Item Budget (Form B) of a project: the Project Leader adds, edits
@@ -38,15 +39,23 @@ class LibController extends Controller
         ]);
     }
 
-    /** POST /api/projects/{project}/lib/submit (JSON, or multipart with file: the signed Form B). */
+    public const NO_FILE_MESSAGE = 'The LIB no longer takes an uploaded file: the line items you entered are the Form B. Submit without a file.';
+
+    /**
+     * POST /api/projects/{project}/lib/submit: { note? }. The encoded line
+     * items are the Form B, so a file is refused (older requests keep the
+     * signed Form B they were sent with).
+     */
     public function submit(Request $request, Project $project)
     {
+        if ($request->hasFile('file') || $request->filled('file')) {
+            throw ValidationException::withMessages(['file' => self::NO_FILE_MESSAGE]);
+        }
         $request->validate([
             'note' => ['nullable', 'string', 'max:2000'],
-            'file' => array_merge(['nullable'], array_slice(DocumentController::fileRules(), 1)),
-        ], DocumentController::fileMessages('file'));
+        ]);
 
-        $this->lib->submit($project, $request->input('note'), $request->file('file'), $request->user());
+        $this->lib->submit($project, $request->input('note'), $request->user());
 
         return response()->json([
             'message' => 'LIB submitted to the Program Leader for approval.',

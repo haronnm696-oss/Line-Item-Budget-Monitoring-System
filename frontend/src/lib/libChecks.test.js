@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  amountOrDash, checkTile, formBSummary, fullFormBPath, groupLabel,
-  libCheckTiles, relativeDays, sectionTotal, toggleGroup,
+  amountOrDash, checkTile, formBFull, formBSummary, groupLabel, itemComputationText,
+  libCheckTiles, libNoteText, relativeDays, sectionTotal,
 } from './libChecks.js';
 
 const peso = (n) => `₱${Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -81,14 +81,35 @@ test('the summary has one row per section and per expense group, with item count
   assert.deepEqual(formBSummary(null), { sections: [], itemCount: 0, grandTotal: null });
 });
 
-test('groups start collapsed; a click expands one and a second click collapses it', () => {
-  const start = new Set();
-  const opened = toggleGroup(start, 'PS|direct|Honoraria');
-  assert.equal(start.size, 0, 'the previous state is not changed');
-  assert.equal(opened.has('PS|direct|Honoraria'), true);
-  const both = toggleGroup(opened, 'MOOE|direct|Supplies');
-  assert.deepEqual([...both].sort(), ['MOOE|direct|Supplies', 'PS|direct|Honoraria']);
-  assert.equal(toggleGroup(both, 'PS|direct|Honoraria').has('PS|direct|Honoraria'), false);
+test('the full Form B lists every item under category · cost type and expense group', () => {
+  const full = formBFull(formB);
+  assert.equal(full.itemCount, 5);
+  assert.equal(full.itemCount, formBSummary(formB).itemCount, 'the tab count matches the summary');
+  assert.deepEqual(full.blocks.map((block) => block.label), ['PS · Direct cost', 'MOOE · Direct', 'MOOE · Indirect']);
+  assert.deepEqual(full.blocks[0].groups.map((group) => group.name), ['Honoraria']);
+  // Sub-group items are included, in Form B order.
+  assert.deepEqual(full.blocks[0].groups[0].items.map((item) => item.name), ['Project Leader', 'RA 1', 'RA 2']);
+  assert.deepEqual(full.blocks.flatMap((b) => b.groups.flatMap((g) => g.items.map((i) => i.id))), [1, 2, 3, 4, 5]);
+  assert.deepEqual(full.grandTotal, formB.grand_total);
+  assert.deepEqual(formBFull(null), { blocks: [], itemCount: 0, grandTotal: null });
+});
+
+test('each item shows its computation: months, quarters or one time', () => {
+  assert.equal(itemComputationText({ quantity: 1, rate: 10000, rate_period: 'month', periods: 10 }, peso), '1 × ₱10,000.00 × 10 months');
+  assert.equal(itemComputationText({ quantity: 1, rate: 10000, rate_period: 'month', periods: 1 }, peso), '1 × ₱10,000.00 × 1 month');
+  assert.equal(itemComputationText({ quantity: 2, rate: 5000, rate_period: 'quarter', periods: 4 }, peso), '2 × ₱5,000.00 × 4 quarters');
+  assert.equal(itemComputationText({ quantity: 1, rate: 40000, rate_period: null, periods: null }, peso), '1 × ₱40,000.00 · one time');
+  // An older row with a count but no rate period.
+  assert.equal(itemComputationText({ quantity: 1, rate: 100, rate_period: null, periods: 3 }, peso), '1 × ₱100.00 × 3');
+  // Saved without a computation: no line.
+  assert.equal(itemComputationText({ quantity: null, rate: null }, peso), null);
+});
+
+test('the LIB note line is hidden when empty or the automatic text', () => {
+  assert.equal(libNoteText('Based on the MOA.'), 'Based on the MOA.');
+  assert.equal(libNoteText('  '), null);
+  assert.equal(libNoteText(null), null);
+  assert.equal(libNoteText('Line-Item Budget (Form B) submitted for approval.'), null);
 });
 
 test('zero amounts show a dash', () => {
@@ -101,10 +122,6 @@ test('PS / MOOE totals for the submit dialog', () => {
   assert.equal(sectionTotal(formB, 'PS'), 300);
   assert.equal(sectionTotal(formB, 'MOOE'), 200);
   assert.equal(sectionTotal(null, 'PS'), 0);
-});
-
-test('"Open full Form B" goes to the project page Form B (an existing route)', () => {
-  assert.equal(fullFormBPath(7), '/program-projects/7#form-b');
 });
 
 test('relative time for the header line', () => {

@@ -9,7 +9,6 @@ import { formatDateTime } from '../../lib/datetime';
 import { peso } from '../money';
 import ProgramPill from '../program/ProgramPill';
 import FormBTable from './FormBTable';
-import FileField from '../FileField';
 import LoadState from '../LoadState';
 import { Dialog, Field, LineItemDialog, RemoveDialog } from '../program/ProjectSetup';
 
@@ -96,26 +95,23 @@ export function LibSummary({ lib, labels, onSubmit }) {
 
 /**
  * Submit for approval: the two checks (funder vs MOA grant, allocated vs
- * total budget), an optional note and the signed Form B. `formB` gives the
- * PS / MOOE totals; `projectCode` the eyebrow.
+ * total budget) and an optional note. No file: the encoded line items are
+ * the Form B. `formB` gives the PS / MOOE totals; `projectCode` the eyebrow.
  */
 function SubmitLibDialog({ projectId, projectCode, lib, formB, onClose, onSaved }) {
   const [note, setNote] = useState('');
-  const [file, setFile] = useState(null);
-  const [fileProblem, setFileProblem] = useState(null);
-  const [preparing, setPreparing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [errors, setErrors] = useState({});
 
   async function send(event) {
     event.preventDefault();
-    if (busy || preparing || fileProblem) return;
+    if (busy) return;
     setBusy(true);
     setError('');
     setErrors({});
     try {
-      const data = await submitLib(projectId, note.trim(), file);
+      const data = await submitLib(projectId, note.trim());
       onSaved(data?.message ?? 'LIB submitted to the Program Leader for approval.');
     } catch (failure) {
       setErrors(fieldErrors(failure));
@@ -155,21 +151,10 @@ function SubmitLibDialog({ projectId, projectCode, lib, formB, onClose, onSaved 
         <Field id="lib-submit-note" label="Note to the Program Leader (optional)" error={errors.note}>
           {(a11y) => <textarea {...a11y} className="program-textarea" value={note} maxLength={2000} disabled={busy} placeholder="e.g. Based on the MOA signed on January 15, 2026." onChange={(event) => setNote(event.target.value)} />}
         </Field>
-        <div className="program-field">
-          <FileField
-            id="lib-submit-file"
-            variant="drop"
-            label="Signed Form B (optional)"
-            disabled={busy}
-            onPreparing={setPreparing}
-            onChange={(prepared, problem) => { setFile(prepared); setFileProblem(problem); }}
-          />
-          {(fileProblem || errors.file) && <p className="program-error" role="alert">{fileProblem || errors.file}</p>}
-        </div>
         <p className="pu-hint">You can't edit line items while the Program Leader reviews the LIB.</p>
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
-          <button type="submit" className="program-btn primary" disabled={busy || preparing || Boolean(fileProblem)}>{busy ? 'Submitting…' : 'Submit for approval'}</button>
+          <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Submitting…' : 'Submit for approval'}</button>
         </div>
       </form>
     </Dialog>

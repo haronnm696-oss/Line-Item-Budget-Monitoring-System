@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { assignToProject, fetchProgramProject } from '../../api/program';
 import { ENDPOINTS } from '../../api/endpoints';
@@ -72,15 +72,6 @@ export default function ProgramProjectDetail() {
       });
     return () => { alive = false; };
   }, [id, reloadKey]);
-
-  // #form-b (the LIB review's "Open full Form B"): scroll to the Form B card
-  // once the project has loaded, once per project (not again after a reload).
-  const scrolledFor = useRef(null);
-  useEffect(() => {
-    if (location.hash !== '#form-b' || !data || scrolledFor.current === id) return;
-    scrolledFor.current = id;
-    document.getElementById('form-b')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [data, id, location.hash]);
 
   const backLink = (
     <Link className="program-card-link pd-back" to={backTo}>← Back to projects</Link>
@@ -240,7 +231,7 @@ export default function ProgramProjectDetail() {
 
       <ProjectDocumentsSection projectId={project.id} />
 
-      <section className="program-card" id="form-b">
+      <section className="program-card">
         <div className="program-card-head">
           <div>
             <div className="program-card-title">Line-item budget (Form B)</div>

@@ -68,11 +68,52 @@ export function formBSummary(formB) {
   return { sections, itemCount, grandTotal: formB?.grand_total ?? null };
 }
 
-/** Expand / collapse one group: a new Set with `key` toggled (all start collapsed). */
-export function toggleGroup(open, key) {
-  const next = new Set(open);
-  if (next.has(key)) next.delete(key); else next.add(key);
-  return next;
+/**
+ * The full Form B for the review modal's "Full Form B" tab: one block per
+ * category and cost type ("PS · Direct Cost"), its expense groups, and every
+ * line item of each group (sub-groups included, Form B order). Built from
+ * the same form_b as the summary, so the two tabs never disagree.
+ */
+export function formBFull(formB) {
+  const blocks = (formB?.sections ?? []).flatMap((section) => (section.cost_types ?? []).map((cost) => ({
+    key: `${section.type}|${cost.cost_type}`,
+    label: `${section.type} · ${cost.label ?? cost.cost_type}`,
+    totals: cost.subtotal ?? {},
+    groups: (cost.groups ?? []).map((group) => ({
+      key: `${section.type}|${cost.cost_type}|${group.name}`,
+      name: group.name,
+      totals: group.subtotal ?? {},
+      items: groupItems(group),
+    })),
+  })));
+  const itemCount = blocks.reduce((sum, block) => sum + block.groups.reduce((n, group) => n + group.items.length, 0), 0);
+  return { blocks, itemCount, grandTotal: formB?.grand_total ?? null };
+}
+
+const filled = (value) => value !== null && value !== undefined && String(value).trim() !== '';
+
+/**
+ * The computation under a line item's name: "1 × ₱10,000.00 × 10 months",
+ * "2 × ₱5,000.00 × 4 quarters", "1 × ₱40,000.00 · one time". Null when the
+ * item was saved without a quantity and rate (older rows).
+ */
+export function itemComputationText(item, formatPeso) {
+  if (!filled(item?.quantity) || !filled(item?.rate)) return null;
+  const text = `${Math.trunc(Number(item.quantity))} × ${formatPeso(Number(item.rate))}`;
+  const periods = filled(item.periods) ? Math.trunc(Number(item.periods)) : 1;
+  if (item.rate_period === 'month') return `${text} × ${periods} ${periods === 1 ? 'month' : 'months'}`;
+  if (item.rate_period === 'quarter') return `${text} × ${periods} ${periods === 1 ? 'quarter' : 'quarters'}`;
+  // Older rows may have a count without a rate period.
+  return periods > 1 ? `${text} × ${periods}` : `${text} · one time`;
+}
+
+/** The text the server stores when the Project Leader leaves the note empty. */
+export const LIB_DEFAULT_NOTE = 'Line-Item Budget (Form B) submitted for approval.';
+
+/** The Project Leader's note on a LIB request, or null (empty or the automatic text). */
+export function libNoteText(justification) {
+  const text = String(justification ?? '').trim();
+  return text === '' || text === LIB_DEFAULT_NOTE ? null : text;
 }
 
 /** "Honoraria · 4 items". */
@@ -101,9 +142,4 @@ export function relativeDays(since, now = Date.now()) {
   if (days === 0) return 'today';
   if (days === 1) return 'yesterday';
   return `${days} days ago`;
-}
-
-/** The Program Leader's read-only Form B: the project page's Form B card. */
-export function fullFormBPath(projectId) {
-  return `/program-projects/${projectId}#form-b`;
 }

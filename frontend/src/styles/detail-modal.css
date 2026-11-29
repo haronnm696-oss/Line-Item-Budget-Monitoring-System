@@ -85,9 +85,14 @@
 .dm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-left:auto}
 .dm-actions .program-btn{min-height:44px}
 
-/* LIB review: tighter body so it fits a 768px-tall screen; only the body scrolls */
+/* LIB review: fixed size (no jump between the Summary and Full Form B tabs);
+   the header, note, tiles, tabs and footer stay put and only the table
+   area (.lib-tab-panel) scrolls. */
+.dm-lib{width:min(860px,94vw);height:min(88vh,860px)}
 .dm-lib .dm-head{padding-bottom:12px}
-.dm-lib .dm-body{gap:10px;padding-top:14px;padding-bottom:14px}
+.dm-lib .dm-body{gap:10px;padding-top:12px;padding-bottom:14px}
+.dm-lib .dm-body > *{flex-shrink:0}
+.dm-lib .dm-body > .lib-tab-panel{flex:1 1 auto}
 .dm-lib .dm-note{padding:8px 12px;font-size:13.5px}
 
 @keyframes dmFade{from{opacity:0}to{opacity:1}}

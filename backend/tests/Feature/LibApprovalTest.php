@@ -184,17 +184,48 @@ class LibApprovalTest extends TestCase
         $this->getJson($url)->assertOk()->assertJsonPath('setup.lib.money_locked', false);
     }
 
-    public function test_submit_creates_one_pending_lib_approval_with_the_signed_form_b(): void
+    public function test_submit_refuses_an_uploaded_file_the_line_items_are_the_form_b(): void
     {
         Storage::fake('local');
         $audit = AuditTrail::count();
-        $this->submit(['note' => 'Final LIB per the MOA.', 'file' => UploadedFile::fake()->create('form-b-signed.pdf', 50, 'application/pdf')])
+        $this->actingAs($this->projectLeader)->post("/api/projects/{$this->project->id}/lib/submit", [
+            'note' => 'Final LIB per the MOA.',
+            'file' => UploadedFile::fake()->create('form-b-signed.pdf', 50, 'application/pdf'),
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.file.0', 'The LIB no longer takes an uploaded file: the line items you entered are the Form B. Submit without a file.');
+
+        // Nothing was submitted or stored.
+        $this->assertSame(0, ApprovalRequest::where('type', LibApprovalService::TYPE)->count());
+        $this->assertSame(Project::LIB_DRAFT, $this->project->fresh()->lib_status);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+        $this->assertSame($audit, AuditTrail::count());
+    }
+
+    public function test_an_old_lib_request_keeps_its_signed_form_b_attachment(): void
+    {
+        Storage::fake('local');
+        $this->submit()->assertOk();
+        $approval = $this->libApproval();
+        // A request sent before the upload was removed: its stored file stays and still shows.
+        \App\Http\Controllers\DocumentController::attach($approval, UploadedFile::fake()->create('form-b-signed.pdf', 50, 'application/pdf'), 'other', $this->projectLeader, 'Signed Form B');
+
+        $documents = $this->actingAs($this->programLeader)->getJson("/api/approvals/{$approval->id}")->assertOk()->json('approval.documents');
+        $this->assertCount(1, $documents);
+        $this->assertSame('form-b-signed.pdf', $documents[0]['file_name']);
+        $this->assertNotEmpty($documents[0]['download_url']);
+    }
+
+    public function test_submit_creates_one_pending_lib_approval(): void
+    {
+        $audit = AuditTrail::count();
+        $this->submit(['note' => 'Final LIB per the MOA.'])
             ->assertOk()->assertJsonPath('lib.status', 'submitted')->assertJsonPath('lib.can_edit', false);
 
         $approval = $this->libApproval();
         $this->assertSame(['pending', (int) $this->projectLeader->id, 'Final LIB per the MOA.'], [$approval->status, (int) $approval->requested_by, $approval->justification]);
         $this->assertSame('500000.00', (string) $approval->amount);
-        $this->assertSame(1, $approval->documents()->count());
+        $this->assertSame(0, $approval->documents()->count());
         $this->assertTrue(AuditTrail::where('id', '>', $audit)->where('action', 'requested')->where('model_type', 'ApprovalRequest')->exists());
         $this->assertSame(1, $this->programLeader->notifications()->where('data->kind', 'lib_approval')->where('data->event', 'requested')->count());
 
@@ -211,7 +242,7 @@ class LibApprovalTest extends TestCase
             ->assertJsonPath('approval.details.difference', 0)
             ->assertJsonPath('approval.can_decide', true);
         $this->assertNotEmpty($detail->json('approval.details.form_b.sections'));
-        $this->assertCount(1, $detail->json('approval.documents'));
+        $this->assertCount(0, $detail->json('approval.documents'));
 
         // Submitted is not editable, and not submittable again.
         $this->submit()->assertStatus(422)->assertJsonValidationErrors(['lib']);
