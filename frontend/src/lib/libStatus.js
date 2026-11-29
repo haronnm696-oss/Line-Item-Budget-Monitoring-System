@@ -95,11 +95,56 @@ export function moneyLockHint(lib) {
   return null;
 }
 
-/** The allocated total (funder + counterpart) against the total budget, as one sentence. */
-export function budgetCheckText(allocated, budget, formatPeso) {
-  const difference = Math.round(((Number(allocated) || 0) - (Number(budget) || 0)) * 100) / 100;
-  if (Math.abs(difference) < 0.005) return `Matches the total budget of ${formatPeso(budget)}.`;
-  return `${formatPeso(Math.abs(difference))} ${difference > 0 ? 'over' : 'short of'} the total budget of ${formatPeso(budget)}.`;
+/** One summary row: a value against its target (null target = not entered). */
+function summaryRow(label, value, target, formatPeso, unsetText) {
+  const amount = Number(value) || 0;
+  const goal = target == null ? 0 : Number(target) || 0;
+  if (!(goal > 0)) {
+    return { label, amount, target: null, state: 'unset', percent: 0, shortfall: 0, figures: `${formatPeso(amount)} / —`, status: `⚠ ${unsetText}` };
+  }
+  const difference = Math.round((amount - goal) * 100) / 100;
+  const state = Math.abs(difference) < 0.005 ? 'match' : (difference > 0 ? 'over' : 'short');
+  const gap = Math.abs(difference);
+  return {
+    label,
+    amount,
+    target: goal,
+    state,
+    // Capped at 100% when over (the text says by how much).
+    percent: Math.min(100, Math.max(0, (amount / goal) * 100)),
+    shortfall: state === 'match' ? 0 : gap,
+    figures: `${formatPeso(amount)} / ${formatPeso(goal)}`,
+    status: state === 'match' ? '✓ Matches' : `⚠ ${formatPeso(gap)} ${state}`,
+  };
+}
+
+/**
+ * The LIB summary card of the Line-item budget page (display only; the
+ * server decides can_submit): the funder share against the MOA grant, the
+ * allocated total against the total budget, and the one sentence beside
+ * Submit for approval. `funder` is the funder's short name ("DOST").
+ */
+export function libSummary(lib, funder, formatPeso) {
+  const grant = summaryRow(`${funder} share vs MOA grant`, lib.funder_total, lib.grant, formatPeso, 'MOA grant not entered');
+  const budget = summaryRow('Allocated vs total budget', lib.total, lib.total_budget, formatPeso, 'Total budget not set');
+  return { rows: [grant, budget], submit: submitText(lib, funder, grant, budget, formatPeso) };
+}
+
+/** Why Submit is disabled (the bigger fix first), or that it is ready. */
+function submitText(lib, funder, grant, budget, formatPeso) {
+  if (lib.can_submit) return { ready: true, text: 'Ready to send to the Program Leader.' };
+  if (!(Number(lib.line_items) > 0)) return { ready: false, text: 'Add at least one line item.' };
+  const fixes = [
+    { row: budget, add: 'more in line items', remove: 'from line items', name: 'allocated total' },
+    { row: grant, add: `more to the ${funder} share`, remove: `from the ${funder} share`, name: `${funder} share` },
+  ].filter((fix) => fix.row.state === 'short' || fix.row.state === 'over')
+    .sort((a, b) => b.row.shortfall - a.row.shortfall);
+  if (fixes.length === 0) return { ready: false, text: lib.submit_blocker || 'The LIB cannot be submitted yet.' };
+  const [first, second] = fixes;
+  const amount = formatPeso(first.row.shortfall);
+  let text = first.row.state === 'short' ? `Add ${amount} ${first.add}` : `Remove ${amount} ${first.remove}`;
+  if (second) text += ` (${second.name} ${formatPeso(second.row.shortfall)} ${second.row.state})`;
+  return { ready: false, text: `${text} before you can submit.` };
 }
 
 /**

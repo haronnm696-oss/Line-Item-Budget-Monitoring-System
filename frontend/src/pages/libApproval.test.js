@@ -39,12 +39,14 @@ test('the Line-item budget page follows the status from GET /projects/:id/lib, n
 test('the Project Leader sees the Form B editor and Submit for approval until the LIB is approved', () => {
   assert.match(leaderPage, /!approved \? \(\s*\/\/[^\n]*\n\s*view && <LibEditor/);
   // Editor: Add line item and Submit only while it can be edited (Draft / Returned).
-  assert.match(lib, /\{canEdit && <button[^\n]*?>Add line item<\/button>\}/);
-  assert.match(lib, /\{canEdit && \(\s*<button[^>]*disabled=\{!lib\.can_submit\}[\s\S]*?Submit for approval/);
+  assert.match(lib, /\{canEdit && \(\s*<div className="program-head-actions">\s*<button[^\n]*?>Add line item<\/button>/);
+  assert.match(lib, /<LibSummary lib=\{lib\} labels=\{formB\?\.labels\} onSubmit=\{canEdit \? \(\) => openDialog\(\{ kind: 'submit' \}\) : null\} \/>/);
+  assert.match(lib, /\{onSubmit && \([\s\S]*?<button[^>]*disabled=\{!lib\.can_submit\}[\s\S]*?Submit for approval/);
   // Row menus (Edit / Remove) only while editable; read-only otherwise.
   assert.match(lib, /<FormBTable formB=\{formB\} setup=\{canEdit \? setup : null\}/);
-  // The return reason and the funder total against the grant are shown.
-  assert.match(lib, /lib\.return_reason &&/);
+  // The return reason comes above the summary.
+  assert.match(lib, /lib\.return_reason &&[\s\S]*?<LibSummary/);
+  // The submit dialog still states the funder total against the grant.
   assert.match(lib, /grantCheckText\(lib\.funder_total, lib\.grant, peso\)/);
   // The signed Form B goes through the shared file control.
   assert.match(lib, /<FileField[\s\S]*?Signed Form B/);
@@ -78,8 +80,12 @@ test('Edit details makes the grant and total budget read-only, with a hint, once
   assert.match(setup, /if \(moneyLock\) \{\s*delete body\.total_approved_budget;\s*delete body\.funding_agency_amount;/);
 });
 
-test('the LIB editor shows the allocated total against the total budget', () => {
-  assert.match(lib, /budgetCheckText\(lib\.total, lib\.total_budget, peso\)/);
+test('the LIB summary replaces the old totals block, and shows read-only once approved', () => {
+  assert.match(lib, /const summary = libSummary\(lib, words\.funder, peso\);/);
+  for (const gone of [/lib-totals/, /left to allocate/, /Against the total budget/, /Funder total against the grant/, /FundingWarnings/, /lib-submit-blocker/]) {
+    assert.doesNotMatch(lib, gone);
+  }
+  assert.match(leaderPage, /<LibSummary lib=\{lib\.data\.lib\} labels=\{lib\.data\.form_b\?\.labels\} \/>/);
 });
 
 test('the Approvals list labels LIB approval requests', () => {

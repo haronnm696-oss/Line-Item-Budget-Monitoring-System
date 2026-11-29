@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { errorText, fieldErrors, submitLib } from '../../api/leader';
-import { budgetCheckText, grantCheckText, libCard, libStatusPill } from '../../lib/libStatus';
+import { grantCheckText, libCard, libStatusPill, libSummary } from '../../lib/libStatus';
+import { lineItemLabels } from '../../lib/lineItemForm';
 import { formatDateTime } from '../../lib/datetime';
 import { peso } from '../money';
 import ProgramPill from '../program/ProgramPill';
 import FormBTable from './FormBTable';
-import FundingWarnings from '../program/FundingWarnings';
 import FileField from '../FileField';
 import LoadState from '../LoadState';
 import { Dialog, Field, LineItemDialog, RemoveDialog } from '../program/ProjectSetup';
@@ -42,6 +42,50 @@ export function LibStatusCard({ lib, projectId }) {
         <div className="lib-card-actions">
           <Link className="program-btn primary" to={to}>{card.action === 'submit' ? 'Submit for approval' : 'Prepare LIB'}</Link>
           {card.blocker && <p className="pu-hint" role="note"><span aria-hidden="true">ⓘ </span>{card.blocker}</p>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The LIB summary card: the status, the funder share against the MOA grant
+ * and the allocated total against the total budget (each with a bar and
+ * "✓ Matches" / "⚠ ₱N short" / "⚠ ₱N over"), and the funder + counterpart
+ * split. `onSubmit` (Draft / Returned, the Project Leader) adds the footer:
+ * Submit for approval and one sentence on what is left to do. Without it
+ * the card is read-only (Submitted / Approved). `labels` is form_b.labels.
+ */
+export function LibSummary({ lib, labels, onSubmit }) {
+  const words = lineItemLabels(labels);
+  const summary = libSummary(lib, words.funder, peso);
+  return (
+    <section className="program-card lib-summary" aria-labelledby="lib-summary-title">
+      <div className="program-card-head">
+        <div className="program-card-title" id="lib-summary-title">LIB summary</div>
+        <LibPill status={lib.status} />
+      </div>
+      <div className="lib-summary-rows">
+        {summary.rows.map((row) => (
+          <div key={row.label} className={`lib-summary-row is-${row.state}`}>
+            <div className="lib-summary-line">
+              <span>{row.label}</span>
+              <b>{row.figures}</b>
+            </div>
+            <div className="lib-summary-bar" aria-hidden="true"><span style={{ width: `${row.percent}%` }} /></div>
+            <div className="lib-summary-status">{row.status}</div>
+          </div>
+        ))}
+      </div>
+      <p className="lib-summary-split">
+        {words.funder} {peso(lib.funder_total)} + {words.counterpart} {peso(lib.counterpart_total)}
+      </p>
+      {onSubmit && (
+        <div className="lib-summary-footer">
+          <p id="lib-submit-reason" className={summary.submit.ready ? 'is-ready' : undefined} role="status">{summary.submit.text}</p>
+          <button type="button" className="program-btn primary" disabled={!lib.can_submit} aria-describedby="lib-submit-reason" onClick={onSubmit}>
+            Submit for approval
+          </button>
         </div>
       )}
     </section>
@@ -106,9 +150,9 @@ function SubmitLibDialog({ projectId, lib, onClose, onSaved }) {
 
 /**
  * The Project Leader's LIB editor (Line-item budget page while the LIB is
- * not approved): status, the return reason, Form B with Add / Edit / Remove
- * while Draft or Returned, the funder total against the MOA grant and
- * "Submit for approval". `state` is the page's GET /projects/:id/lib
+ * not approved): the return reason, the LIB summary (with "Submit for
+ * approval" while Draft or Returned) and Form B with Add / Edit / Remove
+ * while Draft or Returned. `state` is the page's GET /projects/:id/lib
  * (useApiData), so the page and the editor read the same status.
  * `onChanged` runs after a submit (the page reloads the project's status).
  */
@@ -120,7 +164,6 @@ export function LibEditor({ projectId, state, onChanged }) {
   const setup = state.data?.setup ?? null;
   const sections = formB?.sections ?? [];
   const canEdit = Boolean(lib?.can_edit);
-  const left = setup ? Number(setup.total_budget) - Number(setup.allocated) : 0;
 
   function saved(message) {
     setDialog(null);
@@ -139,6 +182,14 @@ export function LibEditor({ projectId, state, onChanged }) {
     <LoadState state={state} loadingText="Loading the Line-Item Budget…">
       {lib && (
         <>
+          <div aria-live="polite">{notice && <div className="program-banner ok">{notice}</div>}</div>
+          {lib.return_reason && (
+            <div className="program-banner error ld-return-banner" role="note">
+              <b><span aria-hidden="true">↩ </span>Returned by the Program Leader:</b> “{lib.return_reason}” Edit the line items and submit again.
+            </div>
+          )}
+          <LibSummary lib={lib} labels={formB?.labels} onSubmit={canEdit ? () => openDialog({ kind: 'submit' }) : null} />
+
           <section className="program-card" aria-labelledby="lib-editor-title">
             <div className="program-card-head">
               <div>
@@ -149,53 +200,13 @@ export function LibEditor({ projectId, state, onChanged }) {
                     : 'You prepare the LIB; the Program Leader approves it. Expenses, purchase requests, payroll and release requests start once it is approved.'}
                 </div>
               </div>
-              <div className="program-head-actions">
-                <LibPill status={lib.status} />
-                {canEdit && <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'line' })}>Add line item</button>}
-                {canEdit && (
-                  <button type="button" className="program-btn primary" disabled={!lib.can_submit} aria-describedby={lib.submit_blocker ? 'lib-submit-blocker' : undefined} onClick={() => openDialog({ kind: 'submit' })}>
-                    Submit for approval
-                  </button>
-                )}
-              </div>
+              {canEdit && (
+                <div className="program-head-actions">
+                  <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'line' })}>Add line item</button>
+                </div>
+              )}
             </div>
 
-            <div aria-live="polite">{notice && <div className="program-banner ok">{notice}</div>}</div>
-            {lib.return_reason && (
-              <div className="program-banner error ld-return-banner" role="note">
-                <b><span aria-hidden="true">↩ </span>Returned by the Program Leader:</b> “{lib.return_reason}” Edit the line items and submit again.
-              </div>
-            )}
-
-            <dl className="ld-fields lib-totals">
-              <div><dt>Funder total</dt><dd><b>{peso(lib.funder_total)}</b></dd></div>
-              <div><dt>Counterpart total</dt><dd>{peso(lib.counterpart_total)}</dd></div>
-              <div><dt>Allocated total</dt><dd>{peso(lib.total)}</dd></div>
-              <div>
-                <dt>Against the total budget</dt>
-                <dd className={lib.budget_difference ? 'is-risk' : undefined}>
-                  <span aria-hidden="true">{lib.budget_difference ? '⚠ ' : '✓ '}</span>
-                  {budgetCheckText(lib.total, lib.total_budget, peso)}
-                </dd>
-              </div>
-              <div><dt>MOA grant</dt><dd>{lib.grant != null ? peso(lib.grant) : 'Not entered'}</dd></div>
-              <div>
-                <dt>Funder total against the grant</dt>
-                <dd className={lib.difference ? 'is-risk' : undefined}>
-                  <span aria-hidden="true">{lib.grant != null && !lib.difference ? '✓ ' : '⚠ '}</span>
-                  {grantCheckText(lib.funder_total, lib.grant, peso)}
-                </dd>
-              </div>
-            </dl>
-            {canEdit && lib.submit_blocker && (
-              <p className="pu-hint" id="lib-submit-blocker" role="note"><span aria-hidden="true">ⓘ </span>{lib.submit_blocker}</p>
-            )}
-            {setup && (
-              <p className={`ld-hint${left < 0 ? ' is-risk' : ''}`} role="status">
-                {left >= 0 ? `${peso(left)} of the ${peso(setup.total_budget)} total budget left to allocate` : `⚠ ${peso(-left)} over the total budget`}
-              </p>
-            )}
-            <FundingWarnings warnings={formB?.warnings} />
             {sections.length === 0 ? (
               <p className="pl-inbox-empty">{canEdit ? 'No line items yet. Add the first one.' : 'No line items yet.'}</p>
             ) : (
