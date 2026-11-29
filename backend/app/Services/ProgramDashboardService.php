@@ -720,6 +720,8 @@ class ProgramDashboardService
             'funder' => $this->funderLabel($project),
             'funder_id' => $project->funding_agency_id,
             'funder_reference' => $project->funder_reference,
+            // LIB (Form B) approval: draft | submitted | approved | returned.
+            'lib_status' => $project->libStatus(),
             'status' => ucfirst($status),
             'budget' => round($budget, 2),
             'spent' => round($spent, 2),

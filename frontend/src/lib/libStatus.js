@@ -15,12 +15,26 @@ export const LIB_STATUS_LABELS = {
 };
 
 /**
- * True when the project's LIB is approved. A project row without
- * `lib_status` (older API payload) counts as approved, as on the server.
+ * True only when the project's LIB is approved. A missing `lib_status` is
+ * never read as approved: every project payload carries it, and actions
+ * that need an approved LIB stay hidden until it says so.
  */
 export function libApproved(project) {
-  const status = project?.lib_status;
-  return status == null || status === '' || status === 'approved';
+  return project?.lib_status === 'approved';
+}
+
+/**
+ * What the Project Leader's Line-item budget page shows for a LIB status
+ * (from GET /projects/:id/lib): the editor (Add line item / Submit) while
+ * Draft or Returned, the read-only Form B while Submitted, the balances
+ * (allocated, spent, pending, available) once Approved. Null while the
+ * status is not known yet (still loading): nothing is guessed.
+ */
+export function libPageView(status) {
+  if (status === 'draft' || status === 'returned') return 'editor';
+  if (status === 'submitted') return 'readonly';
+  if (status === 'approved') return 'balances';
+  return null;
 }
 
 /** Banner text under LIB_NOT_APPROVED for the pages that record spending. */

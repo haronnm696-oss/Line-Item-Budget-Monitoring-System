@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ENDPOINTS } from '../../api/endpoints';
 import { errorText, fieldErrors, submitLib } from '../../api/leader';
-import { useApiData } from '../../lib/useApiData';
 import { budgetCheckText, grantCheckText, libCard, libStatusPill } from '../../lib/libStatus';
 import { formatDateTime } from '../../lib/datetime';
 import { peso } from '../money';
@@ -110,11 +108,11 @@ function SubmitLibDialog({ projectId, lib, onClose, onSaved }) {
  * The Project Leader's LIB editor (Line-item budget page while the LIB is
  * not approved): status, the return reason, Form B with Add / Edit / Remove
  * while Draft or Returned, the funder total against the MOA grant and
- * "Submit for approval". `onChanged` runs after a submit (the page reloads
- * the project's status).
+ * "Submit for approval". `state` is the page's GET /projects/:id/lib
+ * (useApiData), so the page and the editor read the same status.
+ * `onChanged` runs after a submit (the page reloads the project's status).
  */
-export function LibEditor({ projectId, onChanged }) {
-  const state = useApiData(projectId ? ENDPOINTS.lib(projectId) : null);
+export function LibEditor({ projectId, state, onChanged }) {
   const [dialog, setDialog] = useState(null); // { kind: 'line' | 'removeLine' | 'submit', item?, url? }
   const [notice, setNotice] = useState('');
   const lib = state.data?.lib ?? null;

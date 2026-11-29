@@ -325,6 +325,39 @@ class LibApprovalTest extends TestCase
             ->assertJsonPath('setup.lib.status', 'draft')->assertJsonPath('setup.lib.can_edit', false);
     }
 
+    /**
+     * A project the Program Leader just created, with no line items: every
+     * payload the Project Leader's pages read says Draft, and the LIB
+     * endpoint offers the editor (the page shows it, not an empty table).
+     */
+    public function test_a_draft_project_with_zero_line_items_reaches_the_project_leader_as_draft(): void
+    {
+        $leader = $this->freeLeader();
+        $id = $this->actingAs($this->programLeader)->postJson('/api/program/projects', [
+            'title' => 'Seaweed Biorefinery', 'code' => 'RP-2026-101', 'funding_agency_id' => $this->project->funding_agency_id,
+            'start_date' => '2026-01-01', 'end_date' => '2026-12-31', 'total_approved_budget' => 1000000, 'project_leader_id' => $leader->id,
+        ])->assertCreated()->json('project.id');
+        $this->assertSame(0, LibCategory::where('project_id', $id)->count());
+        $this->assertSame('draft', DB::table('projects')->where('id', $id)->value('lib_status'));
+
+        $this->actingAs($leader);
+        $this->assertSame('draft', collect($this->getJson('/api/projects')->assertOk()->json())->firstWhere('id', $id)['lib_status']);
+        $this->getJson("/api/projects/{$id}")->assertOk()->assertJsonPath('project.lib_status', 'draft');
+        $this->getJson("/api/projects/{$id}/leader-overview")->assertOk()->assertJsonPath('project.lib_status', 'draft');
+        $this->getJson("/api/projects/{$id}/lib")->assertOk()
+            ->assertJsonPath('lib.status', 'draft')
+            ->assertJsonPath('lib.line_items', 0)
+            ->assertJsonPath('lib.can_edit', true)
+            ->assertJsonPath('lib.can_submit', false)
+            ->assertJsonPath('lib.submit_blocker', 'Add at least one line item before submitting the LIB.')
+            ->assertJsonPath('form_b.sections', []);
+        // The editor's first line item goes through.
+        $this->postJson("/api/projects/{$id}/line-items", ['category_type' => 'MOOE', 'line_item_name' => 'Reagents', 'funder_amount' => 1000])->assertCreated();
+
+        $this->actingAs($this->programLeader)->getJson("/api/program/projects/{$id}")->assertOk()
+            ->assertJsonPath('project.lib_status', 'draft')->assertJsonPath('setup.lib.can_edit', false);
+    }
+
     public function test_the_migration_marks_projects_with_line_items_approved(): void
     {
         $migration = include database_path('migrations/2026_12_06_000001_add_lib_status_to_projects.php');

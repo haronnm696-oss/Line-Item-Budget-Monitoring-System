@@ -130,6 +130,7 @@ class DashboardService
                 'code' => $project->code,
                 'title' => $project->title,
                 'description' => $project->description,
+                'lib_status' => $project->libStatus(),
                 'implementing_agency' => ProjectFinancialService::implementingAgencyName($project),
                 'funding_agency' => $this->fundingAgencyName($project),
                 // Why "Export Form B" is disabled (no funder / no line items), else null.
