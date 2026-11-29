@@ -28,6 +28,7 @@ export function DetailNote({ label, children, tone = '' }) {
  */
 export default function DetailModal({
   titleId,
+  className = '',
   title,
   eyebrow,
   icon = '▤',
@@ -98,7 +99,7 @@ export default function DetailModal({
       onMouseDown={(event) => { if (event.target === event.currentTarget) requestClose(); }}
       onKeyDown={onKeyDown}
     >
-      <div ref={boxRef} className="dm" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+      <div ref={boxRef} className={`dm${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
         <header className="dm-head">
           <div className="dm-icon" aria-hidden="true">{icon}</div>
           <div className="dm-head-main">

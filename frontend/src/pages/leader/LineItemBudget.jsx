@@ -72,7 +72,7 @@ export default function LineItemBudget() {
         <LoadState state={lib} loadingText="Loading the Line-Item Budget…">
         {!approved ? (
           // Draft / Returned: editable; Submitted: read-only (LibEditor reads lib.can_edit).
-          view && <LibEditor projectId={picker.projectId} state={lib} onChanged={picker.state.retry} />
+          view && <LibEditor projectId={picker.projectId} state={lib} projectCode={picker.project?.code ?? ''} onChanged={picker.state.retry} />
         ) : (
         <>
         {/* Approved: the same LIB summary, read-only (the status chip is on it). */}

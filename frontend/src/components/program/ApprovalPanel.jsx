@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { decideApproval, fetchApprovalDetail } from '../../api/program';
+import { apiUrl } from '../../api/leader';
 import DocumentList from '../leader/DocumentList';
 import ProgramPill from './ProgramPill';
 import { peso } from '../money';
@@ -7,8 +9,8 @@ import { formatDate, formatDateTime } from '../../lib/datetime';
 import { reviewPanelWarning } from '../../lib/releasePlan';
 import { waitedText } from '../../lib/waited';
 import DetailModal, { DetailNote } from '../DetailModal';
-import FormBTable from '../projects/FormBTable';
-import { grantCheckText } from '../../lib/libStatus';
+import { CheckTile, CheckTiles, FormBSummaryTable } from '../projects/LibChecks';
+import { fullFormBPath, libCheckTiles, relativeDays } from '../../lib/libChecks';
 
 const KIND_ICON = { expense: '▤', fund_release: '₱', realignment: '⇄', liquidation: '▤', payroll: '₱', lib: '▦' };
 const TRANCHE_STATUS = { released: 'Released', due: 'Due', pending: 'Not yet due', overdue: 'Overdue' };
@@ -178,30 +180,67 @@ function ExpenseVerify({ details }) {
   );
 }
 
+/** The signed Form B attached to the LIB request (the request's documents). */
+function SignedFormBTile({ documents }) {
+  if (documents.length === 0) {
+    return (
+      <CheckTile label="Signed Form B" tone="optional">
+        <div className="lib-check-value is-muted">Not attached</div>
+        <div className="lib-check-status">Optional</div>
+      </CheckTile>
+    );
+  }
+  return (
+    <CheckTile label="Signed Form B" tone="attached">
+      {documents.map((doc) => (
+        <div key={doc.id} className="lib-check-value lib-check-file">
+          {doc.available === false
+            ? <span title={doc.file_name}>{doc.file_name} <span className="ld-file-missing">· File not available</span></span>
+            : <a href={apiUrl(doc.download_url)} title={doc.file_name}>{doc.file_name}</a>}
+        </div>
+      ))}
+    </CheckTile>
+  );
+}
+
 /**
- * The Project Leader's Line-Item Budget (Form B), read-only, with the
- * funder total against the MOA grant. The Program Leader approves (locks)
- * or returns it; they never edit it.
+ * The Project Leader's Line-Item Budget (Form B), read-only: check tiles
+ * (funder total against the MOA grant, allocated against the total budget,
+ * the signed Form B) and a compact summary by expense group. The full Form B
+ * is on the project page. The Program Leader approves (locks) or returns it;
+ * they never edit it.
  */
-function LibDetails({ details }) {
+function LibDetails({ details, approval }) {
   const labels = details.labels ?? {};
   const totals = details.totals ?? {};
-  const matches = details.grant != null && !details.difference;
+  const tiles = libCheckTiles({
+    funder: labels.funder,
+    funderTotal: totals.funder,
+    grant: details.grant,
+    allocated: totals.total,
+    totalBudget: details.total_budget,
+  }, peso);
+  const documents = Array.isArray(approval?.documents) ? approval.documents : null;
+  const projectId = approval?.project?.id;
+  const empty = (details.form_b?.sections ?? []).length === 0;
   return (
     <>
-      <dl className="ld-fields">
-        <div><dt>{labels.funder ?? 'Funder'} total</dt><dd><b>{peso(totals.funder)}</b></dd></div>
-        <div><dt>{labels.implementing_agency ?? 'Counterpart'} counterpart</dt><dd>{peso(totals.implementing_agency)}</dd></div>
-        <div><dt>LIB total</dt><dd>{peso(totals.total)} of the {peso(details.total_budget)} total budget</dd></div>
-        <div><dt>MOA grant</dt><dd>{details.grant != null ? peso(details.grant) : 'Not entered'}</dd></div>
-        <div>
-          <dt>Against the grant</dt>
-          <dd><span aria-hidden="true">{matches ? '✓ ' : '⚠ '}</span>{grantCheckText(totals.funder, details.grant, peso)}</dd>
-        </div>
-      </dl>
-      {(details.form_b?.sections ?? []).length === 0
-        ? <p className="ld-muted">No line items.</p>
-        : <FormBTable formB={details.form_b} />}
+      {(tiles.length > 0 || documents) && (
+        <CheckTiles>
+          {tiles.map((tile) => <CheckTile key={tile.label} tile={tile} />)}
+          {documents && <SignedFormBTile documents={documents} />}
+        </CheckTiles>
+      )}
+      {empty ? <p className="ld-muted">No line items.</p> : <FormBSummaryTable formB={details.form_b} />}
+      <div className="lib-sum-foot">
+        {!empty && <p className="ld-muted">Click a group to see its items.</p>}
+        {projectId != null && (
+          // New tab: the modal stays open and a return reason being typed is kept.
+          <Link className="lib-sum-link" to={fullFormBPath(projectId)} target="_blank" rel="noopener noreferrer">
+            Open full Form B <span aria-hidden="true">↗</span><span className="pa-sr-only"> (opens in a new tab)</span>
+          </Link>
+        )}
+      </div>
     </>
   );
 }
@@ -275,10 +314,23 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
     }
   }
 
+  const isLib = kind === 'lib';
+  const requester = approval?.requested_by
+    ? `${approval.requested_by.name}${approval.requested_by.role ? ` (${approval.requested_by.role})` : ''}`
+    : null;
+  // LIB: one muted line (since when, by whom) replaces the Project / Requested by / Submitted fields.
+  const libLine = approval && isLib ? [
+    approval.status === 'pending' ? `since ${relativeDays(approval.resubmitted_at ?? approval.created_at)}` : null,
+    requester ? `by ${requester}` : null,
+    approval.reviewed_at ? `decided ${formatDateTime(approval.reviewed_at)}${approval.reviewed_by ? ` by ${approval.reviewed_by}` : ''}` : null,
+  ].filter(Boolean).join(' · ') : '';
+
   const chips = approval && (
     <>
       <ProgramPill value={approval.status_label} />
-      {approval.status === 'pending' && <span className="dm-wait">{waitedText(approval.resubmitted_at ?? approval.created_at)}</span>}
+      {isLib
+        ? libLine && <span className="dm-wait">{libLine}</span>
+        : approval.status === 'pending' && <span className="dm-wait">{waitedText(approval.resubmitted_at ?? approval.created_at)}</span>}
     </>
   );
 
@@ -291,7 +343,7 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
     </>
   ) : (
     <>
-      <button type="button" className="program-btn" disabled={busy} onClick={() => { setReturning(true); setActionError(''); }}>Return</button>
+      <button type="button" className={`program-btn${isLib ? ' is-danger-outline' : ''}`} disabled={busy} onClick={() => { setReturning(true); setActionError(''); }}>Return</button>
       <button type="button" className="program-btn primary" disabled={busy} onClick={() => decide('approved')}>
         {busy ? 'Saving…' : 'Approve'}
       </button>
@@ -323,13 +375,14 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
   return (
     <DetailModal
       titleId="pa-panel-title"
-      title={approval?.title ?? (error ? 'Request' : 'Loading…')}
-      eyebrow={approval ? `${approval.type_label} · ${approval.project?.code ?? ''}` : 'Approval request'}
+      className={isLib ? 'dm-lib' : ''}
+      title={(isLib ? approval?.project?.title : null) ?? approval?.title ?? (error ? 'Request' : 'Loading…')}
+      eyebrow={approval ? `${isLib ? 'LIB approval' : approval.type_label} · ${approval.project?.code ?? ''}` : 'Approval request'}
       icon={KIND_ICON[kind] ?? '▤'}
       chips={chips}
       amount={approval?.amount ?? null}
       amountCaption={kind === 'realignment' ? 'Amount to move' : kind === 'lib' ? 'LIB total' : 'Requested amount'}
-      hint={returning ? 'The requester sees your reason and can edit and resubmit.' : ''}
+      hint={returning ? 'The requester sees your reason and can edit and resubmit.' : isLib ? 'Approving locks the LIB; changes then go through realignment.' : ''}
       actions={actions}
       footerNotice={footerNotice}
       dirty={returning && reason.trim() !== ''}
@@ -341,16 +394,18 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
 
       {approval && (
         <>
-          <dl className="ld-fields">
-            <div><dt>Project</dt><dd>{approval.project?.title ?? '—'}</dd></div>
-            <div><dt>Requested by</dt><dd>{approval.requested_by ? `${approval.requested_by.name}${approval.requested_by.role ? ` (${approval.requested_by.role})` : ''}` : '—'}</dd></div>
-            <div><dt>Submitted</dt><dd>{formatDateTime(approval.created_at)}</dd></div>
-            {approval.resubmitted_at && <div><dt>Resubmitted</dt><dd>{formatDateTime(approval.resubmitted_at)}</dd></div>}
-            {approval.reviewed_at && <div><dt>Decided</dt><dd>{approval.reviewed_by ?? '—'} · {formatDateTime(approval.reviewed_at)}</dd></div>}
-          </dl>
+          {!isLib && (
+            <dl className="ld-fields">
+              <div><dt>Project</dt><dd>{approval.project?.title ?? '—'}</dd></div>
+              <div><dt>Requested by</dt><dd>{requester ?? '—'}</dd></div>
+              <div><dt>Submitted</dt><dd>{formatDateTime(approval.created_at)}</dd></div>
+              {approval.resubmitted_at && <div><dt>Resubmitted</dt><dd>{formatDateTime(approval.resubmitted_at)}</dd></div>}
+              {approval.reviewed_at && <div><dt>Decided</dt><dd>{approval.reviewed_by ?? '—'} · {formatDateTime(approval.reviewed_at)}</dd></div>}
+            </dl>
+          )}
           {approval.justification?.trim()
             ? <DetailNote label="Justification">“{approval.justification.trim()}”</DetailNote>
-            : <div className="dm-note is-empty" role="note">No justification</div>}
+            : !isLib && <div className="dm-note is-empty" role="note">No justification</div>}
 
           {lastReturn && (
             <DetailNote label={`Returned ${formatDateTime(lastReturn.at)}${lastReturn.by ? ` · ${lastReturn.by}` : ''}`} tone="risk">
@@ -360,13 +415,18 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
 
           {Details && (
             <>
-              <h3 className="ld-panel-sub">{detailTitle}</h3>
-              <Details details={approval.details} />
+              {!isLib && <h3 className="ld-panel-sub">{detailTitle}</h3>}
+              <Details details={approval.details} approval={approval} />
             </>
           )}
 
-          <h3 className="ld-panel-sub">Attachments</h3>
-          <DocumentList type="approval" id={approval.id} documents={approval.documents} emptyText="No attachments" />
+          {/* LIB: the attachment is the Signed Form B tile. */}
+          {!isLib && (
+            <>
+              <h3 className="ld-panel-sub">Attachments</h3>
+              <DocumentList type="approval" id={approval.id} documents={approval.documents} emptyText="No attachments" />
+            </>
+          )}
 
           {approval.blocked_text && approval.status === 'pending' && (
             <p className="ld-waiting"><span aria-hidden="true">⚠</span> {approval.blocked_text}</p>

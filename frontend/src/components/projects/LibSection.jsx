@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { errorText, fieldErrors, submitLib } from '../../api/leader';
-import { grantCheckText, libCard, libStatusPill, libSummary } from '../../lib/libStatus';
+import { libCard, libStatusPill, libSummary } from '../../lib/libStatus';
+import { libCheckTiles, sectionTotal } from '../../lib/libChecks';
+import { CheckTile, CheckTiles } from './LibChecks';
 import { lineItemLabels } from '../../lib/lineItemForm';
 import { formatDateTime } from '../../lib/datetime';
 import { peso } from '../money';
@@ -92,8 +94,12 @@ export function LibSummary({ lib, labels, onSubmit }) {
   );
 }
 
-/** Submit for approval: an optional note and the signed Form B (PDF/JPG). */
-function SubmitLibDialog({ projectId, lib, onClose, onSaved }) {
+/**
+ * Submit for approval: the two checks (funder vs MOA grant, allocated vs
+ * total budget), an optional note and the signed Form B. `formB` gives the
+ * PS / MOOE totals; `projectCode` the eyebrow.
+ */
+function SubmitLibDialog({ projectId, projectCode, lib, formB, onClose, onSaved }) {
   const [note, setNote] = useState('');
   const [file, setFile] = useState(null);
   const [fileProblem, setFileProblem] = useState(null);
@@ -118,27 +124,49 @@ function SubmitLibDialog({ projectId, lib, onClose, onSaved }) {
     }
   }
 
+  const words = lineItemLabels(formB?.labels);
+  const tiles = libCheckTiles({
+    funder: words.funder,
+    funderTotal: lib.funder_total,
+    grant: lib.grant,
+    allocated: lib.total,
+    totalBudget: lib.total_budget,
+  }, peso);
+  const title = (
+    <>
+      <span className="lib-submit-eyebrow">LIB{projectCode ? ` · ${projectCode}` : ''}</span>
+      Submit for approval
+    </>
+  );
+
   return (
-    <Dialog title="Submit the LIB for approval" labelId="lib-submit-title" busy={busy} onClose={onClose}>
+    <Dialog title={title} labelId="lib-submit-title" busy={busy} onClose={onClose} className="lib-submit">
       <form className="pu-form" onSubmit={send} noValidate>
         {error && <div className="program-banner error" role="alert">{error}</div>}
-        <p className="pu-hint">
-          {lib.line_items} line {lib.line_items === 1 ? 'item' : 'items'} · funder total {peso(lib.funder_total)} · {grantCheckText(lib.funder_total, lib.grant, peso)}
-          {' '}The line items cannot change while the Program Leader reviews the LIB.
+        {/* The same figures as the LIB summary card; the server decides can_submit. */}
+        {tiles.length > 0 && (
+          <CheckTiles>
+            {tiles.map((tile) => <CheckTile key={tile.label} tile={tile} />)}
+          </CheckTiles>
+        )}
+        <p className="pu-hint lib-submit-counts">
+          {lib.line_items} line {lib.line_items === 1 ? 'item' : 'items'} · PS {peso(sectionTotal(formB, 'PS'))} · MOOE {peso(sectionTotal(formB, 'MOOE'))}
         </p>
         <Field id="lib-submit-note" label="Note to the Program Leader (optional)" error={errors.note}>
-          {(a11y) => <textarea {...a11y} className="program-textarea" value={note} maxLength={2000} disabled={busy} onChange={(event) => setNote(event.target.value)} />}
+          {(a11y) => <textarea {...a11y} className="program-textarea" value={note} maxLength={2000} disabled={busy} placeholder="e.g. Based on the MOA signed on January 15, 2026." onChange={(event) => setNote(event.target.value)} />}
         </Field>
         <div className="program-field">
           <FileField
             id="lib-submit-file"
-            label={<>Signed Form B <span className="ld-muted">optional, PDF or JPG</span></>}
+            variant="drop"
+            label="Signed Form B (optional)"
             disabled={busy}
             onPreparing={setPreparing}
             onChange={(prepared, problem) => { setFile(prepared); setFileProblem(problem); }}
           />
           {(fileProblem || errors.file) && <p className="program-error" role="alert">{fileProblem || errors.file}</p>}
         </div>
+        <p className="pu-hint">You can't edit line items while the Program Leader reviews the LIB.</p>
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy || preparing || Boolean(fileProblem)}>{busy ? 'Submitting…' : 'Submit for approval'}</button>
@@ -156,7 +184,7 @@ function SubmitLibDialog({ projectId, lib, onClose, onSaved }) {
  * (useApiData), so the page and the editor read the same status.
  * `onChanged` runs after a submit (the page reloads the project's status).
  */
-export function LibEditor({ projectId, state, onChanged }) {
+export function LibEditor({ projectId, projectCode = '', state, onChanged }) {
   const [dialog, setDialog] = useState(null); // { kind: 'line' | 'removeLine' | 'submit', item?, url? }
   const [notice, setNotice] = useState('');
   const lib = state.data?.lib ?? null;
@@ -227,7 +255,7 @@ export function LibEditor({ projectId, state, onChanged }) {
             />
           )}
           {canEdit && dialog?.kind === 'submit' && (
-            <SubmitLibDialog projectId={projectId} lib={lib} onClose={() => setDialog(null)} onSaved={submitted} />
+            <SubmitLibDialog projectId={projectId} projectCode={projectCode} lib={lib} formB={formB} onClose={() => setDialog(null)} onSaved={submitted} />
           )}
         </>
       )}
