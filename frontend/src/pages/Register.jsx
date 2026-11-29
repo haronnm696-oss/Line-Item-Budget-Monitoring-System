@@ -19,6 +19,8 @@ import {
   isEmailFormat,
   mapRegisterFieldErrors,
   passwordRules,
+  positionError,
+  POSITION_MAX,
 } from '../lib/authValidation';
 import ContactNumberInput from '../components/ContactNumberInput';
 import { academicUnitErrors, academicUnitPayload, unitFieldsFor } from '../lib/academicUnits';
@@ -79,7 +81,7 @@ function fieldError(name, data, units) {
     case 'contactNumber':
       return contactNumberError(value, { required: true });
     case 'position':
-      return value ? '' : 'Enter your position.';
+      return positionError(value);
     case 'password': {
       if (!value) return 'Enter a password.';
       const rules = passwordRules(data.password, data.firstName, data.lastName, data.email);
@@ -255,8 +257,8 @@ export default function Register() {
           <p className="signin-eyebrow">Request access</p>
           <h1 className="signin-success__title">Registration submitted</h1>
           <p className="signin-success__text">
-            The Program Leader will review your request and assign your role. We will email you at{' '}
-            <strong>{submittedEmail}</strong> once your account is approved.
+            If your request can be accepted, the Program Leader will review it and assign your role. We will email you at{' '}
+            <strong>{submittedEmail}</strong> with the decision.
           </p>
           <AuthPillButton
             type="button"
@@ -382,7 +384,10 @@ export default function Register() {
                 value={formData.position}
                 onChange={handleChange}
                 onBlur={handleBlur}
-                placeholder="e.g. Professor VI"
+                placeholder="e.g. Instructor I"
+                /* A job title, so the browser does not autofill the email here. */
+                autoComplete="organization-title"
+                maxLength={POSITION_MAX}
                 aria-invalid={Boolean(errorFor('position'))}
                 aria-describedby={describedBy('position', 'reg-position-error')}
                 required

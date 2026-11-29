@@ -89,7 +89,7 @@ class ProgramUserController extends Controller
     }
 
     /**
-     * One row per person. Filters: q (name or employee ID), role, project,
+     * One row per person. Filters: q (name or email; employee ID also matches older accounts), role, project,
      * status (active by default, inactive, all), user (focus), page.
      */
     public function index(Request $request)

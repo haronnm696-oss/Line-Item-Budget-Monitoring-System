@@ -28,7 +28,6 @@ use App\Http\Controllers\ProjectLeaderController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ResearchAssistantController;
-use App\Http\Controllers\UserApprovalController;
 
 /*
 |--------------------------------------------------------------------------
@@ -190,9 +189,9 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
     Route::patch('/notifications/read-all', [NotificationController::class, 'markAllRead']);
     Route::patch('/notifications/{id}/read', [NotificationController::class, 'markRead']);
 
-    // Self-registration approval queue (Program Leader / Finance-Admin).
-    Route::get('/users/pending', [UserApprovalController::class, 'index']);
-    Route::patch('/users/{user}/approve', [UserApprovalController::class, 'approve']);
+    // Pending registrations are reviewed only through /program/registrations
+    // (Program Leader, below). The older /users/pending and
+    // /users/{user}/approve routes were removed.
 
     Route::get('/projects/{project}/payroll-register', [ReportController::class, 'payrollRegister']);
     Route::get('/projects/{project}/form-b', [ReportController::class, 'formB']);

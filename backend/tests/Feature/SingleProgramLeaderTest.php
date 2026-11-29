@@ -41,12 +41,6 @@ class SingleProgramLeaderTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('role');
 
-        // The older approve endpoint too.
-        $this->actingAs($this->leader)
-            ->patchJson("/api/users/{$pending->id}/approve", ['role' => 'program-leader'])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('role');
-
         $this->assertNull($pending->fresh()->role_id);
         $this->assertSame(1, $this->activeLeaders());
 

@@ -51,6 +51,21 @@ export function contactNumberError(value, { required = false, original } = {}) {
   return isValidContactNumber(text) ? '' : CONTACT_NUMBER_MESSAGE;
 }
 
+// Job position (Create account): 2-100 characters of letters, numbers,
+// spaces and . , - ' ( ) / only, never an email address. Same rule and
+// messages as the backend (User::positionRules).
+export const POSITION_MAX = 100;
+export const POSITION_MESSAGE = 'Enter your job position, e.g. Instructor I';
+const POSITION_RE = /^[\p{L}\p{M}\p{N} .,\-'()/]+$/u;
+
+/** '' when valid, else the message. */
+export function positionError(value) {
+  const text = String(value ?? '').trim();
+  if (!text || text.includes('@')) return POSITION_MESSAGE;
+  if (text.length < 2 || text.length > POSITION_MAX) return 'Position must be 2 to 100 characters.';
+  return POSITION_RE.test(text) ? '' : "Position may use letters, numbers, spaces and . , - ' ( ) / only.";
+}
+
 export function isValidLoginEmail(value) {
   return EMAIL_FORMAT_RE.test(String(value || '').trim());
 }

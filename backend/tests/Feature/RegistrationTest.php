@@ -42,12 +42,13 @@ class RegistrationTest extends TestCase
 
     public function test_registration_creates_a_pending_roleless_account_without_a_session(): void
     {
+        // A generic answer: the same body as for a taken address (no account details).
         $this->postJson('/api/register', $this->payload())
             ->assertCreated()
-            ->assertJsonPath('pending', true)
-            ->assertJsonPath('user.email', 'new.user@s.msumain.edu.ph')
-            ->assertJsonPath('user.role', null)
-            ->assertJsonPath('user.status', 'Pending');
+            ->assertExactJson([
+                'pending' => true,
+                'message' => \App\Http\Controllers\AuthController::REGISTRATION_RECEIVED_MESSAGE,
+            ]);
 
         $this->assertGuest();
 
@@ -159,13 +160,13 @@ class RegistrationTest extends TestCase
         $pending = User::where('email', 'new.user@s.msumain.edu.ph')->firstOrFail();
 
         $this->actingAs($leader)
-            ->getJson('/api/users/pending')
+            ->getJson('/api/program/registrations')
             ->assertOk()
             ->assertJsonCount(1, 'users')
             ->assertJsonPath('users.0.email', 'new.user@s.msumain.edu.ph');
 
         $this->actingAs($leader)
-            ->patchJson("/api/users/{$pending->id}/approve", ['role' => 'project-leader'])
+            ->postJson("/api/program/registrations/{$pending->id}/decision", ['decision' => 'approved', 'role' => 'project-leader'])
             ->assertOk()
             ->assertJsonPath('user.role', 'PL');
 
@@ -183,7 +184,7 @@ class RegistrationTest extends TestCase
             ->assertJsonPath('user.role', 'PL');
     }
 
-    public function test_duplicate_email_returns_a_validation_error_instead_of_a_server_error(): void
+    public function test_a_taken_email_gets_the_same_response_and_saves_nothing(): void
     {
         $role = Role::where('slug', 'program-leader')->firstOrFail();
 
@@ -195,9 +196,13 @@ class RegistrationTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->postJson('/api/register', $this->payload())
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('email');
+        // Same status and body as a new request: whether an account exists is not revealed.
+        $this->postJson('/api/register', $this->payload(['email' => 'New.User@S.MSUmain.edu.ph']))
+            ->assertCreated()
+            ->assertExactJson([
+                'pending' => true,
+                'message' => \App\Http\Controllers\AuthController::REGISTRATION_RECEIVED_MESSAGE,
+            ]);
 
         $this->assertDatabaseCount('users', 1);
     }

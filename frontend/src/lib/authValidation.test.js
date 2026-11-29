@@ -15,7 +15,31 @@ import {
   pasteContactNumber,
   sanitizeContactNumber,
   passwordRules,
+  positionError,
+  POSITION_MESSAGE,
 } from './authValidation.js';
+import { readFileSync } from 'node:fs';
+
+test('position must be a 2-100 character job title, never an email (same rule as the server)', () => {
+  assert.equal(POSITION_MESSAGE, 'Enter your job position, e.g. Instructor I');
+  for (const value of ['', '   ', 'nora@example.com', 'Instructor@CNSM']) {
+    assert.equal(positionError(value), POSITION_MESSAGE, JSON.stringify(value));
+  }
+  assert.equal(positionError('a'), 'Position must be 2 to 100 characters.');
+  assert.equal(positionError('a'.repeat(101)), 'Position must be 2 to 100 characters.');
+  assert.match(positionError('Instructor <b>'), /letters, numbers, spaces/);
+  assert.match(positionError('Dean; DROP'), /letters, numbers, spaces/);
+  for (const value of ['Instructor I', 'Professor VI', 'Asst. Prof. (Part-time)', "Dean's Office Staff / Clerk", 'Señor Researcher, CNSM', '  Instructor I  ']) {
+    assert.equal(positionError(value), '', value);
+  }
+});
+
+test('the Create account position field uses the rule and is not autofilled with the email', () => {
+  const register = readFileSync(new URL('../pages/Register.jsx', import.meta.url), 'utf8');
+  assert.match(register, /case 'position':\s*return positionError\(value\);/);
+  assert.match(register, /autoComplete="organization-title"/);
+  assert.match(register, /maxLength=\{POSITION_MAX\}/);
+});
 
 test('registration and admin-created accounts accept any valid email address', () => {
   for (const email of ['name@s.msumain.edu.ph', 'name@msumain.edu.ph', 'name@gmail.com', 'name@yahoo.com']) {
