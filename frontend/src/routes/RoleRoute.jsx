@@ -1,6 +1,7 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { homeFor, rolesFor } from './access';
+import AppLoading from '../components/AppLoading';
 
 /**
  * Keeps a route inside one or more roles. Users who are signed in but do not
@@ -10,7 +11,7 @@ import { homeFor, rolesFor } from './access';
 export default function RoleRoute({ allow, path, children }) {
   const { user, checking } = useAuth();
 
-  if (checking) return <div className="center-fill">Loading…</div>;
+  if (checking) return <AppLoading />;
   if (!user) return <Navigate to="/login" replace />;
 
   // Roles come from an explicit list or from the route table (routes/access.js).

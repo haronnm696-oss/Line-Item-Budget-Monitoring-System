@@ -1,0 +1,138 @@
+/* ---------- Full-screen loading view (components/AppLoading.jsx) ---------- */
+.app-loading{
+  position:fixed;
+  inset:0;
+  z-index:50;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:24px 16px;
+  background:#2e0a12;
+  color:#FFFFFF;
+  text-align:center;
+}
+.app-loading__content{
+  position:relative;
+  z-index:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:20px;
+  max-width:420px;
+}
+
+/* Logo inside a thin ring with a rotating gold arc */
+.app-loading__mark{
+  position:relative;
+  width:112px;
+  height:112px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+.app-loading__ring,
+.app-loading__arc{
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  border:2px solid rgba(255,255,255,.18);
+}
+.app-loading__arc{
+  border-color:transparent;
+  border-top-color:#E2A72E;
+  border-right-color:#E2A72E;
+  animation:app-loading-spin 1.1s linear infinite;
+}
+.app-loading__icon{
+  width:60px;
+  height:60px;
+  object-fit:contain;
+}
+
+.app-loading__text{display:flex;flex-direction:column;gap:8px}
+.app-loading__title{
+  margin:0;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font-size:18px;
+  font-weight:700;
+  letter-spacing:.01em;
+}
+.app-loading__line{
+  margin:0;
+  font-size:14px;
+  line-height:1.5;
+  color:rgba(255,255,255,.82);
+}
+.app-loading__warn{width:20px;height:20px;color:#E2A72E;flex-shrink:0}
+
+/* Slim indeterminate progress bar */
+.app-loading__bar{
+  position:relative;
+  width:200px;
+  height:3px;
+  border-radius:999px;
+  overflow:hidden;
+  background:rgba(255,255,255,.16);
+}
+.app-loading__bar span{
+  position:absolute;
+  top:0;
+  left:0;
+  width:40%;
+  height:100%;
+  border-radius:inherit;
+  background:#E2A72E;
+  animation:app-loading-bar 1.6s ease-in-out infinite;
+}
+
+.app-loading__retry{
+  min-height:44px;
+  padding:0 24px;
+  border:0;
+  border-radius:10px;
+  background:#E2A72E;
+  color:#3A0F19;
+  font:inherit;
+  font-weight:700;
+  cursor:pointer;
+}
+.app-loading__retry:hover{background:#ECB848}
+.app-loading__retry:focus-visible{outline:2px solid #FFFFFF;outline-offset:3px}
+
+@keyframes app-loading-spin{to{transform:rotate(360deg)}}
+@keyframes app-loading-bar{
+  from{transform:translateX(-100%)}
+  to{transform:translateX(250%)}
+}
+
+/* ---------- Auth-form cold-start hint (components/auth/ColdStartHint.jsx) ---------- */
+.cold-start-hint{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  font-size:13px;
+  line-height:1.4;
+  color:var(--signin-muted, #6B5F5F);
+  text-align:left;
+}
+.cold-start-hint:not(:empty){margin-top:10px}
+.cold-start-hint__arc{
+  flex-shrink:0;
+  width:14px;
+  height:14px;
+  border-radius:50%;
+  border:2px solid rgba(190,154,62,.25);
+  border-top-color:var(--signin-gold, #BE9A3E);
+  animation:app-loading-spin 1s linear infinite;
+}
+
+/* Reduced motion: static ring (no arc), static bar, still hint arc */
+@media (prefers-reduced-motion: reduce){
+  .app-loading__arc{display:none}
+  .cold-start-hint__arc{animation:none}
+  .app-loading__bar span{animation:none;width:100%;opacity:.6}
+}

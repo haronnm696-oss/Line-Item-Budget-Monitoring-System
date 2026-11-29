@@ -12,6 +12,7 @@ import {
   CheckIcon,
 } from '../components/auth/AuthPage';
 import OrbitBackground from '../components/OrbitBackground';
+import ColdStartHint from '../components/auth/ColdStartHint';
 import {
   contactNumberCounter,
   contactNumberError,
@@ -574,6 +575,7 @@ export default function Register() {
         <AuthPillButton type="submit" disabled={submitting}>
           {submitting ? 'Submitting…' : 'Request access'}
         </AuthPillButton>
+        <ColdStartHint pending={submitting} />
       </form>
     </AuthPage>
   );

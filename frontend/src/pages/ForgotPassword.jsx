@@ -29,6 +29,7 @@ import {
 } from '../components/auth/AuthPage';
 import CodeInput from '../components/auth/CodeInput';
 import OrbitBackground from '../components/OrbitBackground';
+import ColdStartHint from '../components/auth/ColdStartHint';
 
 const BRAND = {
   cta: { to: '/login', label: 'Back to sign in' },
@@ -302,6 +303,7 @@ export default function ForgotPassword() {
           <AuthPillButton type="submit" disabled={submitting || codeExpired || !isCodeComplete(digits)}>
             {submitting ? 'Checking…' : 'Verify code'}
           </AuthPillButton>
+          <ColdStartHint pending={submitting} />
 
           <p className="signin-switch">
             <button type="button" className="signin-link signin-link--button" onClick={() => startOver()}>
@@ -382,6 +384,7 @@ export default function ForgotPassword() {
           <AuthPillButton type="submit" disabled={submitting}>
             {submitting ? 'Resetting…' : 'Save new password'}
           </AuthPillButton>
+          <ColdStartHint pending={submitting} />
         </form>
       </AuthPage>
     );
@@ -417,6 +420,7 @@ export default function ForgotPassword() {
         <AuthPillButton type="submit" disabled={submitting}>
           {submitting ? 'Sending…' : 'Send code'}
         </AuthPillButton>
+        <ColdStartHint pending={submitting} />
       </form>
     </AuthPage>
   );
