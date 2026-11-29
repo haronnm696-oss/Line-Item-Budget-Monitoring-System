@@ -10,6 +10,7 @@ import {
   AuthPillButton,
 } from '../components/auth/AuthPage';
 import OrbitBackground from '../components/OrbitBackground';
+import ColdStartHint from '../components/auth/ColdStartHint';
 
 function getDashboardPath(roleCode) {
   return ROUTE_BY_ROLE[roleCode] || '/dashboard';
@@ -156,6 +157,7 @@ export default function Login() {
         <AuthPillButton type="submit" disabled={submitting}>
           {submitting ? 'Signing in…' : 'Sign in'}
         </AuthPillButton>
+        <ColdStartHint pending={submitting} />
       </form>
     </AuthPage>
   );

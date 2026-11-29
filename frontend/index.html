@@ -22,9 +22,19 @@
       crossorigin
     />
     <title>LIB Monitoring System | MSU–Main Campus</title>
+    <style>
+      /* Pre-React splash (replaced when React mounts) so there is no white flash. */
+      .boot-splash{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 30% 35%, #5a1622, #2e0a12 75%)}
+      .boot-splash__mark{width:112px;height:112px;border-radius:50%;border:2px solid rgba(255,255,255,.18);box-sizing:border-box;display:flex;align-items:center;justify-content:center}
+      .boot-splash__mark img{width:60px;height:60px;object-fit:contain}
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="boot-splash" role="status" aria-label="Loading LIB Monitoring System">
+        <div class="boot-splash__mark"><img src="/brand/lib-icon-white.png" alt="" /></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
