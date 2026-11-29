@@ -105,7 +105,7 @@ export function reportTableHtml({ columns, rows, empty = 'No records for these f
         const value = row.cells[i];
         if (value && typeof value === 'object') {
           // { text, span?, right? }: a cell over `span` columns, or right-aligned text.
-          const span = value.span > 1 ? ` colspan="${value.span}"` : '';
+          const span = value.span > 1 ? ` colspan="${Math.trunc(Number(value.span))}"` : '';
           cells.push(`<td${span}${value.right ? ' class="r"' : ''}>${e(value.text)}</td>`);
           i += (value.span > 1 ? value.span : 1) - 1;
         } else if (columns[i].amount) {
@@ -114,7 +114,7 @@ export function reportTableHtml({ columns, rows, empty = 'No records for these f
           cells.push(`<td>${e(value)}</td>`);
         }
       }
-      return `<tr${row.kind ? ` class="rt-${row.kind}"` : ''}>${cells.join('')}</tr>`;
+      return `<tr${row.kind ? ` class="rt-${e(row.kind)}"` : ''}>${cells.join('')}</tr>`;
     }).join('');
   return `<table class="rt-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }

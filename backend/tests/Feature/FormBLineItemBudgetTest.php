@@ -139,11 +139,11 @@ class FormBLineItemBudgetTest extends TestCase
             ->assertJsonPath('line_item.allocated', 360354)
             ->json('line_item');
         // The same name may repeat in another cost type, not in the same place.
-        $this->postJson($url, ['category_type' => 'PS', 'cost_type' => 'Indirect', 'expense_group' => 'Honoraria', 'line_item_name' => 'Project Leader', 'funder_amount' => 1000])->assertCreated();
-        $this->postJson($url, ['category_type' => 'PS', 'cost_type' => 'Direct', 'expense_group' => 'Honoraria', 'line_item_name' => 'project leader', 'funder_amount' => 1000])
+        $this->postJson($url, ['category_type' => 'PS', 'cost_type' => 'Indirect', 'expense_group' => 'Honoraria', 'line_item_name' => 'Project Leader', 'quantity' => 1, 'rate' => 1000])->assertCreated();
+        $this->postJson($url, ['category_type' => 'PS', 'cost_type' => 'Direct', 'expense_group' => 'Honoraria', 'line_item_name' => 'project leader', 'quantity' => 1, 'rate' => 1000])
             ->assertStatus(422)->assertJsonValidationErrors(['line_item_name']);
-        // Without a computation, both amounts are typed.
-        $this->postJson($url, ['category_type' => 'MOOE', 'expense_group' => 'Utilities', 'line_item_name' => 'Electricity', 'implementing_agency_amount' => 2000, 'funder_amount' => 3000])
+        // One time: quantity x rate; the counterpart is added.
+        $this->postJson($url, ['category_type' => 'MOOE', 'expense_group' => 'Utilities', 'line_item_name' => 'Electricity', 'implementing_agency_amount' => 2000, 'quantity' => 1, 'rate' => 3000])
             ->assertCreated()->assertJsonPath('line_item.allocated', 5000)->assertJsonPath('line_item.cost_type', 'Direct');
 
         // Editing the rate recomputes the funder amount; the counterpart stays.
@@ -153,9 +153,11 @@ class FormBLineItemBudgetTest extends TestCase
         // Editing the counterpart leaves the computed funder amount alone.
         $this->patchJson("/api/line-items/{$item['id']}", ['implementing_agency_amount' => 5600])->assertOk()
             ->assertJsonPath('line_item.funder_amount', 108000)->assertJsonPath('line_item.allocated', 113600);
-        // Clearing the computation makes both amounts typed again.
-        $this->patchJson("/api/line-items/{$item['id']}", ['quantity' => null, 'rate' => null, 'rate_period' => null, 'periods' => null, 'funder_amount' => 100000])->assertOk()
-            ->assertJsonPath('line_item.computation', null)->assertJsonPath('line_item.funder_amount', 100000)->assertJsonPath('line_item.allocated', 105600);
+        // The computation cannot be cleared: the funder share is always quantity x rate x periods.
+        $this->patchJson("/api/line-items/{$item['id']}", ['quantity' => null, 'rate' => null, 'rate_period' => null, 'periods' => null, 'funder_amount' => 100000])
+            ->assertStatus(422)->assertJsonValidationErrors(['quantity', 'rate']);
+        $this->patchJson("/api/line-items/{$item['id']}", ['quantity' => 1, 'rate' => 100000, 'rate_period' => null, 'periods' => null])->assertOk()
+            ->assertJsonPath('line_item.computation', 'One (1) Project Leader @ ₱100,000.00')->assertJsonPath('line_item.funder_amount', 100000)->assertJsonPath('line_item.allocated', 105600);
 
         // Supplies 500,000 + Project Leader 5,600/100,000 + Indirect 1,000 + Electricity 2,000/3,000.
         $setup = $this->actingAs($this->programLeader)->getJson("/api/program/projects/{$this->project->id}")->assertOk()->json('setup');
@@ -174,7 +176,7 @@ class FormBLineItemBudgetTest extends TestCase
             ->assertStatus(422)->assertJsonPath('errors.funder_amount.0', \App\Services\ProjectSetupService::REALIGNMENT_ONLY);
         $this->patchJson("/api/line-items/{$item->id}", ['implementing_agency_amount' => 2000])
             ->assertStatus(422)->assertJsonPath('errors.implementing_agency_amount.0', \App\Services\ProjectSetupService::REALIGNMENT_ONLY);
-        $this->patchJson("/api/line-items/{$item->id}", ['unit_description' => 'Project Leader (part-time)'])->assertOk();
+        $this->patchJson("/api/line-items/{$item->id}", ['line_item_name' => 'Project Leader (part-time)'])->assertOk();
         $this->assertSame([105600.0, 1000.0], [(float) $item->fresh()->funder_amount, (float) $item->fresh()->implementing_agency_amount]);
     }
 
@@ -197,7 +199,7 @@ class FormBLineItemBudgetTest extends TestCase
         $this->assertSame(1178376.0, (float) $this->project->fresh()->implementing_agency_counterpart);
 
         // Gone once the line items match (the Project Leader edits the draft LIB).
-        $this->asLeaderOnDraftLib()->patchJson("/api/line-items/{$this->lineItem->id}", ['implementing_agency_amount' => 1178376, 'funder_amount' => 2000000])->assertOk();
+        $this->asLeaderOnDraftLib()->patchJson("/api/line-items/{$this->lineItem->id}", ['implementing_agency_amount' => 1178376, 'quantity' => 1, 'rate' => 2000000])->assertOk();
         $this->assertSame([], $this->actingAs($this->programLeader)->getJson("/api/program/projects/{$this->project->id}")->json('form_b.warnings'));
     }
 
@@ -212,7 +214,7 @@ class FormBLineItemBudgetTest extends TestCase
         $this->deleteJson("/api/line-items/{$item->id}")->assertStatus(422);
 
         $this->expenseIn('verified', null, true, ['lib_category_id' => $item->id, 'amount' => 100]);
-        $this->patchJson("/api/line-items/{$item->id}", ['funder_amount' => 41000])
+        $this->patchJson("/api/line-items/{$item->id}", ['rate' => 41000])
             ->assertStatus(422)->assertJsonPath('errors.funder_amount.0', \App\Services\ProjectSetupService::REALIGNMENT_ONLY);
         // Names and groups can still change.
         $this->patchJson("/api/line-items/{$item->id}", ['expense_group' => 'Supplies and Materials Expenses', 'expense_subgroup' => 'Semi-Expendable'])->assertOk();
@@ -358,6 +360,7 @@ class FormBLineItemBudgetTest extends TestCase
         return AuditLogger::muted(fn () => LibCategory::create([
             'project_id' => $this->project->id, 'category_type' => 'MOOE', 'expense_group' => 'Traveling Expenses',
             'line_item_name' => 'Travel', 'implementing_agency_amount' => $counterpart, 'funder_amount' => $funder,
+            'quantity' => 1, 'rate' => $funder,
         ]));
     }
 }

@@ -123,23 +123,24 @@ class ProjectSetupTest extends TestCase
         $url = "/api/projects/{$this->project->id}/line-items";
 
         $audit = AuditTrail::count();
-        $id = $this->postJson($url, ['category_type' => 'PS', 'line_item_name' => 'Honoraria', 'allocated_amount' => 300000])
+        $id = $this->postJson($url, ['category_type' => 'PS', 'expense_group' => 'Honoraria', 'line_item_name' => 'Honoraria', 'quantity' => 1, 'rate' => 300000])
             ->assertCreated()->json('line_item.id');
         $this->assertStep($audit, 'created', 'LibCategory');
 
         // 500,000 + 300,000 allocated; 200,000 left.
-        $this->postJson($url, ['category_type' => 'MOOE', 'line_item_name' => 'Travel', 'allocated_amount' => 200000.01])->assertStatus(422)
-            ->assertJsonPath('errors.allocated_amount.0', 'Line items would total ₱1,000,000.01, more than the total budget of ₱1,000,000.00. ₱200,000.00 is left to allocate.');
-        $this->postJson($url, ['category_type' => 'PS', 'line_item_name' => 'honoraria', 'allocated_amount' => 1])->assertStatus(422)
+        $travel = ['category_type' => 'MOOE', 'expense_group' => 'Traveling Expenses', 'line_item_name' => 'Travel', 'quantity' => 1];
+        $this->postJson($url, $travel + ['rate' => 200000.01])->assertStatus(422)
+            ->assertJsonPath('errors.funder_amount.0', 'Line items would total ₱1,000,000.01, more than the total budget of ₱1,000,000.00. ₱200,000.00 is left to allocate.');
+        $this->postJson($url, ['category_type' => 'PS', 'expense_group' => 'Honoraria', 'line_item_name' => 'honoraria', 'quantity' => 1, 'rate' => 1])->assertStatus(422)
             ->assertJsonValidationErrors(['line_item_name']); // same name in PS
-        $this->postJson($url, ['category_type' => 'CO', 'line_item_name' => 'Equipment', 'allocated_amount' => 1])->assertStatus(422);
-        $this->postJson($url, ['category_type' => 'MOOE', 'line_item_name' => 'Travel', 'allocated_amount' => -1])->assertStatus(422);
-        $this->postJson($url, ['category_type' => 'MOOE', 'line_item_name' => 'Travel', 'allocated_amount' => '1.234'])->assertStatus(422);
+        $this->postJson($url, ['category_type' => 'CO', 'expense_group' => 'Equipment', 'line_item_name' => 'Equipment', 'quantity' => 1, 'rate' => 1])->assertStatus(422);
+        $this->postJson($url, $travel + ['rate' => -1])->assertStatus(422);
+        $this->postJson($url, $travel + ['rate' => '1.234'])->assertStatus(422);
         $this->assertSame($audit + 1, AuditTrail::count());
 
         $audit = AuditTrail::count();
-        $this->patchJson("/api/line-items/{$id}", ['allocated_amount' => 500000.01])->assertStatus(422);
-        $this->patchJson("/api/line-items/{$id}", ['allocated_amount' => 500000, 'line_item_name' => 'Project staff honoraria'])->assertOk();
+        $this->patchJson("/api/line-items/{$id}", ['quantity' => 1, 'rate' => 500000.01])->assertStatus(422);
+        $this->patchJson("/api/line-items/{$id}", ['rate' => 500000, 'line_item_name' => 'Project staff honoraria'])->assertOk();
         $this->assertStep($audit, 'updated', 'LibCategory');
 
         $audit = AuditTrail::count();
@@ -162,14 +163,15 @@ class ProjectSetupTest extends TestCase
 
         // Not below spent + pending (here: 40,000 submitted).
         $this->expenseIn('submitted', null, true, ['amount' => 40000]);
-        $this->patchJson("/api/line-items/{$item->id}", ['allocated_amount' => 39999.99])->assertStatus(422)
-            ->assertJsonPath('errors.allocated_amount.0', 'The allocated amount cannot be less than what is already spent and pending on this line item (₱40,000.00).');
-        $this->patchJson("/api/line-items/{$item->id}", ['allocated_amount' => 40000])->assertOk();
+        $floor = $this->patchJson("/api/line-items/{$item->id}", ['quantity' => 1, 'rate' => 39999.99])->assertStatus(422)
+            ->assertJsonValidationErrors(['funder_amount'])->json('errors.funder_amount.0');
+        $this->assertStringContainsString('cannot be less than what is already spent and pending from it on this line item (₱40,000.00).', $floor);
+        $this->patchJson("/api/line-items/{$item->id}", ['quantity' => 1, 'rate' => 40000])->assertOk();
 
         // After the first verified expense: amounts only through a realignment request.
         $this->expenseIn('verified', null, true, ['amount' => 100]);
-        $this->patchJson("/api/line-items/{$item->id}", ['allocated_amount' => 60000])->assertStatus(422)
-            ->assertJsonPath('errors.allocated_amount.0', ProjectSetupService::REALIGNMENT_ONLY);
+        $this->patchJson("/api/line-items/{$item->id}", ['rate' => 60000])->assertStatus(422)
+            ->assertJsonPath('errors.funder_amount.0', ProjectSetupService::REALIGNMENT_ONLY);
         $this->patchJson("/api/line-items/{$item->id}", ['line_item_name' => 'Laboratory supplies'])->assertOk();
 
         $setup = $this->actingAs($this->programLeader)->getJson("/api/program/projects/{$this->project->id}")->assertOk()->json('setup');

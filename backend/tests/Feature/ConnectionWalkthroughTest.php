@@ -82,7 +82,7 @@ class ConnectionWalkthroughTest extends TestCase
         $this->actingAs($this->pl);
         $lineItem = function (string $type, string $name, float $amount) use ($p) {
             $audit = AuditTrail::count();
-            $id = $this->postJson("/api/projects/{$p}/line-items", ['category_type' => $type, 'line_item_name' => $name, 'allocated_amount' => $amount])
+            $id = $this->postJson("/api/projects/{$p}/line-items", ['category_type' => $type, 'expense_group' => $name, 'line_item_name' => $name, 'quantity' => 1, 'rate' => $amount])
                 ->assertCreated()->json('line_item.id');
             $this->assertAudit($audit, 'created');
 
@@ -91,8 +91,8 @@ class ConnectionWalkthroughTest extends TestCase
         $this->supplies = $lineItem('MOOE', 'Supplies', 500000);
         $this->salaries = $lineItem('PS', 'Salaries', 400000);
         $this->lineItem = $this->supplies;
-        $this->postJson("/api/projects/{$p}/line-items", ['category_type' => 'MOOE', 'line_item_name' => 'Travel', 'allocated_amount' => 100000.01])
-            ->assertStatus(422)->assertJsonValidationErrors(['allocated_amount']); // over the 1,000,000 total
+        $this->postJson("/api/projects/{$p}/line-items", ['category_type' => 'MOOE', 'expense_group' => 'Traveling Expenses', 'line_item_name' => 'Travel', 'quantity' => 1, 'rate' => 100000.01])
+            ->assertStatus(422)->assertJsonValidationErrors(['funder_amount']); // over the 1,000,000 total
 
         // The LIB must match the grant (funder) and the total budget (funder + counterpart).
         $this->actingAs($this->prg)->patchJson("/api/program/projects/{$p}", ['funding_agency_amount' => 900000, 'total_approved_budget' => 900000])->assertOk();

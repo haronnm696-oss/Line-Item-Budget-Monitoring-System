@@ -66,11 +66,10 @@ class FormInsertsTest extends TestCase
         // Line items (LineItemDialog), by the project's Project Leader: an MOOE line, and a PS line for the honorarium.
         $this->actingAs($this->freeLeader());
         $lineItem = fn (array $fields) => $this->postJson("/api/projects/{$projectId}/line-items", array_merge([
-            'cost_type' => 'Direct', 'expense_subgroup' => null, 'quantity' => null, 'unit_description' => null,
-            'rate' => null, 'rate_period' => null, 'periods' => null, 'implementing_agency_amount' => 0,
+            'cost_type' => 'Direct', 'expense_subgroup' => null, 'rate_period' => null, 'periods' => null, 'implementing_agency_amount' => null,
         ], $fields))->assertCreated()->json('line_item.id');
-        $mooe = $lineItem(['category_type' => 'MOOE', 'expense_group' => 'Supplies and Materials Expenses', 'line_item_name' => 'Laboratory supplies', 'funder_amount' => '500,000.00']);
-        $ps = $lineItem(['category_type' => 'PS', 'expense_group' => 'Honoraria', 'line_item_name' => 'Project Staff', 'funder_amount' => 105600]);
+        $mooe = $lineItem(['category_type' => 'MOOE', 'expense_group' => 'Supplies and Materials Expenses', 'line_item_name' => 'Laboratory supplies', 'quantity' => 1, 'rate' => '500,000.00']);
+        $ps = $lineItem(['category_type' => 'PS', 'expense_group' => 'Honoraria', 'line_item_name' => 'Project Staff', 'quantity' => 1, 'rate' => 8800, 'rate_period' => 'month', 'periods' => 12]);
         $this->assertSame('500000.00', (string) LibCategory::findOrFail($mooe)->allocated_amount);
 
         // The grant is entered (Edit details), the LIB submitted (Submit for approval) and approved.

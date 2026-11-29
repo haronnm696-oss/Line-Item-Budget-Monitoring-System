@@ -68,7 +68,7 @@ class MoneyAndDateInputTest extends TestCase
         $this->project->update(['lib_status' => \App\Models\Project::LIB_DRAFT]);
         $this->actingAs($this->projectLeader)->postJson("/api/projects/{$this->project->id}/line-items", [
             'category_type' => 'MOOE', 'cost_type' => 'Direct', 'expense_group' => 'Supplies and Materials Expenses',
-            'line_item_name' => 'Laboratory glassware', 'implementing_agency_amount' => '1,000', 'funder_amount' => '₱12,500.50',
+            'line_item_name' => 'Laboratory glassware', 'implementing_agency_amount' => '1,000', 'quantity' => 1, 'rate' => '₱12,500.50',
         ])->assertCreated()->assertJsonPath('line_item.funder_amount', 12500.5)->assertJsonPath('line_item.implementing_agency_amount', 1000);
         $this->actingAs($this->programLeader);
 
