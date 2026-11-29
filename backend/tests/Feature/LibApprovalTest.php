@@ -60,17 +60,17 @@ class LibApprovalTest extends TestCase
         $item = $this->lineItem;
         $audit = AuditTrail::count();
         $this->actingAs($this->programLeader);
-        $this->postJson($this->lineItemUrl(), ['category_type' => 'PS', 'line_item_name' => 'Honoraria', 'funder_amount' => 1])
+        $this->postJson($this->lineItemUrl(), ['category_type' => 'PS', 'expense_group' => 'Honoraria', 'line_item_name' => 'Honoraria', 'quantity' => 1, 'rate' => 1])
             ->assertForbidden()->assertJsonPath('message', 'The Project Leader prepares the Line-Item Budget; the Program Leader approves it.');
         $this->patchJson("/api/line-items/{$item->id}", ['line_item_name' => 'X'])->assertForbidden();
         $this->deleteJson("/api/line-items/{$item->id}")->assertForbidden();
         // The old Program Leader routes are gone.
-        $this->postJson("/api/program/projects/{$this->project->id}/line-items", ['category_type' => 'PS', 'line_item_name' => 'X', 'funder_amount' => 1])->assertNotFound();
+        $this->postJson("/api/program/projects/{$this->project->id}/line-items", ['category_type' => 'PS', 'expense_group' => 'Honoraria', 'line_item_name' => 'X', 'quantity' => 1, 'rate' => 1])->assertNotFound();
         $this->patchJson("/api/program/line-items/{$item->id}", ['line_item_name' => 'X'])->assertNotFound();
 
         // Other roles on the project, and people outside it, cannot either.
         foreach ([$this->assistant, $this->finance, $this->researcher, $this->outsider] as $user) {
-            $this->actingAs($user)->postJson($this->lineItemUrl(), ['category_type' => 'PS', 'line_item_name' => 'X', 'funder_amount' => 1])->assertForbidden();
+            $this->actingAs($user)->postJson($this->lineItemUrl(), ['category_type' => 'PS', 'expense_group' => 'Honoraria', 'line_item_name' => 'X', 'quantity' => 1, 'rate' => 1])->assertForbidden();
             $this->actingAs($user)->postJson("/api/projects/{$this->project->id}/lib/submit")->assertForbidden();
         }
         $this->assertSame($audit, AuditTrail::count());
@@ -88,7 +88,7 @@ class LibApprovalTest extends TestCase
 
         foreach ([Project::LIB_SUBMITTED, Project::LIB_APPROVED] as $status) {
             $this->project->update(['lib_status' => $status]);
-            $this->postJson($this->lineItemUrl(), ['category_type' => 'PS', 'line_item_name' => 'Honoraria', 'funder_amount' => 1])
+            $this->postJson($this->lineItemUrl(), ['category_type' => 'PS', 'expense_group' => 'Honoraria', 'line_item_name' => 'Honoraria', 'quantity' => 1, 'rate' => 1])
                 ->assertStatus(422)->assertJsonValidationErrors(['lib']);
             $this->patchJson("/api/line-items/{$this->lineItem->id}", ['line_item_name' => 'X'])->assertStatus(422)->assertJsonValidationErrors(['lib']);
             $this->deleteJson("/api/line-items/{$this->lineItem->id}")->assertStatus(422)->assertJsonValidationErrors(['lib']);
@@ -137,9 +137,10 @@ class LibApprovalTest extends TestCase
             ->assertJsonPath('lib.submit_blocker', 'The allocated total (₱500,000.00) must equal the total budget (₱600,000.00). It is ₱100,000.00 short.');
 
         // The counterpart counts too: 500,000 funder + 150,000 counterpart is 50,000 over.
-        $this->patchJson("/api/line-items/{$this->lineItem->id}", ['implementing_agency_amount' => 150000])->assertStatus(422); // over the 600,000 budget
+        $withCounterpart = ['implementing_agency_amount' => 150000, 'quantity' => 1, 'rate' => 500000];
+        $this->patchJson("/api/line-items/{$this->lineItem->id}", $withCounterpart)->assertStatus(422)->assertJsonValidationErrors(['funder_amount']); // over the 600,000 budget
         $this->project->update(['total_approved_budget' => 700000]);
-        $this->patchJson("/api/line-items/{$this->lineItem->id}", ['implementing_agency_amount' => 150000])->assertOk();
+        $this->patchJson("/api/line-items/{$this->lineItem->id}", $withCounterpart)->assertOk();
         $this->project->update(['total_approved_budget' => 600000]);
         $this->submit()->assertStatus(422)->assertJsonPath('errors.lib.0',
             'The allocated total (₱650,000.00) must equal the total budget (₱600,000.00). It is ₱50,000.00 over.');
@@ -231,7 +232,7 @@ class LibApprovalTest extends TestCase
         $this->assertSame(1, $this->projectLeader->notifications()->where('data->kind', 'lib_approval')->where('data->event', 'approved')->count());
 
         // Locked: line items change only through a realignment request.
-        $this->actingAs($this->projectLeader)->patchJson("/api/line-items/{$this->lineItem->id}", ['funder_amount' => 1])->assertStatus(422)->assertJsonValidationErrors(['lib']);
+        $this->actingAs($this->projectLeader)->patchJson("/api/line-items/{$this->lineItem->id}", ['rate' => 1])->assertStatus(422)->assertJsonValidationErrors(['lib']);
         $this->decide('approved')->assertStatus(409);
     }
 
@@ -250,8 +251,8 @@ class LibApprovalTest extends TestCase
             ->assertJsonPath('lib.can_edit', true);
 
         // Editable again, then resubmitted on the same request.
-        $this->patchJson("/api/line-items/{$this->lineItem->id}", ['line_item_name' => 'Laboratory reagents', 'funder_amount' => 300000])->assertOk();
-        $this->postJson($this->lineItemUrl(), ['category_type' => 'MOOE', 'line_item_name' => 'Glassware', 'funder_amount' => 200000])->assertCreated();
+        $this->patchJson("/api/line-items/{$this->lineItem->id}", ['line_item_name' => 'Laboratory reagents', 'quantity' => 1, 'rate' => 300000])->assertOk();
+        $this->postJson($this->lineItemUrl(), ['category_type' => 'MOOE', 'expense_group' => 'Supplies and Materials Expenses', 'line_item_name' => 'Glassware', 'quantity' => 1, 'rate' => 200000])->assertCreated();
         $id = $this->libApproval()->id;
         $this->submit()->assertOk();
         $approval = $this->libApproval();
@@ -352,7 +353,7 @@ class LibApprovalTest extends TestCase
             ->assertJsonPath('lib.submit_blocker', 'Add at least one line item before submitting the LIB.')
             ->assertJsonPath('form_b.sections', []);
         // The editor's first line item goes through.
-        $this->postJson("/api/projects/{$id}/line-items", ['category_type' => 'MOOE', 'line_item_name' => 'Reagents', 'funder_amount' => 1000])->assertCreated();
+        $this->postJson("/api/projects/{$id}/line-items", ['category_type' => 'MOOE', 'expense_group' => 'Supplies and Materials Expenses', 'line_item_name' => 'Reagents', 'quantity' => 1, 'rate' => 1000])->assertCreated();
 
         $this->actingAs($this->programLeader)->getJson("/api/program/projects/{$id}")->assertOk()
             ->assertJsonPath('project.lib_status', 'draft')->assertJsonPath('setup.lib.can_edit', false);

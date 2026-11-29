@@ -5,11 +5,13 @@ import { apiWrite } from '../../api/http';
 import { errorText, fieldErrors } from '../../api/leader';
 import { useApiData } from '../../lib/useApiData';
 import { peso } from '../money';
-import { RATE_PERIODS, computedAmount, hasComputation, periodsLabel, previewComputation } from '../../lib/lineItemComputation';
-import { sourceLabels } from '../../lib/fundingSource';
+import {
+  AMOUNT_FIELDS, CATEGORY_OPTIONS, amountsEdited, COST_TYPE_OPTIONS, LIMITS, OTHER, PAID_OPTIONS, chosenGroups, computeLineItem,
+  groupLists, groupOptions, initialLineItemForm, lineItemBody, lineItemChanges, lineItemErrors, lineItemLabels,
+  lineItemSummary, periodsField, rateUnit, subgroupOptions, withCategory, withGroupChoice, withRatePeriod,
+} from '../../lib/lineItemForm';
 import { durationInWords, periodErrors } from '../../lib/projectAgreement';
 import { amountFromPercent, percentError, percentFromAmount } from '../../lib/releasePlan';
-import { itemName, withUnitDescription } from '../../lib/lineItemNames';
 import { moneyError, moneyNumber, moneyText } from '../../lib/moneyInput';
 import { DATE_BOUNDS, dateRangeError } from '../../lib/dateRange';
 import MoneyInput from '../MoneyInput';
@@ -28,7 +30,7 @@ import { todayInManila } from '../../lib/datetime';
 // Open dialogs, innermost last: Escape closes only the top one.
 const openDialogs = [];
 
-export function Dialog({ title, labelId, busy, onClose, children }) {
+export function Dialog({ title, labelId, busy, onClose, className = '', children }) {
   const panelRef = useRef(null);
   const latest = useRef({ busy, onClose });
   useEffect(() => { latest.current = { busy, onClose }; });
@@ -57,13 +59,13 @@ export function Dialog({ title, labelId, busy, onClose, children }) {
 
   return (
     <div
-      className="program-modal-overlay"
+      className={`program-modal-overlay${className ? ` ${className}-overlay` : ''}`}
       onClick={busy ? undefined : onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby={labelId}
     >
-      <div ref={panelRef} className="program-modal" onClick={(event) => event.stopPropagation()}>
+      <div ref={panelRef} className={`program-modal${className ? ` ${className}` : ''}`} onClick={(event) => event.stopPropagation()}>
         <div className="program-modal-head">
           <div className="program-modal-title" id={labelId}>{title}</div>
           <button type="button" className="program-icon-btn" onClick={onClose} aria-label="Close" disabled={busy}>×</button>
@@ -75,9 +77,9 @@ export function Dialog({ title, labelId, busy, onClose, children }) {
 }
 
 /** Label + control + error, wired for screen readers. */
-export function Field({ id, label, error, hint, full = false, children }) {
+export function Field({ id, label, error, hint, full = false, className = '', children }) {
   return (
-    <div className={`program-field${full ? ' full' : ''}`}>
+    <div className={`program-field${full ? ' full' : ''}${className ? ` ${className}` : ''}`}>
       <label htmlFor={id}>{label}</label>
       {children({ id, 'aria-invalid': Boolean(error) || undefined, 'aria-describedby': error ? `${id}-error` : (hint ? `${id}-hint` : undefined) })}
       {hint && !error && <p className="pu-hint" id={`${id}-hint`}>{hint}</p>}
@@ -339,236 +341,237 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
 
 // ------------------------------------------------------------------ line items
 
-/** Expense groups of R&D Form B, offered as suggestions (any name is allowed). */
-const EXPENSE_GROUPS = [
-  'Honoraria', 'Salaries and Wages', 'Traveling Expenses', 'Training Expenses', 'Supplies and Materials Expenses',
-  'Communication Expenses', 'Professional Services', 'Utilities', 'Printing and Binding Expenses',
-  'Other Maintenance and Operating Expenses',
-];
-
-const WHOLE = /^\d+$/;
-
-/** The line item's values as form strings. */
-function lineItemForm(item) {
-  const text = (value) => (value == null ? '' : String(value));
-  return {
-    category_type: item?.type ?? 'MOOE',
-    cost_type: item?.cost_type ?? 'Direct',
-    expense_group: text(item?.group),
-    expense_subgroup: text(item?.subgroup),
-    line_item_name: text(item?.name),
-    quantity: text(item?.quantity),
-    unit_description: text(item?.unit_description),
-    rate: moneyText(item?.rate),
-    rate_period: text(item?.rate_period),
-    periods: text(item?.periods),
-    implementing_agency_amount: item ? moneyText(item.implementing_agency_amount ?? 0) : '',
-    funder_amount: item ? moneyText(item.funder_amount ?? item.allocated ?? 0) : '',
-  };
-}
-
-/** Request body from the form (computation fields as numbers or null). */
-function lineItemBody(form, computed) {
-  const number = (value) => (String(value).trim() === '' ? null : Number(value));
-  // Peso fields accept "8,800.00" (lib/moneyInput).
-  const money = (value) => (String(value).trim() === '' ? null : moneyNumber(value));
-  const counterpart = money(form.implementing_agency_amount) ?? 0;
-  return {
-    category_type: form.category_type,
-    cost_type: form.cost_type,
-    expense_group: form.expense_group.trim() || null,
-    expense_subgroup: form.expense_subgroup.trim() || null,
-    // Item, or "Who or what" when Item was left empty (lib/lineItemNames).
-    line_item_name: itemName(form),
-    quantity: number(form.quantity),
-    unit_description: form.unit_description.trim() || null,
-    rate: money(form.rate),
-    rate_period: form.rate_period || null,
-    periods: number(form.periods),
-    implementing_agency_amount: counterpart,
-    // With a computation the funder amount is the computed amount (the server sets it too).
-    funder_amount: computed != null ? computed : (money(form.funder_amount) ?? 0),
-  };
+/** An input with a unit inside it ("₱", "₱ per month", "months"). */
+function Affixed({ prefix, suffix, children }) {
+  return (
+    <div className={`li-affix${prefix ? ' has-prefix' : ''}${suffix ? ' has-suffix' : ''}`}>
+      {prefix && <span className="li-affix-prefix" aria-hidden="true">{prefix}</span>}
+      {children}
+      {suffix && <span className="li-affix-suffix" aria-hidden="true">{suffix}</span>}
+    </div>
+  );
 }
 
 /**
- * Add (item null) or edit a line item, R&D Form B style: category, cost
- * type, expense group (and optional sub-group), name, an optional
- * computation, and the two amounts (implementing agency counterpart and the
- * project's funder). `setup` comes from GET /projects/:id/lib (total
- * budget, allocated, locks, labels). Used by the Project Leader, who
- * prepares the LIB while it is Draft or Returned.
+ * Add (item null) or edit a line item, R&D Form B style; one component,
+ * only the title changes. Classification (category, cost type, expense
+ * group, optional sub-group) then the item and its amount: the funder share
+ * is ALWAYS quantity × rate × periods (lib/lineItemForm; the server
+ * computes it again), plus the optional implementing agency counterpart.
+ * `setup` comes from GET /projects/:id/lib (total budget, allocated, grant,
+ * locks, labels, the standard expense groups). Used by the Project Leader,
+ * who prepares the LIB while it is Draft or Returned.
  */
 export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved }) {
   const editing = Boolean(item);
   const used = editing && setup.used_line_items.includes(item.id);
   const amountLocked = editing && setup.allocations_locked;
-  const labels = sourceLabels(setup.labels);
-  const [form, setForm] = useState(() => lineItemForm(item));
+  const lists = groupLists(setup);
+  const words = lineItemLabels(setup.labels);
+  const [start] = useState(() => initialLineItemForm(item, lists));
+  const [form, setForm] = useState(start.form);
   const [local, setLocal] = useState({});
   const { busy, error, serverErrors, save } = useSave(onSaved);
   const errors = { ...serverErrors, ...local };
-  const computing = hasComputation(form);
-  const computed = computing ? computedAmount(form) : null;
-  const counterpart = moneyNumber(form.implementing_agency_amount) || 0;
-  // As on Form B: the computation is the funder amount; the counterpart is added.
-  const funder = computed != null ? computed : moneyNumber(form.funder_amount) || 0;
-  const total = Math.round((counterpart + funder) * 100) / 100;
-  const others = Number(setup.allocated) - (editing ? Number(item.allocated) : 0);
-  const left = Math.max(0, Number(setup.total_budget) - others);
-  const set = (key) => (event) => { setForm({ ...form, [key]: event.target.value }); setLocal({ ...local, [key]: undefined }); };
-  // One time has no periods field: switching to it clears the periods (blank counts as 1).
-  const setRatePeriod = (event) => {
-    const value = event.target.value;
-    setForm({ ...form, rate_period: value, ...(value === '' ? { periods: '' } : {}) });
-    setLocal({ ...local, rate_period: undefined, periods: undefined });
+  const computed = computeLineItem(form);
+  const summary = lineItemSummary(computed, setup, item);
+  const groups = groupOptions(form.category_type, lists, item?.group);
+  const subgroups = subgroupOptions(chosenGroups(form).group, lists, item?.subgroup);
+  const periods = periodsField(form.rate_period);
+  const budgetError = errors.funder_amount ?? errors.allocated_amount;
+
+  const update = (next, ...keys) => {
+    setForm(next);
+    setLocal({ ...local, ...Object.fromEntries(keys.map((key) => [key, undefined])), funder_amount: undefined });
   };
-  // "Who or what" fills Item too while Item is untouched (lib/lineItemNames).
-  const setUnitDescription = (event) => {
-    setForm(withUnitDescription(form, event.target.value));
-    setLocal({ ...local, unit_description: undefined, line_item_name: undefined });
-  };
-  // Older one-time rows may still carry a periods count; keep it visible so it can be edited.
-  const showPeriods = form.rate_period !== '' || String(form.periods).trim() !== '';
-  const preview = previewComputation(form);
+  const set = (key, errorKey = key) => (event) => update({ ...form, [key]: event.target.value }, errorKey);
 
   function submit(event) {
     event.preventDefault();
-    const next = {};
-    if (!itemName(form)) next.line_item_name = 'Enter the line item name.';
-    const anyComputation = ['quantity', 'rate', 'periods', 'unit_description', 'rate_period'].some((key) => String(form[key]).trim() !== '');
-    if (anyComputation) {
-      if (!WHOLE.test(String(form.quantity).trim()) || Number(form.quantity) < 1) next.quantity = 'Enter a whole number of at least 1.';
-      const rateError = moneyError(form.rate);
-      if (rateError) next.rate = rateError;
-      if (String(form.periods).trim() !== '' && (!WHOLE.test(String(form.periods).trim()) || Number(form.periods) < 1)) next.periods = 'Enter a whole number of at least 1.';
-    }
-    const counterpartError = String(form.implementing_agency_amount).trim() === '' ? null : moneyError(form.implementing_agency_amount);
-    if (counterpartError) next.implementing_agency_amount = counterpartError;
-    if (!computing) {
-      const funderError = String(form.funder_amount).trim() === '' ? null : moneyError(form.funder_amount);
-      if (funderError) next.funder_amount = funderError;
-    }
-    if (!next.funder_amount && !next.implementing_agency_amount && !(total > 0) && !anyComputation) {
-      next.funder_amount = 'Enter the amounts or the computation.';
-    } else if (!(Number(setup.total_budget) > 0)) {
-      next.funder_amount = "The project's total budget is not set yet. Ask the Program Leader to set it.";
-    } else if (others + total > Number(setup.total_budget) + 0.001) {
-      next.funder_amount = `Line items would total ${peso(others + total)}, more than the total budget of ${peso(setup.total_budget)}. ${peso(left)} is left to allocate.`;
-    }
+    const next = lineItemErrors(form, computed, summary, words);
+    // Locked or left alone on an edit: the amount fields are not sent, so they are not checked.
+    const keepAmounts = editing && (amountLocked || !amountsEdited(form, start.form));
+    if (keepAmounts) for (const key of [...AMOUNT_FIELDS, 'funder_amount']) delete next[key];
     setLocal(next);
     if (Object.keys(next).length) return;
 
-    const body = lineItemBody(form, computed);
+    const body = lineItemBody(form);
     if (!editing) {
       save('post', ENDPOINTS.lineItems(projectId), body, 'Line item added.');
       return;
     }
-    const before = lineItemBody(lineItemForm(item), computedAmount(lineItemForm(item)));
-    const changes = Object.fromEntries(Object.entries(body).filter(([key, value]) => value !== before[key]));
-    if (amountLocked) {
-      for (const key of ['quantity', 'rate', 'rate_period', 'periods', 'implementing_agency_amount', 'funder_amount']) delete changes[key];
-    }
+    const changes = lineItemChanges(body, item, { amountLocked: keepAmounts });
     if (Object.keys(changes).length === 0) { onClose(); return; }
     save('patch', ENDPOINTS.lineItem(item.id), changes, 'Line item saved.');
   }
 
-  const input = (key, label, extra = {}) => (
-    <Field id={`ps-li-${key}`} label={label} error={errors[key]} hint={extra.hint} full={extra.full}>
-      {(a11y) => (extra.money ? (
-        <MoneyInput {...a11y} value={form[key]} disabled={busy || extra.disabled} onChange={set(key)} />
-      ) : (
-        <input
-          {...a11y}
-          className="program-input"
-          value={form[key]}
-          disabled={busy || extra.disabled}
-          onChange={extra.onChange ?? set(key)}
-          inputMode={extra.inputMode}
-          list={extra.list}
-          readOnly={extra.readOnly}
-        />
-      ))}
+  // A group select: the standard names (and a saved one), then "Other…".
+  const select = (a11y, value, onChange, options, placeholder) => (
+    <select {...a11y} className="program-select" value={value} disabled={busy} onChange={onChange}>
+      <option value="">{placeholder}</option>
+      {options.map((option) => <option key={option} value={option}>{option}</option>)}
+      <option value={OTHER}>Other…</option>
+    </select>
+  );
+  const otherText = (key, label) => (
+    <input
+      className="program-input li-other"
+      aria-label={label}
+      aria-invalid={Boolean(errors[key === 'group_other' ? 'expense_group' : 'expense_subgroup']) || undefined}
+      maxLength={LIMITS.other}
+      value={form[key]}
+      disabled={busy}
+      onChange={set(key, key === 'group_other' ? 'expense_group' : 'expense_subgroup')}
+      placeholder="Type it as on Form B"
+    />
+  );
+  const whole = (key, label, max, extra = {}) => (
+    <Field id={`ps-li-${key}`} label={label} error={errors[key]} hint={extra.hint}>
+      {(a11y) => (
+        <Affixed suffix={extra.suffix}>
+          <input
+            {...a11y}
+            className="program-input"
+            inputMode="numeric"
+            maxLength={String(max).length}
+            value={form[key]}
+            disabled={busy || amountLocked}
+            onChange={set(key)}
+          />
+        </Affixed>
+      )}
     </Field>
   );
 
   return (
-    <Dialog title={editing ? 'Edit line item' : 'Add line item'} labelId="ps-line-title" busy={busy} onClose={onClose}>
-      <form className="pu-form" onSubmit={submit} noValidate>
+    <Dialog title={editing ? 'Edit line item' : 'Add line item'} labelId="ps-line-title" busy={busy} onClose={onClose} className="li-dialog">
+      <form className="pu-form li-form" onSubmit={submit} noValidate>
         {error && <div className="program-banner error" role="alert">{error}</div>}
-        <div className="program-form-grid fb-form-grid">
-          <Field id="ps-category" label="Category" error={errors.category_type} hint={used ? 'In use: the category cannot change.' : undefined}>
-            {(a11y) => (
-              <select {...a11y} className="program-select" value={form.category_type} disabled={busy || used} onChange={set('category_type')}>
-                <option value="PS">PS · Personal Services</option>
-                <option value="MOOE">MOOE · Maintenance and Other Operating Expenses</option>
-              </select>
-            )}
-          </Field>
-          <Field id="ps-cost-type" label="Cost type" error={errors.cost_type}>
-            {(a11y) => (
-              <select {...a11y} className="program-select" value={form.cost_type} disabled={busy} onChange={set('cost_type')}>
-                <option value="Direct">Direct cost</option>
-                <option value="Indirect">Indirect cost</option>
-              </select>
-            )}
-          </Field>
-          {input('expense_group', 'Expense group', { list: 'ps-li-groups', hint: 'For example Honoraria or Supplies and Materials Expenses' })}
-          {input('expense_subgroup', 'Sub-group', { hint: 'Optional; for example Semi-Expendable Machinery and Equipment' })}
-          <datalist id="ps-li-groups">
-            {EXPENSE_GROUPS.map((group) => <option key={group} value={group} />)}
-          </datalist>
-          {input('line_item_name', 'Item', { full: true, hint: 'For example Project Leader or IoT devices. Filled from "Who or what" until you change it.' })}
+        {start.notice && <div className="program-banner" role="note"><span aria-hidden="true">ⓘ </span>{start.notice}</div>}
 
-          <div className="program-field full">
-            <span className="program-label">Compute the {labels.funder} amount <span className="ld-muted">optional</span></span>
-            <p className="pu-hint">For example 1 Project Leader × ₱8,800.00 per month × 12 months. The counterpart is entered on its own and added.</p>
+        <section className="li-section" aria-labelledby="li-classification">
+          <h3 className="li-section-label" id="li-classification">Classification</h3>
+          <div className="li-grid">
+            <fieldset className="li-seg li-span-all" disabled={busy || used} aria-describedby={errors.category_type ? 'ps-li-category-error' : (used ? 'ps-li-category-hint' : undefined)}>
+              <legend className="program-label">Category</legend>
+              <div className="li-seg-options">
+                {CATEGORY_OPTIONS.map((option) => (
+                  <label key={option.value} className={`li-seg-option${form.category_type === option.value ? ' is-on' : ''}`}>
+                    <input
+                      type="radio"
+                      name="li-category"
+                      value={option.value}
+                      checked={form.category_type === option.value}
+                      onChange={() => update(withCategory(form, option.value, lists, item?.group), 'category_type', 'expense_group')}
+                    />
+                    <b>{option.value}</b><span>{option.label}</span>
+                  </label>
+                ))}
+              </div>
+              {used && !errors.category_type && <p className="pu-hint" id="ps-li-category-hint">In use: the category cannot change.</p>}
+              {errors.category_type && <p className="program-error" id="ps-li-category-error">{errors.category_type}</p>}
+            </fieldset>
+            <Field id="ps-li-cost_type" label="Cost type" error={errors.cost_type}>
+              {(a11y) => (
+                <select {...a11y} className="program-select" value={form.cost_type} disabled={busy} onChange={set('cost_type')}>
+                  {COST_TYPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              )}
+            </Field>
+            <Field id="ps-li-expense_group" label="Expense group" error={errors.expense_group}>
+              {(a11y) => (
+                <>
+                  {select(a11y, form.group_choice, (event) => update(withGroupChoice(form, event.target.value, lists, item?.subgroup), 'expense_group', 'expense_subgroup'), groups, 'Choose a group')}
+                  {form.group_choice === OTHER && otherText('group_other', 'Expense group (other)')}
+                </>
+              )}
+            </Field>
+            <Field id="ps-li-expense_subgroup" label="Sub-group (optional)" error={errors.expense_subgroup}>
+              {(a11y) => (
+                <>
+                  {select(a11y, form.subgroup_choice, set('subgroup_choice', 'expense_subgroup'), subgroups, 'None')}
+                  {form.subgroup_choice === OTHER && otherText('subgroup_other', 'Sub-group (other)')}
+                </>
+              )}
+            </Field>
           </div>
-          {input('quantity', 'How many', { inputMode: 'numeric', disabled: amountLocked })}
-          {input('unit_description', 'Who or what', { hint: 'e.g. Project Leader, Laptop', onChange: setUnitDescription })}
-          {input('rate', 'Amount each (₱)', { money: true, disabled: amountLocked })}
-          <Field id="ps-li-rate_period" label="Paid every" error={errors.rate_period}>
-            {(a11y) => (
-              <select {...a11y} className="program-select" value={form.rate_period} disabled={busy || amountLocked} onChange={setRatePeriod}>
-                {RATE_PERIODS.map((period) => <option key={period.value} value={period.value}>{period.label}</option>)}
-              </select>
-            )}
-          </Field>
-          {showPeriods && input('periods', periodsLabel(form.rate_period), { inputMode: 'numeric', disabled: amountLocked, hint: 'Optional; 1 when left blank' })}
-          <div className="program-field" aria-live="polite">
-            <span className="program-label">{labels.funder} total</span>
-            <p className="fb-computed">
-              {computed != null ? <b>{peso(computed)}</b> : 'Not computed: fill in How many and Amount each, or enter both amounts below.'}
+        </section>
+
+        <section className="li-section" aria-labelledby="li-item-amount">
+          <h3 className="li-section-label" id="li-item-amount">Item and amount</h3>
+          <div className="li-grid">
+            <Field id="ps-li-line_item_name" label="Item" error={errors.line_item_name} className="li-span-all" hint="For example Project Leader, Laptop or Bond paper">
+              {(a11y) => <input {...a11y} className="program-input" maxLength={LIMITS.name} value={form.line_item_name} disabled={busy} onChange={set('line_item_name')} />}
+            </Field>
+            {whole('quantity', 'Quantity', LIMITS.quantity)}
+            <Field id="ps-li-rate" label={<>Rate<span className="pa-sr-only"> ({rateUnit(form.rate_period)})</span></>} error={errors.rate}>
+              {(a11y) => (
+                <Affixed suffix={rateUnit(form.rate_period)}>
+                  <MoneyInput {...a11y} value={form.rate} disabled={busy || amountLocked} onChange={set('rate')} />
+                </Affixed>
+              )}
+            </Field>
+            <Field id="ps-li-rate_period" label="Paid" error={errors.rate_period}>
+              {(a11y) => (
+                <select {...a11y} className="program-select" value={form.rate_period} disabled={busy || amountLocked} onChange={(event) => update(withRatePeriod(form, event.target.value), 'rate_period', 'periods')}>
+                  {PAID_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+              )}
+            </Field>
+            {periods && whole('periods', periods.label, LIMITS.periods, { suffix: periods.unit })}
+            <Field id="ps-li-implementing_agency_amount" label={words.counterpartField} error={errors.implementing_agency_amount} hint={words.counterpartHint} className="li-span-2">
+              {(a11y) => (
+                <Affixed prefix="₱">
+                  <MoneyInput {...a11y} value={form.implementing_agency_amount} disabled={busy || amountLocked} onChange={set('implementing_agency_amount')} placeholder="0.00" />
+                </Affixed>
+              )}
+            </Field>
+          </div>
+
+          <div className="li-result" aria-live="polite">
+            <p className="li-result-formula">
+              {computed.formula ?? `Fill in the quantity, rate${periods ? ` and ${periods.label.toLowerCase()}` : ''} to compute the ${words.funderShare}.`}
             </p>
+            {computed.counterpartOnly && (
+              <p className="li-result-only"><span aria-hidden="true">ⓘ </span>{words.fundedOnly}</p>
+            )}
+            <div className="li-result-share">
+              <span className="li-result-label">{words.funderShare}</span>
+              <b className="li-result-amount">{peso(computed.funder ?? 0)}</b>
+            </div>
+            <p className="li-result-total">
+              Allocated for this item: <b>{peso(computed.allocated)}</b> ({peso(computed.funder ?? 0)} {words.funder} + {peso(computed.counterpart)} {words.counterpart})
+            </p>
+            {budgetError && <p className="program-error" role="alert"><span aria-hidden="true">⚠ </span>{budgetError}</p>}
           </div>
-          {preview && <p className="pu-hint program-field full" aria-live="polite">{preview}</p>}
+        </section>
 
-          {input('implementing_agency_amount', `${labels.implementing_agency} counterpart (₱)`, {
-            money: true, disabled: amountLocked, hint: 'Leave blank or 0 when there is none',
-          })}
-          <Field
-            id="ps-li-funder_amount"
-            label={`${labels.funder} (₱)`}
-            error={errors.funder_amount}
-            hint={computing ? 'Set by the computation above.' : undefined}
-          >
-            {(a11y) => (computing ? (
-              <input {...a11y} className="program-input" value={computed != null ? moneyText(computed) : ''} readOnly disabled={busy || amountLocked} />
+        <div className="li-footer">
+          <div className="li-summary" role="status">
+            {amountLocked ? (
+              <p className="li-summary-line">This project has verified expenses: change amounts through a realignment request.</p>
             ) : (
-              <MoneyInput {...a11y} value={form.funder_amount} disabled={busy || amountLocked} onChange={set('funder_amount')} />
-            ))}
-          </Field>
-        </div>
-        <p className="ld-hint" role="status">
-          Allocated: <b>{peso(total)}</b> ({labels.implementing_agency} {peso(counterpart)} + {labels.funder} {peso(funder)})
-          {' · '}
-          {amountLocked
-            ? 'This project has verified expenses: change amounts through a realignment request.'
-            : `${peso(left)} of the ${peso(setup.total_budget)} total budget is left to allocate.`}
-        </p>
-        <div className="program-modal-actions">
-          <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
-          <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save line item' : 'Add line item'}</button>
+              <>
+                <p className="li-summary-line">
+                  <span>Allocated after this item <b>{peso(summary.allocatedAfter)}</b> of {peso(summary.total)}</span>
+                  <span className={summary.over ? 'li-over' : 'li-left'}>
+                    {summary.over ? <><span aria-hidden="true">⚠ </span>{peso(-summary.left)} over</> : `${peso(summary.left)} left to allocate`}
+                  </span>
+                </p>
+                <div className={`li-bar${summary.over ? ' is-over' : ''}`} aria-hidden="true"><span style={{ width: `${summary.percent}%` }} /></div>
+                {summary.grant != null && (
+                  <p className={`li-summary-line li-grant${summary.funderOver ? ' li-over' : ''}`}>
+                    {summary.funderOver && <span aria-hidden="true">⚠ </span>}
+                    {words.funder} {peso(summary.funderAfter)} of the {peso(summary.grant)} grant{summary.funderOver ? ` (${peso(summary.funderAfter - summary.grant)} over)` : ''}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          <div className="li-actions">
+            <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
+            <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save line item'}</button>
+          </div>
         </div>
       </form>
     </Dialog>

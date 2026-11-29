@@ -27,13 +27,29 @@ class Csv
             return $value ? '1' : '0';
         }
 
-        $string = (string) $value;
+        $string = is_int($value) || is_float($value) ? (string) $value : self::guardFormula((string) $value);
 
         if (str_contains($string, ',') || str_contains($string, '"') || str_contains($string, "\n") || str_contains($string, "\r")) {
             return '"' . str_replace('"', '""', $string) . '"';
         }
 
         return $string;
+    }
+
+    /**
+     * CSV formula injection: Excel and Sheets run a cell that starts with
+     * = + - @ (or a tab / carriage return) as a formula, so text typed by
+     * users ("=HYPERLINK(...)", a line item named "+cmd") gets a leading
+     * apostrophe and shows as plain text. Indented labels are checked after
+     * their spaces. A plain number ("-1500.00") is left alone.
+     */
+    public static function guardFormula(string $text): string
+    {
+        if (preg_match('/^[+-]?\d+(\.\d+)?$/', $text)) {
+            return $text;
+        }
+
+        return preg_match('/^[\s]*[=+\-@]|^[\t\r]/', $text) ? "'" . $text : $text;
     }
 
     /** Headers for a CSV download. */

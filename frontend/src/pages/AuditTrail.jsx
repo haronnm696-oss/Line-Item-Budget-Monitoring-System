@@ -9,6 +9,7 @@ import { useApiData } from '../lib/useApiData';
 import { useAuth } from '../context/AuthContext';
 import { fetchProgramLeaderName } from '../api/reports';
 import { printHtmlDocument } from '../lib/download';
+import { csvRows } from '../lib/csv';
 import { auditReportHtml } from '../lib/programReports';
 import { normalizeRole, ROLE_MAP } from '../lib/roles';
 
@@ -33,19 +34,8 @@ const ACTION_LABEL = {
   rejected: 'Rejected',
 };
 
-function toCSV(rows, headers) {
-  const escape = (v) => {
-    if (v === null || v === undefined) return '';
-    const s = String(v);
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-      return '"' + s.replace(/"/g, '""') + '"';
-    }
-    return s;
-  };
-  const headerRow = headers.map(escape).join(',');
-  const dataRows = rows.map((r) => headers.map((h) => escape(r[h])).join(','));
-  return [headerRow, ...dataRows].join('\n');
-}
+// Quoting and the formula-injection guard (descriptions carry line item names): lib/csv.
+const toCSV = csvRows;
 
 function downloadCSV(content, filename) {
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });

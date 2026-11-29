@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { csvPct, formatPct } from '../components/money';
 import { REGISTER_PERIOD, registerDocumentHtml } from '../lib/payrollRegister';
 import { printHtmlDocument, saveBlob } from '../lib/download';
+import { csvRows } from '../lib/csv';
 import { downloadPayrollRegisterCsv, downloadReportCsv, fetchFormB, fetchPayrollRegister } from '../api/reports';
 import { formBBlocker, formBHtml, formBTitle } from '../lib/formBPrint';
 import client from '../api/client';
@@ -56,18 +57,8 @@ const REPORT_TYPES = [
 const PERIODS = REPORT_PERIODS;
 const CATEGORIES = REPORT_CATEGORIES;
 
-function toCSV(rows, headers) {
-  const headerRow = headers.join(',');
-  const dataRows = rows.map((r) => headers.map((h) => {
-    let v = r[h];
-    if (v === null || v === undefined) v = '';
-    if (typeof v === 'string' && (v.includes(',') || v.includes('"') || v.includes('\n'))) {
-      v = '"' + v.replace(/"/g, '""') + '"';
-    }
-    return v;
-  }).join(','));
-  return [headerRow, ...dataRows].join('\n');
-}
+// Quoting and the formula-injection guard (line item names are user text): lib/csv.
+const toCSV = csvRows;
 
 function messageFor(error, fallback) {
   return error?.response?.data?.message || fallback;

@@ -10,6 +10,7 @@ use App\Models\ProjectTranche;
 use App\Models\ProjectUser;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\ExpenseGroups;
 use App\Support\LineItemComputation;
 use App\Support\ReleaseWording;
 use Illuminate\Support\Facades\DB;
@@ -178,17 +179,17 @@ class ProjectSetupService
         return AuditLogger::transaction(function () use ($project, $data, $actor) {
             $locked = Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
             $this->lib->requireEditable($locked);
+            $name = trim((string) $data['line_item_name']);
             $fields = $this->classification($data);
-            $this->requireUniqueName($locked, $fields + ['line_item_name' => $data['line_item_name']]);
-            $amounts = $this->amounts($data, null);
-            if ($amounts === null) {
-                throw ValidationException::withMessages(['funder_amount' => ['Enter the amounts or the computation.']]);
-            }
+            $this->requireUniqueName($locked, $fields + ['line_item_name' => $name]);
+            $amounts = $this->amounts($data, null, $locked);
             $this->requireWithinBudget($locked, $amounts['implementing_agency_amount'] + $amounts['funder_amount'], null, $amounts['key']);
 
-            $item = LibCategory::create(array_merge($fields, $this->computation($data), [
+            $item = LibCategory::create(array_merge($fields, $amounts['computation'], [
                 'project_id' => $locked->id,
-                'line_item_name' => $data['line_item_name'],
+                'line_item_name' => $name,
+                // Form B words the computation with it: "One (1) Project Leader @ …".
+                'unit_description' => $name,
                 'implementing_agency_amount' => $amounts['implementing_agency_amount'],
                 'funder_amount' => $amounts['funder_amount'],
             ]));
@@ -198,80 +199,81 @@ class ProjectSetupService
         });
     }
 
-    /** Category, cost type and groups, with their defaults. */
+    /**
+     * Category, cost type and groups, with their defaults. Text is trimmed;
+     * a standard group or sub-group typed in another case gets the list's
+     * spelling (App\Support\ExpenseGroups). A group that is not in the list
+     * is "Other" text, already limited by validation.
+     */
     private function classification(array $data, ?LibCategory $current = null): array
     {
         $pick = fn (string $key, $default = null) => array_key_exists($key, $data) ? $data[$key] : ($current ? $current->{$key} : $default);
         $text = fn ($value) => ($value = trim((string) $value)) === '' ? null : $value;
+        $category = $pick('category_type');
+        $group = $text($pick('expense_group')) ?? trim((string) ($data['line_item_name'] ?? $current?->line_item_name));
+        $group = ExpenseGroups::canonicalGroup($category, $group);
+        $subgroup = $text($pick('expense_subgroup'));
 
         return [
-            'category_type' => $pick('category_type'),
+            'category_type' => $category,
             'cost_type' => $pick('cost_type') ?: 'Direct',
-            'expense_group' => $text($pick('expense_group')) ?? trim((string) ($data['line_item_name'] ?? $current?->line_item_name)),
-            'expense_subgroup' => $text($pick('expense_subgroup')),
+            'expense_group' => $group,
+            'expense_subgroup' => $subgroup !== null ? ExpenseGroups::canonicalSubgroup($group, $subgroup) : null,
         ];
     }
 
-    /** The computation fields present in $data (all optional). */
-    private function computation(array $data): array
-    {
-        $fields = array_intersect_key($data, array_flip(LineItemComputation::FIELDS));
-        if (array_key_exists('unit_description', $fields)) {
-            $fields['unit_description'] = trim((string) $fields['unit_description']) ?: null;
-        }
-
-        return $fields;
-    }
+    /** The fields that set the amounts: the computation and the counterpart. */
+    private const AMOUNT_INPUTS = ['quantity', 'rate', 'rate_period', 'periods', 'implementing_agency_amount'];
 
     /**
-     * The two amounts after this change, or null when they do not change.
+     * The two amounts after this change, or null when an edit sends none of
+     * AMOUNT_INPUTS (the amounts stay).
      *
-     * - With a computation (quantity and rate), the funder share is the
-     *   computed amount (as on Form B, where "One (1) Project Leader @
-     *   ₱8,800.00/mo. x 12 mos." is the funder column); the counterpart is
-     *   entered on its own (default 0) and added to it.
-     * - Otherwise the entered implementing_agency_amount / funder_amount.
-     * - Older callers that send only allocated_amount change the funder
-     *   share (the counterpart stays).
+     * The funder share is ALWAYS quantity x rate x periods, computed here
+     * from the stored computation merged with the sent fields and checked
+     * as a whole (LineItemComputation::checked); a funder or allocated
+     * amount sent by a client is never read. The counterpart is entered on
+     * its own (blank = 0) and added to it: allocated = counterpart + funder.
      *
-     * `key` is the field that error messages attach to.
+     * `key` is the field that error messages attach to; `computation` the
+     * normalised quantity, rate, rate_period and periods to save.
      *
-     * @return array{implementing_agency_amount: float, funder_amount: float, key: string}|null
+     * @return array{implementing_agency_amount: float, funder_amount: float, key: string, computation: array}|null
      */
-    private function amounts(array $data, ?LibCategory $current): ?array
+    private function amounts(array $data, ?LibCategory $current, Project $project): ?array
     {
-        $now = fn (string $column) => $current ? round((float) $current->{$column}, 2) : 0.0;
-        $computationSent = array_intersect_key($data, array_flip(LineItemComputation::FIELDS)) !== [];
-        $row = array_merge($current ? $current->only(LineItemComputation::FIELDS) : [], $this->computation($data));
-        $sent = fn (string $key) => array_key_exists($key, $data) && $data[$key] !== null && $data[$key] !== '';
-
-        if (LineItemComputation::present($row) && ($computationSent || $sent('implementing_agency_amount') || $sent('funder_amount') || ! $current)) {
-            $counterpart = $sent('implementing_agency_amount') ? round((float) $data['implementing_agency_amount'], 2) : $now('implementing_agency_amount');
-            // Errors go to the counterpart field when only the counterpart was changed.
-            $key = ! $computationSent && $sent('implementing_agency_amount') && ! $sent('funder_amount') ? 'implementing_agency_amount' : 'funder_amount';
-
-            return ['implementing_agency_amount' => $counterpart, 'funder_amount' => LineItemComputation::amount($row), 'key' => $key];
+        $sentInputs = array_intersect_key($data, array_flip(self::AMOUNT_INPUTS));
+        if ($current && $sentInputs === []) {
+            return null;
         }
-        if ($sent('implementing_agency_amount') || $sent('funder_amount')) {
-            return [
-                'implementing_agency_amount' => $sent('implementing_agency_amount') ? round((float) $data['implementing_agency_amount'], 2) : $now('implementing_agency_amount'),
-                'funder_amount' => $sent('funder_amount') ? round((float) $data['funder_amount'], 2) : $now('funder_amount'),
-                'key' => 'funder_amount',
-            ];
-        }
-        if ($sent('allocated_amount')) {
-            $counterpart = $now('implementing_agency_amount');
-            $funder = round((float) $data['allocated_amount'] - $counterpart, 2);
-            if ($funder < 0) {
-                throw ValidationException::withMessages(['allocated_amount' => [
-                    'The allocated amount cannot be less than the counterpart (₱' . number_format($counterpart, 2) . ').',
-                ]]);
-            }
+        $fields = ['quantity', 'rate', 'rate_period', 'periods'];
+        $row = array_merge($current ? $current->only($fields) : [], array_intersect_key($data, array_flip($fields)));
+        $computation = LineItemComputation::checked($row);
 
-            return ['implementing_agency_amount' => $counterpart, 'funder_amount' => $funder, 'key' => 'allocated_amount'];
+        $counterpart = array_key_exists('implementing_agency_amount', $data)
+            ? round((float) ($data['implementing_agency_amount'] ?? 0), 2)
+            : ($current ? round((float) $current->implementing_agency_amount, 2) : 0.0);
+        $onlyCounterpartSent = array_keys($sentInputs) === ['implementing_agency_amount'];
+        // Errors go to the counterpart field when only the counterpart was changed.
+        $key = $onlyCounterpartSent ? 'implementing_agency_amount' : 'funder_amount';
+
+        // A ₱0 rate is a counterpart-only item (e.g. Utilities funded only by
+        // the implementing agency): it needs a counterpart above zero. A row
+        // never has both shares at zero.
+        $funder = LineItemComputation::amount($computation);
+        if ($funder <= 0 && $counterpart <= 0) {
+            $agency = ProjectFinancialService::sourceLabels($project)['implementing_agency'];
+            throw ValidationException::withMessages([$onlyCounterpartSent ? 'implementing_agency_amount' : 'rate' => [
+                "Enter a rate or an {$agency} counterpart funding amount.",
+            ]]);
         }
 
-        return null;
+        return [
+            'implementing_agency_amount' => $counterpart,
+            'funder_amount' => $funder,
+            'key' => $key,
+            'computation' => $computation,
+        ];
     }
 
     public function updateLineItem(LibCategory $item, array $data, User $actor): LibCategory
@@ -289,15 +291,19 @@ class ProjectSetupService
             if ($type !== $locked->category_type && $used) {
                 throw ValidationException::withMessages(['category_type' => ['This line item already has expenses, payroll or purchase requests; its category cannot change.']]);
             }
-            $name = $data['line_item_name'] ?? $locked->line_item_name;
-            $fields = $this->classification($data + ['line_item_name' => $name], $locked);
+            $name = array_key_exists('line_item_name', $data) ? trim((string) $data['line_item_name']) : $locked->line_item_name;
+            $fields = $this->classification(['line_item_name' => $name] + $data, $locked);
             $identity = fn (array $f) => mb_strtolower(implode('|', [$f['category_type'], $f['cost_type'], $f['expense_group'], $f['expense_subgroup'], $f['line_item_name']]));
             if ($identity($fields + ['line_item_name' => $name]) !== $identity($this->classification([], $locked) + ['line_item_name' => $locked->line_item_name])) {
                 $this->requireUniqueName($project, $fields + ['line_item_name' => $name], $locked->id);
             }
 
-            $changes = $fields + ['line_item_name' => $name] + $this->computation($data);
-            $amounts = $this->amounts($data, $locked);
+            $changes = $fields + ['line_item_name' => $name];
+            // The Form B wording follows a renamed item when it was the item name.
+            if ($name !== $locked->line_item_name && trim((string) $locked->unit_description) === trim((string) $locked->line_item_name)) {
+                $changes['unit_description'] = $name;
+            }
+            $amounts = $this->amounts($data, $locked, $project);
             $changed = $amounts !== null && (
                 round($amounts['implementing_agency_amount'], 2) !== round((float) $locked->implementing_agency_amount, 2)
                 || round($amounts['funder_amount'], 2) !== round((float) $locked->funder_amount, 2)
@@ -314,16 +320,15 @@ class ProjectSetupService
                     $bucket = $row['sources'][$source] ?? ['spent' => 0, 'pending' => 0];
                     $floor = round((float) $bucket['spent'] + (float) $bucket['pending'], 2);
                     if ($amounts[$column] + 0.001 < $floor) {
-                        $message = $key === 'allocated_amount'
-                            ? 'The allocated amount cannot be less than what is already spent and pending on this line item (₱' . number_format($floor, 2) . ').'
-                            : 'The ' . ($source === LibCategory::SOURCE_COUNTERPART ? $labels['implementing_agency'] . ' counterpart' : $labels['funder'] . ' amount')
-                                . ' cannot be less than what is already spent and pending from it on this line item (₱' . number_format($floor, 2) . ').';
-                        throw ValidationException::withMessages([$key === 'allocated_amount' ? $key : $column => [$message]]);
+                        $message = 'The ' . ($source === LibCategory::SOURCE_COUNTERPART ? $labels['implementing_agency'] . ' counterpart' : $labels['funder'] . ' amount')
+                            . ' cannot be less than what is already spent and pending from it on this line item (₱' . number_format($floor, 2) . ').';
+                        throw ValidationException::withMessages([$column => [$message]]);
                     }
                 }
                 $this->requireWithinBudget($project, $amounts['implementing_agency_amount'] + $amounts['funder_amount'], $locked->id, $key);
             }
             if ($amounts !== null) {
+                $changes += $amounts['computation'];
                 $changes['implementing_agency_amount'] = $amounts['implementing_agency_amount'];
                 $changes['funder_amount'] = $amounts['funder_amount'];
             }
@@ -559,6 +564,8 @@ class ProjectSetupService
             // Funder and counterpart totals are the line-item sums.
             'funding_totals' => $this->financials->fundingTotals($project),
             'labels' => ProjectFinancialService::sourceLabels($project),
+            // The standard Form B expense groups for the line item dialog (one list, App\Support\ExpenseGroups).
+            'expense_groups' => ExpenseGroups::toArray(),
             'tranches_total' => round((float) $project->tranches()->sum('amount'), 2),
             // The funder's grant: the cap for planned releases and the base of their percent.
             'funder_total' => $basis['amount'],
