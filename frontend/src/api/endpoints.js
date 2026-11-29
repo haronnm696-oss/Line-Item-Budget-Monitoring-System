@@ -243,7 +243,7 @@ export const ENDPOINTS = {
   // Project set-up (Program Leader only; one audit entry per change):
   //   GET  project-options -> { funders, leaders }
   //   POST projects, PATCH projects/:id (funder, reference, period, total budget, project_leader_id)
-  //   POST projects/:id/line-items, PATCH|DELETE line-items/:id
+  //   (line items are the Project Leader's: see `lineItems` below)
   //   POST projects/:id/tranches, PATCH|DELETE tranches/:id (unreleased only)
   // { funders, leaders: [{ id, name, leads: [{ id, code, title }] }] }: `leads` = the active
   // projects each leads (one active project per Project Leader; lib/leaderRule.js).
@@ -253,8 +253,17 @@ export const ENDPOINTS = {
   // (acronym) labels the funder column of every Line-Item Budget.
   programFunders: '/api/program/funders',
   programFunder: (id) => `/api/program/funders/${id}`,
-  programLineItems: (projectId) => `/api/program/projects/${projectId}/line-items`,
-  programLineItem: (id) => `/api/program/line-items/${id}`,
+  // LIB (Form B), prepared by the project's Project Leader while Draft or
+  // Returned; the Program Leader approves or returns the "LIB approval"
+  // request on Approvals (LibApprovalService).
+  //   GET  projects/:id/lib -> { lib: { status, status_label, approved, editable, return_reason,
+  //        funder_total, grant, difference, approval_id, can_edit, can_submit, submit_blocker }, form_b, setup }
+  //   POST projects/:id/lib/submit { note?, file? (signed Form B) } (multipart when a file is sent)
+  //   POST projects/:id/line-items, PATCH|DELETE line-items/:id (Project Leader, Draft / Returned only)
+  lib: (projectId) => `/api/projects/${projectId}/lib`,
+  libSubmit: (projectId) => `/api/projects/${projectId}/lib/submit`,
+  lineItems: (projectId) => `/api/projects/${projectId}/line-items`,
+  lineItem: (id) => `/api/line-items/${id}`,
   programTranches: (projectId) => `/api/program/projects/${projectId}/tranches`,
   // The first two releases (70% and 30% of the funder total); only while the project has no releases.
   programTranchesSplit: (projectId) => `/api/program/projects/${projectId}/tranches/split`,

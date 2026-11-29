@@ -84,6 +84,8 @@ class ReleasePlanTest extends TestCase
 
     public function test_the_grant_is_saved_from_the_moa_section_and_cannot_exceed_the_budget(): void
     {
+        // The grant and total budget change only while the LIB is Draft or Returned.
+        $this->project->update(['lib_status' => \App\Models\Project::LIB_DRAFT]);
         $this->actingAs($this->programLeader);
         $project = "/api/program/projects/{$this->project->id}";
 

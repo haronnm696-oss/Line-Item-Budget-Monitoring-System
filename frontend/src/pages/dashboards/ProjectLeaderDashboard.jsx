@@ -15,6 +15,8 @@ import { formatPct, peso } from '../../components/money';
 import { REQUEST_STATUS } from '../../lib/budgetRequestForm';
 import { spendingAlert } from '../../lib/leaderOverview';
 import { NO_ACTIVE_PROJECT_TEXT, conflictWarning } from '../../lib/leaderRule';
+import { libApproved } from '../../lib/libStatus';
+import { LibStatusCard } from '../../components/projects/LibSection';
 
 function clampPct(value) {
   return Math.max(0, Math.min(100, Number(value) || 0));
@@ -25,6 +27,9 @@ export default function ProjectLeaderDashboard() {
   const picker = useAssignedProject({ role: 'project-leader' });
   const url = picker.projectId ? ENDPOINTS.leaderOverview(picker.projectId) : null;
   const overview = useApiData(url);
+  // LIB card: only while the LIB is not approved (Prepare LIB / Submit for approval / return reason).
+  const libPending = Boolean(picker.projectId) && !libApproved(picker.project);
+  const lib = useApiData(libPending ? ENDPOINTS.lib(picker.projectId) : null);
 
   const data = overview.data;
   const projectQuery = picker.projectId ? `?project=${picker.projectId}` : '';
@@ -55,6 +60,7 @@ export default function ProjectLeaderDashboard() {
         emptyText={picker.past?.length ? NO_ACTIVE_PROJECT_TEXT : notAssignedText(picker.role)}
         isEmpty={picker.state.status === 'ready' && !picker.project}
       >
+        {libPending && lib.data?.lib && <LibStatusCard lib={lib.data.lib} projectId={picker.projectId} />}
         <LoadState state={overview} loadingText="Loading project data…">
           {data && (
             <>

@@ -11,7 +11,13 @@ const SERVER_TYPES = [
   { value: 'liquidation', label: 'Liquidation' },
   { value: 'payroll', label: 'Payroll' },
   { value: 'expense', label: 'Expense verification' },
+  // The Project Leader's LIB (Form B), approved or returned by the Program Leader.
+  { value: 'lib', label: 'LIB approval' },
 ];
+
+test('the Approvals type list includes LIB approval', () => {
+  assert.ok(typeOptions(SERVER_TYPES).some(([value, label]) => value === 'lib' && label === 'LIB approval'));
+});
 
 test('the Type options are "All types" plus exactly the shared list, in order', () => {
   assert.deepEqual(typeOptions(SERVER_TYPES), [

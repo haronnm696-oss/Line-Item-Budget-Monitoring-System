@@ -15,6 +15,8 @@ import { printHtmlDocument, saveBlob } from '../../lib/download';
 import { registerDocumentHtml } from '../../lib/payrollRegister';
 import LoadState from '../../components/LoadState';
 import ProjectLine from '../../components/ProjectLine';
+import LibBanner from '../../components/LibBanner';
+import { LIB_NOT_APPROVED, libApproved } from '../../lib/libStatus';
 import DocumentList from '../../components/leader/DocumentList';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import StagePill from '../../components/assistant/StagePill';
@@ -159,6 +161,8 @@ export default function AssistantPayroll() {
         <div className={`program-banner ${actions.feedback.tone}`} role="status" aria-live="polite">{actions.feedback.text}</div>
       )}
 
+      <LibBanner project={picker.project} what="Payroll" />
+
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
         <LoadState state={payroll} loadingText="Loading payroll…">
           {run && (
@@ -196,7 +200,9 @@ export default function AssistantPayroll() {
                       <div className="program-card-sub">Honorarium × months effective</div>
                     </div>
                   </div>
-                  {run.overlap_text ? (
+                  {!libApproved(picker.project) ? (
+                    <p className="ld-empty" role="note"><span aria-hidden="true">⊘</span> {LIB_NOT_APPROVED}: payroll can be prepared once the Program Leader approves it.</p>
+                  ) : run.overlap_text ? (
                     <p className="ld-empty" role="alert"><span aria-hidden="true">⊘</span> {run.overlap_text}</p>
                   ) : Number(run.rated_members) === 0 ? (
                     <p className="ld-empty">No one on this project has an appointment effective in {label} with a monthly honorarium. Ask your Program Leader to add personnel.</p>

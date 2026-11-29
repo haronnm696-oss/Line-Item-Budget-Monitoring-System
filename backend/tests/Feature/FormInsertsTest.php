@@ -61,14 +61,24 @@ class FormInsertsTest extends TestCase
         $this->assertSame('0.00', (string) $project->funding_agency_amount);
         $this->assertSame('3178376.00', (string) $project->total_approved_budget);
 
-        // Line items (LineItemDialog): an MOOE line, and a PS line for the honorarium.
-        $lineItem = fn (array $fields) => $this->postJson("/api/program/projects/{$projectId}/line-items", array_merge([
+        $this->assertSame(Project::LIB_DRAFT, $project->lib_status);
+
+        // Line items (LineItemDialog), by the project's Project Leader: an MOOE line, and a PS line for the honorarium.
+        $this->actingAs($this->freeLeader());
+        $lineItem = fn (array $fields) => $this->postJson("/api/projects/{$projectId}/line-items", array_merge([
             'cost_type' => 'Direct', 'expense_subgroup' => null, 'quantity' => null, 'unit_description' => null,
             'rate' => null, 'rate_period' => null, 'periods' => null, 'implementing_agency_amount' => 0,
         ], $fields))->assertCreated()->json('line_item.id');
         $mooe = $lineItem(['category_type' => 'MOOE', 'expense_group' => 'Supplies and Materials Expenses', 'line_item_name' => 'Laboratory supplies', 'funder_amount' => '500,000.00']);
         $ps = $lineItem(['category_type' => 'PS', 'expense_group' => 'Honoraria', 'line_item_name' => 'Project Staff', 'funder_amount' => 105600]);
         $this->assertSame('500000.00', (string) LibCategory::findOrFail($mooe)->allocated_amount);
+
+        // The grant is entered (Edit details), the LIB submitted (Submit for approval) and approved.
+        $this->actingAs($this->programLeader)->patchJson("/api/program/projects/{$projectId}", ['funding_agency_amount' => '605,600.00', 'total_approved_budget' => '605,600.00'])->assertOk();
+        $this->actingAs($this->freeLeader())->postJson("/api/projects/{$projectId}/lib/submit", ['note' => null])->assertOk();
+        $approvalId = \App\Models\ApprovalRequest::where('project_id', $projectId)->where('type', 'lib_approval')->value('id');
+        $this->actingAs($this->programLeader)->postJson("/api/program/approvals/{$approvalId}/decision", ['decision' => 'approved', 'remarks' => null])->assertOk();
+        $this->assertSame(Project::LIB_APPROVED, $project->fresh()->lib_status);
 
         // Release (TrancheDialog).
         $this->postJson("/api/program/projects/{$projectId}/tranches", ['name' => null, 'amount' => '400,000.00', 'planned_release_date' => '2026-02-01'])

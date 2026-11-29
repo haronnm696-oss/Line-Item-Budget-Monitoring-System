@@ -17,7 +17,7 @@ use Illuminate\Http\Request;
  */
 class EnsureProjectAccess
 {
-    private const PROJECT_PARAMETERS = ['project', 'expense', 'payroll', 'payrollBatch', 'purchaseRequest', 'approval', 'tranche', 'liquidation', 'document'];
+    private const PROJECT_PARAMETERS = ['project', 'expense', 'payroll', 'payrollBatch', 'purchaseRequest', 'approval', 'tranche', 'liquidation', 'document', 'libCategory'];
 
     public function handle(Request $request, Closure $next)
     {

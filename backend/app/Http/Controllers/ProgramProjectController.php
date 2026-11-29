@@ -46,7 +46,7 @@ class ProgramProjectController extends Controller
         // (the same list as Users and roles > Assign to project).
         // "assign_project": this project for that dialog, with its current Project Leader.
         return response()->json($this->dashboard->projectDetail($project) + [
-            'setup' => $setup->state($project),
+            'setup' => $setup->state($project, request()->user()),
             'assignable_users' => $users->assignableUsers(),
             'assign_project' => $users->assignableProjects($project)[0] ?? null,
         ]);

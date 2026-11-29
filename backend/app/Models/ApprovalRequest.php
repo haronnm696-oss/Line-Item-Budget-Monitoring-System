@@ -18,6 +18,8 @@ class ApprovalRequest extends Model implements HasDocuments
         'liquidation' => 'Liquidation',
         // An expense no Finance/Admin of the project may verify (escalated).
         'expense' => 'Expense verification',
+        // The Project Leader's Line-Item Budget (Form B), see LibApprovalService.
+        'lib_approval' => 'LIB approval',
     ];
 
     /**
@@ -33,6 +35,7 @@ class ApprovalRequest extends Model implements HasDocuments
         'liquidation' => ['type' => 'liquidation', 'label' => 'Liquidation'],
         'payroll' => ['type' => 'payroll', 'label' => 'Payroll'],
         'expense' => ['type' => 'expense', 'label' => 'Expense verification'],
+        'lib' => ['type' => 'lib_approval', 'label' => 'LIB approval'],
     ];
 
     /**

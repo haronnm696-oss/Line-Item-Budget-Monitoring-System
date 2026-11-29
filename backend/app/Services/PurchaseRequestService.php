@@ -127,6 +127,7 @@ class PurchaseRequestService
     public function create(Project $project, array $data, User $actor): PurchaseRequest
     {
         $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can create purchase requests.');
+        app(LibApprovalService::class)->requireApproved($project, 'Purchase requests');
         $items = array_values($data['items'] ?? []);
         $this->requireNotHonoraria($project->id, $items);
 

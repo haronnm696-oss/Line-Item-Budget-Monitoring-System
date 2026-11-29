@@ -12,6 +12,7 @@ use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ProjectDocumentController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\LibController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PersonnelController;
@@ -128,6 +129,15 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
     Route::post('/budget-requests/{approval}/resubmit', [BudgetRequestController::class, 'resubmit']);
     Route::post('/budget-requests/{approval}/withdraw', [BudgetRequestController::class, 'withdraw']);
 
+    // LIB (Form B): the Project Leader prepares the line items while Draft or
+    // Returned and submits them; the Program Leader approves or returns the
+    // "LIB approval" request (POST /program/approvals/{approval}/decision).
+    Route::get('/projects/{project}/lib', [LibController::class, 'show']);
+    Route::post('/projects/{project}/lib/submit', [LibController::class, 'submit']);
+    Route::post('/projects/{project}/line-items', [LibController::class, 'storeLineItem']);
+    Route::patch('/line-items/{libCategory}', [LibController::class, 'updateLineItem']);
+    Route::delete('/line-items/{libCategory}', [LibController::class, 'destroyLineItem']);
+
     // Balancing query per line item.
     Route::get('/projects/{project}/balancing', [BalancingController::class, 'show']);
 
@@ -204,9 +214,6 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
         Route::patch('/program/funders/{fundingAgency}', [\App\Http\Controllers\ProgramFunderController::class, 'update']);
         Route::post('/program/projects', [ProgramProjectSetupController::class, 'store']);
         Route::patch('/program/projects/{project}', [ProgramProjectSetupController::class, 'update']);
-        Route::post('/program/projects/{project}/line-items', [ProgramProjectSetupController::class, 'storeLineItem']);
-        Route::patch('/program/line-items/{libCategory}', [ProgramProjectSetupController::class, 'updateLineItem']);
-        Route::delete('/program/line-items/{libCategory}', [ProgramProjectSetupController::class, 'destroyLineItem']);
         Route::post('/program/projects/{project}/tranches', [ProgramProjectSetupController::class, 'storeTranche']);
         Route::post('/program/projects/{project}/tranches/split', [ProgramProjectSetupController::class, 'splitTranches']);
         Route::post('/program/projects/{project}/tranches/renumber', [ProgramProjectSetupController::class, 'renumberTranches']);

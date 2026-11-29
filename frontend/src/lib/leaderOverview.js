@@ -1,6 +1,7 @@
 // Project Leader Overview wording that depends on the project's setup.
 
-export const NO_LINE_ITEMS_TEXT = "The Program Leader hasn't set up the line-item budget yet.";
+// The Project Leader prepares the LIB (Form B) and submits it for approval.
+export const NO_LINE_ITEMS_TEXT = 'The line-item budget has no line items yet. Prepare the LIB on the Line-item budget page.';
 
 const BURN_PILL = {
   ok: ['healthy', '✓'],

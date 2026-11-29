@@ -26,7 +26,42 @@ class Project extends Model implements HasDocuments
         'pr_requested_by_position',
         'pr_noted_by_name', 'pr_noted_by_position',
         'pr_approved_by_name', 'pr_approved_by_position',
+        'lib_status', 'lib_submitted_at', 'lib_decided_at', 'lib_return_reason',
     ];
+
+    /**
+     * LIB (Form B) approval status (LibApprovalService). The Project Leader
+     * edits line items while Draft or Returned; Submitted waits for the
+     * Program Leader; Approved is locked (changes only by realignment).
+     */
+    public const LIB_DRAFT = 'draft';
+    public const LIB_SUBMITTED = 'submitted';
+    public const LIB_APPROVED = 'approved';
+    public const LIB_RETURNED = 'returned';
+
+    public const LIB_STATUS_LABELS = [
+        self::LIB_DRAFT => 'Draft',
+        self::LIB_SUBMITTED => 'Submitted',
+        self::LIB_APPROVED => 'Approved',
+        self::LIB_RETURNED => 'Returned',
+    ];
+
+    /** The stored LIB status; a row read before the column existed counts as Approved. */
+    public function libStatus(): string
+    {
+        return (string) ($this->lib_status ?: self::LIB_APPROVED);
+    }
+
+    public function libApproved(): bool
+    {
+        return $this->libStatus() === self::LIB_APPROVED;
+    }
+
+    /** Draft or Returned: the Project Leader may change the line items. */
+    public function libEditable(): bool
+    {
+        return in_array($this->libStatus(), [self::LIB_DRAFT, self::LIB_RETURNED], true);
+    }
 
     /**
      * Purchase request signatories: column prefix => printed label. The
@@ -90,6 +125,8 @@ class Project extends Model implements HasDocuments
         'end_date' => 'date',
         'moa_date' => 'date',
         'rd_committee_approved_date' => 'date',
+        'lib_submitted_at' => 'datetime',
+        'lib_decided_at' => 'datetime',
         'total_approved_budget' => 'decimal:2',
         'implementing_agency_counterpart' => 'decimal:2',
         'funding_agency_amount' => 'decimal:2',

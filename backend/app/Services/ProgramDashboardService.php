@@ -597,6 +597,11 @@ class ProgramDashboardService
                 return app(ExpenseWorkflowService::class)->decideEscalation($locked, $decision, $remarks, $actor);
             }
 
+            // The Project Leader's LIB: Approved (locked) or Returned (editable again).
+            if (LibApprovalService::isLibApproval($locked)) {
+                app(LibApprovalService::class)->decide($locked, $decision, $remarks);
+            }
+
             $this->applyDecision($locked, $decision, $remarks, $actor);
 
             // Only an approved realignment moves money between line items.
@@ -635,6 +640,8 @@ class ProgramDashboardService
             app(PayrollService::class)->notifyEscalationDecision($approval->fresh(), $moved, $actor);
         } elseif ($moved instanceof Expense) {
             app(ExpenseWorkflowService::class)->notifyEscalationDecision($approval->fresh(), $moved, $actor);
+        } elseif (LibApprovalService::isLibApproval($approval)) {
+            app(LibApprovalService::class)->notifyDecision($approval->fresh(), $actor);
         } else {
             app(BudgetRequestService::class)->notifyDecision($approval->fresh(), $actor);
         }

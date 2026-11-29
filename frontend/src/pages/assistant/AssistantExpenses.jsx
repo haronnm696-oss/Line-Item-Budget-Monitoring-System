@@ -7,6 +7,8 @@ import { useUrlQuery } from '../../lib/useUrlQuery';
 import { SUBMISSION_TABS, parseOpen } from '../../lib/assistantStatus';
 import LoadState from '../../components/LoadState';
 import ProjectLine from '../../components/ProjectLine';
+import LibBanner from '../../components/LibBanner';
+import { libApproved } from '../../lib/libStatus';
 import RecordExpenseDialog from '../../components/leader/RecordExpenseDialog';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import SubmissionTable from '../../components/assistant/SubmissionTable';
@@ -47,12 +49,15 @@ export default function AssistantExpenses() {
           <h1 className="program-h1">Expenses and receipts</h1>
           <ProjectLine picker={picker} />
         </div>
-        {projectId && (
+        {/* Until the LIB is approved, expenses cannot be recorded (LibBanner). */}
+        {projectId && libApproved(picker.project) && (
           <div className="pl-head-actions">
             <button type="button" className="program-btn primary" onClick={() => { actions.setFeedback(null); setRecording(true); }}>Record expense</button>
           </div>
         )}
       </div>
+
+      <LibBanner project={picker.project} what="Expenses" />
 
       {actions.feedback && (
         <div className={`program-banner ${actions.feedback.tone}`} role="status" aria-live="polite">{actions.feedback.text}</div>

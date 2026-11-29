@@ -7,7 +7,7 @@ const burn = { status_label: 'Under-spending', tone: 'warn', spent_pct: 10, elap
 test('no line items: the spending alert names the Program Leader and gives no verdict', () => {
   const alert = spendingAlert({ line_item_count: 0, burn_rate: { ...burn, status_label: 'At risk', tone: 'over' } });
   assert.equal(alert.setUp, false);
-  assert.equal(alert.message, "The Program Leader hasn't set up the line-item budget yet.");
+  assert.equal(alert.message, 'The line-item budget has no line items yet. Prepare the LIB on the Line-item budget page.');
   assert.equal(alert.message, NO_LINE_ITEMS_TEXT);
   assert.equal(alert.label, undefined);
   assert.equal(alert.tone, undefined);

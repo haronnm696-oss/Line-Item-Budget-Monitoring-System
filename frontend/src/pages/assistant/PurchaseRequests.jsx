@@ -7,6 +7,8 @@ import { useUrlQuery } from '../../lib/useUrlQuery';
 import { SUBMISSION_TABS, parseOpen } from '../../lib/assistantStatus';
 import LoadState from '../../components/LoadState';
 import ProjectLine from '../../components/ProjectLine';
+import LibBanner from '../../components/LibBanner';
+import { libApproved } from '../../lib/libStatus';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import PurchaseRequestDialog from '../../components/assistant/PurchaseRequestDialog';
 import SubmissionTable from '../../components/assistant/SubmissionTable';
@@ -53,10 +55,14 @@ export default function PurchaseRequests() {
                 {STATUS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>
-            <button type="button" className="program-btn primary" onClick={() => { actions.setFeedback(null); setCreating(true); }}>New purchase request</button>
+            {libApproved(picker.project) && (
+              <button type="button" className="program-btn primary" onClick={() => { actions.setFeedback(null); setCreating(true); }}>New purchase request</button>
+            )}
           </div>
         )}
       </div>
+
+      <LibBanner project={picker.project} what="Purchase requests" />
 
       {actions.feedback && (
         <div className={`program-banner ${actions.feedback.tone}`} role="status" aria-live="polite">{actions.feedback.text}</div>

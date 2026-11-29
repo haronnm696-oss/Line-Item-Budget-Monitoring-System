@@ -7,8 +7,10 @@ import { formatDate, formatDateTime } from '../../lib/datetime';
 import { reviewPanelWarning } from '../../lib/releasePlan';
 import { waitedText } from '../../lib/waited';
 import DetailModal, { DetailNote } from '../DetailModal';
+import FormBTable from '../projects/FormBTable';
+import { grantCheckText } from '../../lib/libStatus';
 
-const KIND_ICON = { expense: '▤', fund_release: '₱', realignment: '⇄', liquidation: '▤', payroll: '₱' };
+const KIND_ICON = { expense: '▤', fund_release: '₱', realignment: '⇄', liquidation: '▤', payroll: '₱', lib: '▦' };
 const TRANCHE_STATUS = { released: 'Released', due: 'Due', pending: 'Not yet due', overdue: 'Overdue' };
 
 function messageFor(error, fallback) {
@@ -176,7 +178,36 @@ function ExpenseVerify({ details }) {
   );
 }
 
+/**
+ * The Project Leader's Line-Item Budget (Form B), read-only, with the
+ * funder total against the MOA grant. The Program Leader approves (locks)
+ * or returns it; they never edit it.
+ */
+function LibDetails({ details }) {
+  const labels = details.labels ?? {};
+  const totals = details.totals ?? {};
+  const matches = details.grant != null && !details.difference;
+  return (
+    <>
+      <dl className="ld-fields">
+        <div><dt>{labels.funder ?? 'Funder'} total</dt><dd><b>{peso(totals.funder)}</b></dd></div>
+        <div><dt>{labels.implementing_agency ?? 'Counterpart'} counterpart</dt><dd>{peso(totals.implementing_agency)}</dd></div>
+        <div><dt>LIB total</dt><dd>{peso(totals.total)} of the {peso(details.total_budget)} total budget</dd></div>
+        <div><dt>MOA grant</dt><dd>{details.grant != null ? peso(details.grant) : 'Not entered'}</dd></div>
+        <div>
+          <dt>Against the grant</dt>
+          <dd><span aria-hidden="true">{matches ? '✓ ' : '⚠ '}</span>{grantCheckText(totals.funder, details.grant, peso)}</dd>
+        </div>
+      </dl>
+      {(details.form_b?.sections ?? []).length === 0
+        ? <p className="ld-muted">No line items.</p>
+        : <FormBTable formB={details.form_b} />}
+    </>
+  );
+}
+
 const DETAILS = {
+  lib: ['Line-Item Budget (Form B)', LibDetails],
   expense: ['Expense to verify', ExpenseVerify],
   fund_release: ['Fund release', FundRelease],
   realignment: ['What changes', Realignment],
@@ -297,7 +328,7 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
       icon={KIND_ICON[kind] ?? '▤'}
       chips={chips}
       amount={approval?.amount ?? null}
-      amountCaption={kind === 'realignment' ? 'Amount to move' : 'Requested amount'}
+      amountCaption={kind === 'realignment' ? 'Amount to move' : kind === 'lib' ? 'LIB total' : 'Requested amount'}
       hint={returning ? 'The requester sees your reason and can edit and resubmit.' : ''}
       actions={actions}
       footerNotice={footerNotice}

@@ -152,8 +152,30 @@ class ApprovalDetailService
             'budget_realignment' => $this->realignment($approval, $project),
             'liquidation' => $this->liquidation($approval, $project),
             'payroll' => $batch ? $this->payroll($approval, $batch) : null,
+            LibApprovalService::TYPE => $this->lib($project),
             default => null,
         };
+    }
+
+    /**
+     * The Project Leader's Line-Item Budget as it stands (Form B layout) and
+     * its totals against the MOA grant.
+     */
+    private function lib(Project $project): array
+    {
+        $totals = $this->financials->fundingTotals($project);
+        $grant = round((float) $project->funding_agency_amount, 2);
+
+        return [
+            'kind' => 'lib',
+            'lib_status' => $project->libStatus(),
+            'form_b' => $this->financials->formB($project),
+            'labels' => ProjectFinancialService::sourceLabels($project),
+            'totals' => $totals,
+            'grant' => $grant > 0 ? $grant : null,
+            'difference' => $grant > 0 ? round($totals['funder'] - $grant, 2) : null,
+            'total_budget' => round((float) $project->total_approved_budget, 2),
+        ];
     }
 
     private function fundRelease(ApprovalRequest $approval, Project $project): array
