@@ -33,6 +33,10 @@ const BRAND = {
   cta: { to: '/login', label: 'Back to sign in' },
 };
 
+// The success state has its own "Back to sign in" button, so the left panel
+// shows no second one there.
+const SUCCESS_BRAND = {};
+
 const FIELD_IDS = {
   firstName: 'reg-first-name',
   lastName: 'reg-last-name',
@@ -249,7 +253,7 @@ export default function Register() {
 
   if (success) {
     return (
-      <AuthPage variant="register" brand={BRAND} backdrop={<OrbitBackground />}>
+      <AuthPage variant="register" brand={SUCCESS_BRAND} backdrop={<OrbitBackground />}>
         <div className="signin-success">
           <div className="signin-success__icon" aria-hidden="true">
             <CheckIcon />
@@ -258,7 +262,7 @@ export default function Register() {
           <h1 className="signin-success__title">Registration submitted</h1>
           <p className="signin-success__text">
             If your request can be accepted, the Program Leader will review it and assign your role. We will email you at{' '}
-            <strong>{submittedEmail}</strong> with the decision.
+            <strong className="signin-success__email">{submittedEmail}</strong> with the decision.
           </p>
           <AuthPillButton
             type="button"

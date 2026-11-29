@@ -893,6 +893,12 @@ select.signin-input:disabled{
   font-size:15px;
   line-height:1.6;
   color:var(--signin-muted);
+  max-width:100%;
+}
+/* Long email addresses wrap instead of overflowing the card. */
+.signin-success__email{
+  overflow-wrap:anywhere;
+  word-break:break-word;
 }
 .signin-submit--inline{
   width:auto;
