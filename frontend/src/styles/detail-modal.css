@@ -85,6 +85,11 @@
 .dm-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-left:auto}
 .dm-actions .program-btn{min-height:44px}
 
+/* LIB review: tighter body so it fits a 768px-tall screen; only the body scrolls */
+.dm-lib .dm-head{padding-bottom:12px}
+.dm-lib .dm-body{gap:10px;padding-top:14px;padding-bottom:14px}
+.dm-lib .dm-note{padding:8px 12px;font-size:13.5px}
+
 @keyframes dmFade{from{opacity:0}to{opacity:1}}
 @keyframes dmPop{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion: reduce){.dm-overlay,.dm{animation:none}}

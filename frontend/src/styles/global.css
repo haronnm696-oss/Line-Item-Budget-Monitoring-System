@@ -3552,6 +3552,59 @@ select.signin-input:disabled{
 .lib-summary-footer p.is-ready{color:var(--pg-healthy);font-weight:600}
 .lib-summary-footer .program-btn{min-height:44px}
 
+/* LIB check tiles (review modal, submit dialog). State is text plus icon; color repeats it. */
+.lib-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.lib-check{min-width:0;border:1px solid var(--pg-card-border);border-radius:12px;padding:10px 12px;background:#FFFDF9}
+.lib-check-label{font-size:12px;font-weight:600;color:var(--pg-muted);overflow-wrap:anywhere}
+.lib-check-value{margin-top:2px;font-size:15px;font-weight:750;font-variant-numeric:tabular-nums;color:var(--pg-ink);overflow-wrap:anywhere}
+.lib-check-value.is-muted{color:var(--pg-muted);font-weight:650}
+.lib-check-file{font-size:13.5px;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lib-check-file a{color:var(--pg-brand)}
+.lib-check-status{margin-top:2px;font-size:12.5px;font-weight:650}
+.lib-check.is-match .lib-check-status{color:var(--pg-healthy)}
+.lib-check.is-off{border-color:#E9C3C3}
+.lib-check.is-off .lib-check-status{color:var(--pg-risk)}
+.lib-check.is-optional .lib-check-status{display:inline-block;padding:1px 8px;border-radius:99px;background:var(--pg-watch-bg);color:var(--pg-watch)}
+@media (max-width: 560px){.lib-checks{grid-template-columns:1fr}}
+
+/* Compact Form B summary (review modal): sections, collapsible groups, grand total */
+.lib-sum-table th,.lib-sum-table td{padding-top:7px;padding-bottom:7px}
+.lib-sum-table th[scope="row"]{text-align:left;font-weight:500}
+.lib-sum-section th,.lib-sum-section td{font-weight:750 !important;background:#FBF6EF}
+.lib-sum-muted{font-weight:500;color:var(--pg-muted)}
+.lib-sum-toggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:-7px 0;padding:0 4px 0 0;border:0;background:none;font:inherit;color:var(--pg-ink);text-align:left;cursor:pointer}
+.lib-sum-toggle:hover{color:var(--pg-brand)}
+.lib-sum-toggle:focus-visible{outline:2px solid var(--pg-brand);outline-offset:2px;border-radius:4px}
+.lib-sum-caret{width:12px;color:var(--pg-muted)}
+.lib-sum-item td{font-size:12.5px;background:#FFFDF9}
+.lib-sum-item td:first-child{padding-left:30px}
+.lib-sum-grand th,.lib-sum-grand td{font-weight:800 !important;border-top:1px solid var(--pg-card-border)}
+.lib-sum-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+.lib-sum-foot .ld-muted{margin:0;font-size:12.5px}
+.lib-sum-link{display:inline-flex;align-items:center;min-height:44px;margin-left:auto;font-size:13px;font-weight:650;color:var(--pg-brand)}
+
+/* Return (outlined red) beside Approve (maroon) */
+.program-btn.is-danger-outline{border-color:var(--pg-risk);color:var(--pg-risk);background:#fff}
+.program-btn.is-danger-outline:hover:not(:disabled){background:var(--pg-risk-bg)}
+
+/* Submit for approval dialog (Project Leader) */
+.lib-submit-eyebrow{display:block;font-size:12px;font-weight:650;color:var(--pg-muted);text-transform:uppercase;letter-spacing:.05em}
+.lib-submit-counts{margin:0;font-variant-numeric:tabular-nums}
+.file-drop{position:relative;border:1.5px dashed var(--pg-card-border);border-radius:12px;background:#FFFDF9;transition:border-color .15s,background .15s}
+.file-drop.is-dragging,.file-drop:hover{border-color:var(--pg-brand)}
+.file-drop.is-dragging{background:#F8EEEA}
+.file-drop.has-file{border-style:solid}
+.file-drop.is-disabled{opacity:.6}
+.file-drop-control{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:72px;justify-content:center;padding:12px;text-align:center;font-size:13.5px;color:var(--pg-ink);cursor:pointer}
+.file-drop-choose{color:var(--pg-brand);font-weight:650;text-decoration:underline}
+.file-drop-hint{font-size:12px;color:var(--pg-muted)}
+.file-drop .file-field-input:focus-visible + .file-drop-control,
+.file-drop .file-field-input:focus-visible + .file-drop-chosen{outline:3px solid rgba(111,29,42,.4);outline-offset:2px;border-radius:10px}
+.file-drop-chosen{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:4px 12px}
+.file-drop-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:650}
+.file-drop-remove{min-height:44px;padding:0 4px;border:0;background:none;font:inherit;font-size:13px;font-weight:650;color:var(--pg-risk);cursor:pointer;text-decoration:underline}
+.file-drop-remove:focus-visible{outline:2px solid var(--pg-brand);outline-offset:2px;border-radius:4px}
+
 /* Registration Review panel: project assignment rows */
 .rr-rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
 .rr-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 10px;align-items:end;padding:10px;border:1px solid var(--pg-card-border);border-radius:10px}
