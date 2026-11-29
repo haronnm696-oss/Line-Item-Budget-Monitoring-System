@@ -7,7 +7,7 @@ import LoadState from '../../components/LoadState';
 import ProgramPill from '../../components/program/ProgramPill';
 import { formatPct, peso } from '../../components/money';
 import Tip from '../../components/Tip';
-import { LibEditor, LibPill } from '../../components/projects/LibSection';
+import { LibEditor, LibSummary } from '../../components/projects/LibSection';
 import { libPageView } from '../../lib/libStatus';
 
 const GROUPS = [
@@ -66,7 +66,6 @@ export default function LineItemBudget() {
             <p className="program-sub">{`${picker.project.title} · ${picker.project.code}`}</p>
           )}
         </div>
-        {picker.project && approved && <LibPill status={lib.data.lib.status} />}
       </div>
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
@@ -75,6 +74,9 @@ export default function LineItemBudget() {
           // Draft / Returned: editable; Submitted: read-only (LibEditor reads lib.can_edit).
           view && <LibEditor projectId={picker.projectId} state={lib} onChanged={picker.state.retry} />
         ) : (
+        <>
+        {/* Approved: the same LIB summary, read-only (the status chip is on it). */}
+        <LibSummary lib={lib.data.lib} labels={lib.data.form_b?.labels} />
         <LoadState state={balancing} loadingText="Loading line items…" emptyText="No line items yet." isEmpty={rows.length === 0}>
           <section className="program-card">
             <div className="program-scroll">
@@ -134,6 +136,7 @@ export default function LineItemBudget() {
             </div>
           </section>
         </LoadState>
+        </>
         )}
         </LoadState>
       </LoadState>

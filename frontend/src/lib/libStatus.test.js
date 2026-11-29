@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { budgetCheckText, grantCheckText, libApproved, libBannerText, libCard, libPageView, libStatusPill, LIB_NOT_APPROVED, moneyLockHint } from './libStatus.js';
+import { grantCheckText, libApproved, libBannerText, libCard, libPageView, libStatusPill, libSummary, LIB_NOT_APPROVED, moneyLockHint } from './libStatus.js';
 
 test('the grant amount and total budget lock while the LIB is Submitted or Approved', () => {
   assert.match(moneyLockHint({ status: 'submitted' }), /Return the LIB to change it/);
@@ -11,14 +11,40 @@ test('the grant amount and total budget lock while the LIB is Submitted or Appro
   assert.equal(moneyLockHint(null), null);
 });
 
-test('allocated total against the total budget', () => {
-  const peso = (value) => `₱${Number(value).toFixed(2)}`;
-  assert.equal(budgetCheckText(650000, 650000, peso), 'Matches the total budget of ₱650000.00.');
-  assert.equal(budgetCheckText(500000, 600000, peso), '₱100000.00 short of the total budget of ₱600000.00.');
-  assert.equal(budgetCheckText(650000, 600000, peso), '₱50000.00 over the total budget of ₱600000.00.');
+const peso = (value) => `₱${Number(value).toFixed(2)}`;
+
+const lib = (extra) => ({ line_items: 3, funder_total: 500000, counterpart_total: 100000, total: 600000, grant: 500000, total_budget: 600000, can_submit: true, ...extra });
+
+test('LIB summary rows: matches, short, over (bar capped at 100%), not entered', () => {
+  const ok = libSummary(lib(), 'DOST', peso);
+  assert.deepEqual(ok.rows.map((row) => [row.label, row.figures, row.status, row.percent]), [
+    ['DOST share vs MOA grant', '₱500000.00 / ₱500000.00', '✓ Matches', 100],
+    ['Allocated vs total budget', '₱600000.00 / ₱600000.00', '✓ Matches', 100],
+  ]);
+  assert.deepEqual(ok.submit, { ready: true, text: 'Ready to send to the Program Leader.' });
+
+  const off = libSummary(lib({ funder_total: 450000, total: 650000, total_budget: 600000, can_submit: false }), 'DOST', peso);
+  assert.equal(off.rows[0].status, '⚠ ₱50000.00 short');
+  assert.equal(off.rows[0].percent, 90);
+  assert.equal(off.rows[1].status, '⚠ ₱50000.00 over');
+  assert.equal(off.rows[1].percent, 100);
+
+  const unset = libSummary(lib({ grant: null, can_submit: false, submit_blocker: 'The MOA grant amount is not entered yet.' }), 'DOST', peso);
+  assert.equal(unset.rows[0].status, '⚠ MOA grant not entered');
+  assert.equal(unset.rows[0].figures, '₱500000.00 / —');
+  assert.equal(unset.submit.text, 'The MOA grant amount is not entered yet.');
 });
 
-const peso = (value) => `₱${Number(value).toFixed(2)}`;
+test('LIB summary: one sentence beside a disabled Submit, the bigger fix first', () => {
+  const text = (extra) => libSummary(lib({ can_submit: false, ...extra }), 'DOST', peso).submit.text;
+  assert.equal(text({ line_items: 0 }), 'Add at least one line item.');
+  assert.equal(text({ total: 554000, funder_total: 500000 }), 'Add ₱46000.00 more in line items before you can submit.');
+  assert.equal(text({ total: 610000, funder_total: 500000 }), 'Remove ₱10000.00 from line items before you can submit.');
+  assert.equal(text({ total: 600000, funder_total: 520000 }), 'Remove ₱20000.00 from the DOST share before you can submit.');
+  // Both off: the bigger one leads.
+  assert.equal(text({ total: 554000, funder_total: 480000 }), 'Add ₱46000.00 more in line items (DOST share ₱20000.00 short) before you can submit.');
+  assert.equal(text({ total: 590000, funder_total: 470000 }), 'Add ₱30000.00 more to the DOST share (allocated total ₱10000.00 short) before you can submit.');
+});
 
 test('the Line-item budget page: editor for Draft / Returned, read-only Form B for Submitted, balances for Approved', () => {
   // A Draft project with zero line items gets the editor, not the empty balances table.

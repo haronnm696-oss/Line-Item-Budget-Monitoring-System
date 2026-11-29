@@ -3536,7 +3536,21 @@ select.signin-input:disabled{
 /* LIB (Form B) approval: Project Leader card and editor totals */
 .lib-card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}
 .lib-card-actions .program-btn{min-height:44px;display:inline-flex;align-items:center}
-.lib-totals{margin:8px 0 10px}
+/* LIB summary card (Line-item budget page). Status is text plus icon; the bar repeats it. */
+.lib-summary-rows{display:grid;gap:14px}
+.lib-summary-line{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;font-size:13.5px;color:var(--pg-ink)}
+.lib-summary-line b{font-variant-numeric:tabular-nums;font-weight:650;overflow-wrap:anywhere}
+.lib-summary-bar{height:8px;margin:6px 0 5px;border-radius:99px;background:var(--pg-track);overflow:hidden}
+.lib-summary-bar span{display:block;height:100%;border-radius:inherit;background:var(--pg-brand)}
+.lib-summary-row.is-match .lib-summary-bar span{background:var(--pg-healthy)}
+.lib-summary-row.is-over .lib-summary-bar span{background:var(--pg-risk)}
+.lib-summary-status{font-size:12.5px;font-weight:600;color:var(--pg-risk)}
+.lib-summary-row.is-match .lib-summary-status{color:var(--pg-healthy)}
+.lib-summary-split{margin:12px 0 0;font-size:12.5px;color:var(--pg-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.lib-summary-footer{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px 16px;margin-top:14px;padding-top:14px;border-top:1px solid var(--pg-table-line)}
+.lib-summary-footer p{flex:1 1 240px;margin:0;font-size:13px;color:var(--pg-ink)}
+.lib-summary-footer p.is-ready{color:var(--pg-healthy);font-weight:600}
+.lib-summary-footer .program-btn{min-height:44px}
 
 /* Registration Review panel: project assignment rows */
 .rr-rows{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
