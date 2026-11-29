@@ -316,8 +316,9 @@ class RegistrationReviewTest extends TestCase
             'title' => 'Review project ' . $suffix,
             'funding_agency_id' => $funder->id,
             'total_approved_budget' => 1000000,
-            'start_date' => '2026-01-01',
-            'end_date' => '2026-12-31',
+            // Relative dates: registration approval accepts active projects only.
+            'start_date' => now()->subMonth()->toDateString(),
+            'end_date' => now()->addYear()->toDateString(),
             'status' => 'ongoing',
         ]);
     }

@@ -3621,6 +3621,20 @@ select.signin-input:disabled{
 .pu-asg-fix .program-btn{min-height:44px}
 @media (max-width:560px){.rr-row{grid-template-columns:1fr}}
 
+/* Registration Review modal: initials avatar, 2x2 details, "Approve as" divider */
+.rr-modal .dm-icon{border-radius:50%;font-size:16px;letter-spacing:.02em;background:var(--pg-brand);color:var(--pg-on-brand,#fff)}
+.dm.rr-modal .rr-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rr-email{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.rr-verified{display:inline-flex;align-items:center;gap:3px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;background:var(--pg-healthy-bg);color:var(--pg-healthy)}
+.rr-divider{display:flex;align-items:center;gap:10px;margin:6px 0 0;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--pg-muted)}
+.rr-divider::before,.rr-divider::after{content:"";flex:1;height:1px;background:var(--pg-card-border)}
+.rr-divider::before{flex:0 0 0}
+.rr-add{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.rr-add .ld-muted{margin:0;font-size:13px}
+.program-btn.rr-add-btn{border-style:dashed;border-color:var(--pg-brand);color:var(--pg-brand);background:transparent}
+.program-btn.rr-add-btn:hover:not(:disabled){background:var(--pg-page)}
+@media (max-width:560px){.dm.rr-modal .rr-fields{grid-template-columns:1fr}}
+
 /* Documents */
 .ld-doc-list{list-style:none;margin:0;padding:0}
 .ld-doc{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--pg2-line)}

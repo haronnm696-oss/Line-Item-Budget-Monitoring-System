@@ -1,18 +1,23 @@
 import { useState } from 'react';
 import { decideRegistration } from '../../api/program';
-import { formatDateTime } from '../../lib/datetime';
-import { waitedText } from '../../lib/waited';
 import DetailModal from '../DetailModal';
 import ProgramPill from './ProgramPill';
 import { ACCOUNT_ROLE_OPTIONS, assignableRoleOptions } from '../../lib/roles';
 import {
-  ONE_PROJECT_HELP,
   ONE_PROJECT_TRIMMED,
   canAddProjectRow,
   registrationProjectChoices,
   rowsForRole,
   singleProjectRole,
 } from '../../lib/registrationAssignments';
+import {
+  REQUEST_GONE,
+  canApprove,
+  emailVerified,
+  formatContactDisplay,
+  nameInitials,
+  submittedText,
+} from '../../lib/registrationReview';
 
 let nextRowKey = 1;
 const newRow = () => ({ key: nextRowKey++, project_id: '' });
@@ -27,8 +32,10 @@ function fieldErrorsFrom(error) {
  * with an account role and optional project assignments (saved together;
  * if one row is wrong nothing is saved and that row shows why), or reject
  * with a required reason. The applicant is emailed either way.
+ * A request already decided elsewhere (409) or gone (404) closes the
+ * modal through onGone.
  */
-export default function RegistrationReviewPanel({ user, projects, accountRoles, onClose, onDecided }) {
+export default function RegistrationReviewPanel({ user, projects, accountRoles, onClose, onDecided, onGone }) {
   const roleOptions = assignableRoleOptions(accountRoles?.length ? accountRoles : ACCOUNT_ROLE_OPTIONS);
 
   const [role, setRole] = useState('');
@@ -40,12 +47,12 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
   const [fieldErrors, setFieldErrors] = useState({});
   const [trimNote, setTrimNote] = useState('');
 
-  const programWide = role === 'program-leader';
   const roleLabel = roleOptions.find((option) => option.slug === role)?.label ?? '';
   // A Project Leader leads one project: one slot, no "+ Add project", and
   // projects that already have a Project Leader are disabled.
   const singleProject = singleProjectRole(role);
   const projectChoices = registrationProjectChoices(projects, role);
+  const approveEnabled = canApprove(role, busy);
 
   function updateRow(key, patch) {
     setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
@@ -65,18 +72,17 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
   }
 
   async function submit(decision) {
+    if (busy) return;
     setError('');
     const local = {};
     if (decision === 'approved') {
-      if (!role) local.role = 'Choose an account role.';
-      if (!programWide) {
-        rows.forEach((row, index) => {
-          // The Project Leader's one slot may stay empty (no project yet).
-          if (!row.project_id && !singleProject) local[`assignments.${index}.project_id`] = 'Choose a project.';
-          const taken = projectChoices.find((project) => String(project.id) === String(row.project_id) && project.disabled);
-          if (taken) local[`assignments.${index}.project_id`] = taken.reason;
-        });
-      }
+      if (!canApprove(role)) local.role = 'Choose a role.';
+      rows.forEach((row, index) => {
+        // The Project Leader's one slot may stay empty (no project yet).
+        if (!row.project_id && !singleProject) local[`assignments.${index}.project_id`] = 'Choose a project.';
+        const blocked = projectChoices.find((project) => String(project.id) === String(row.project_id) && project.disabled);
+        if (blocked) local[`assignments.${index}.project_id`] = blocked.reason;
+      });
     } else if (!reason.trim()) {
       local.remarks = 'A reason for rejection is required.';
     }
@@ -92,9 +98,8 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
         ? {
           decision,
           role,
-          // A Program Leader is program-wide: project rows are never sent.
           // The role on each project is the account role, so rows carry the project only.
-          assignments: programWide ? [] : rows
+          assignments: rows
             .filter((row) => row.project_id || !singleProject)
             .map((row) => ({ project_id: Number(row.project_id) })),
         }
@@ -102,6 +107,12 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
       const data = await decideRegistration(user.id, payload);
       onDecided(data?.message || (decision === 'approved' ? `${user.name} approved.` : `${user.name}'s registration was rejected.`));
     } catch (failure) {
+      const status = failure?.response?.status;
+      // Already approved or rejected (another tab, a double-click) or gone.
+      if (status === 409 || status === 404) {
+        onGone?.(REQUEST_GONE);
+        return;
+      }
       const fields = fieldErrorsFrom(failure);
       setFieldErrors(fields);
       setError(Object.keys(fields).length
@@ -117,16 +128,23 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
       <button type="button" className="program-btn" disabled={busy} onClick={() => { setRejecting(false); setError(''); setFieldErrors({}); }}>
         Cancel
       </button>
-      <button type="button" className="program-btn primary" disabled={busy} onClick={() => submit('rejected')}>
+      <button type="button" className="program-btn is-danger-outline" disabled={busy} aria-busy={busy || undefined} onClick={() => submit('rejected')}>
         {busy ? 'Rejecting…' : 'Confirm rejection'}
       </button>
     </>
   ) : (
     <>
-      <button type="button" className="program-btn" disabled={busy} onClick={() => { setRejecting(true); setError(''); setFieldErrors({}); }}>
+      <button type="button" className="program-btn is-danger-outline" disabled={busy} onClick={() => { setRejecting(true); setError(''); setFieldErrors({}); }}>
         Reject
       </button>
-      <button type="button" className="program-btn primary" disabled={busy} onClick={() => submit('approved')}>
+      <button
+        type="button"
+        className="program-btn primary"
+        disabled={!approveEnabled}
+        aria-busy={busy || undefined}
+        aria-describedby={!role ? 'rr-approve-hint' : undefined}
+        onClick={() => submit('approved')}
+      >
         {busy ? 'Approving…' : 'Approve'}
       </button>
     </>
@@ -137,43 +155,50 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
   return (
     <DetailModal
       titleId="rr-panel-title"
+      className="rr-modal"
       title={user.name}
       eyebrow="Pending registration"
-      icon="◎"
+      icon={nameInitials(user.name)}
       chips={(
         <>
           <ProgramPill value="Pending" />
-          <span className="dm-wait">{waitedText(user.created_at)}</span>
-          <ProgramPill value="Registration" label="Registration" tone="neutral" icon="•" />
+          <span className="dm-wait">{submittedText(user.created_at)}</span>
         </>
       )}
-      hint="The applicant is emailed either way."
+      hint="The applicant gets an email either way."
       actions={actions}
       dirty={rejecting && reason.trim() !== ''}
       closeDisabled={busy}
       onClose={onClose}
     >
-      <dl className="ld-fields">
-        <div><dt>Email</dt><dd>{user.email}</dd></div>
-        <div><dt>Employee ID</dt><dd>{user.employee_id || '—'}</dd></div>
+      <dl className="ld-fields rr-fields">
+        <div>
+          <dt>Email</dt>
+          <dd className="rr-email">
+            <span>{user.email}</span>
+            {emailVerified(user) && (
+              <span className="rr-verified"><span aria-hidden="true">✓</span> Verified</span>
+            )}
+          </dd>
+        </div>
+        <div><dt>Contact number</dt><dd>{formatContactDisplay(user.contact_number)}</dd></div>
         <div><dt>Position</dt><dd>{user.position || '—'}</dd></div>
-        <div><dt>Contact number</dt><dd>{user.contact_number || '—'}</dd></div>
-        <div style={{ gridColumn: '1 / -1' }}><dt>College/unit and department</dt><dd>{unit}</dd></div>
-        <div><dt>Date submitted</dt><dd>{formatDateTime(user.created_at)}</dd></div>
+        <div><dt>College · Department</dt><dd>{unit}</dd></div>
       </dl>
 
       {error && <div className="program-banner error" role="alert">{error}</div>}
 
       {!rejecting && (
         <>
-          <h3 className="ld-panel-sub">Account role</h3>
+          <div className="rr-divider" role="presentation"><span>Approve as</span></div>
           <div className="program-field">
-            <label htmlFor="rr-role">Account role (required)</label>
+            <label htmlFor="rr-role">Role <span aria-hidden="true">*</span><span className="pa-sr-only"> (required)</span></label>
             <select
               id="rr-role"
               className="program-select"
               value={role}
               disabled={busy}
+              required
               aria-invalid={fieldErrors.role ? 'true' : undefined}
               aria-describedby={fieldErrors.role ? 'rr-role-error' : undefined}
               onChange={(event) => changeRole(event.target.value)}
@@ -184,94 +209,82 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
               ))}
             </select>
             {fieldErrors.role && <p className="program-error" id="rr-role-error"><span aria-hidden="true">⚠</span> {fieldErrors.role}</p>}
+            {!role && <p className="pa-sr-only" id="rr-approve-hint">Choose a role to approve.</p>}
           </div>
 
-          <h3 className="ld-panel-sub">Project assignments (optional)</h3>
-          {!programWide && !singleProject && <p className="ld-muted">The person works on each project in their account role{roleLabel ? ` (${roleLabel})` : ''}.</p>}
-          {singleProject && <p className="ld-muted">{ONE_PROJECT_HELP}</p>}
+          {fieldErrors.assignments && (
+            <p className="program-error" role="alert"><span aria-hidden="true">⚠</span> {fieldErrors.assignments}</p>
+          )}
+          {rows.length > 0 && (
+            <ol className="rr-rows" aria-label="Projects">
+              {rows.map((row, index) => {
+                const projectError = fieldErrors[`assignments.${index}.project_id`];
+                const roleError = fieldErrors[`assignments.${index}.role`];
+                const rowError = projectError || roleError;
+                return (
+                  <li key={row.key} className={`rr-row${rowError ? ' has-error' : ''}`}>
+                    <div className="program-field">
+                      <label htmlFor={`rr-project-${row.key}`}>Project {index + 1}</label>
+                      <select
+                        id={`rr-project-${row.key}`}
+                        className="program-select"
+                        value={row.project_id}
+                        disabled={busy}
+                        aria-invalid={projectError ? 'true' : undefined}
+                        onChange={(event) => updateRow(row.key, { project_id: event.target.value })}
+                      >
+                        <option value="">{singleProject ? 'No project yet' : 'Choose a project'}</option>
+                        {projectChoices.map((project) => (
+                          <option key={project.id} value={String(project.id)} disabled={project.disabled}>
+                            {project.title}{project.code ? ` · ${project.code}` : ''}
+                            {project.disabled ? ` — ${project.short}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {roleLabel && <p className="pu-ro-value rr-row-role">as {roleLabel}</p>}
+                    {!singleProject && <button
+                      type="button"
+                      className="program-btn"
+                      disabled={busy}
+                      aria-label={`Remove project ${index + 1}`}
+                      onClick={() => { setRows((current) => current.filter((item) => item.key !== row.key)); setFieldErrors({}); }}
+                    >
+                      Remove
+                    </button>}
+                    {rowError && (
+                      <p className="program-error rr-row-error" role="alert">
+                        <span aria-hidden="true">⚠</span> Project {index + 1}: {rowError}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )}
           {singleProject && trimNote && (
             <p className="ld-muted" role="status"><span aria-hidden="true">ℹ</span> {trimNote}</p>
           )}
-          {programWide ? (
-            <p className="ld-muted">
-              <span aria-hidden="true">ℹ</span> A Program Leader oversees every project, so no project rows are needed.
-              {rows.length > 0 && ' The rows you added will not be saved.'}
-            </p>
-          ) : (
-            <>
-              {fieldErrors.assignments && (
-                <p className="program-error" role="alert"><span aria-hidden="true">⚠</span> {fieldErrors.assignments}</p>
-              )}
-              {rows.length === 0 && (
-                <p className="ld-muted">No projects yet. You can add them now or later from Manage.</p>
-              )}
-              <ol className="rr-rows">
-                {rows.map((row, index) => {
-                  const projectError = fieldErrors[`assignments.${index}.project_id`];
-                  const roleError = fieldErrors[`assignments.${index}.role`];
-                  const rowError = projectError || roleError;
-                  return (
-                    <li key={row.key} className={`rr-row${rowError ? ' has-error' : ''}`}>
-                      <div className="program-field">
-                        <label htmlFor={`rr-project-${row.key}`}>Project {index + 1}</label>
-                        <select
-                          id={`rr-project-${row.key}`}
-                          className="program-select"
-                          value={row.project_id}
-                          disabled={busy}
-                          aria-invalid={projectError ? 'true' : undefined}
-                          onChange={(event) => updateRow(row.key, { project_id: event.target.value })}
-                        >
-                          <option value="">{singleProject ? 'No project yet' : 'Choose a project'}</option>
-                          {projectChoices.map((project) => (
-                            <option key={project.id} value={String(project.id)} disabled={project.disabled}>
-                              {project.title}{project.code ? ` · ${project.code}` : ''}
-                              {project.disabled ? ' — has a Project Leader' : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <p className="pu-ro-value rr-row-role">
-                        {roleLabel ? `as ${roleLabel}` : 'Role: choose the account role above'}
-                      </p>
-                      {!singleProject && <button
-                        type="button"
-                        className="program-btn"
-                        disabled={busy}
-                        aria-label={`Remove project ${index + 1}`}
-                        onClick={() => { setRows((current) => current.filter((item) => item.key !== row.key)); setFieldErrors({}); }}
-                      >
-                        Remove
-                      </button>}
-                      {rowError && (
-                        <p className="program-error rr-row-error" role="alert">
-                          <span aria-hidden="true">⚠</span> Project {index + 1}: {rowError}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-              {canAddProjectRow(role) && (
-                <div>
-                  <button type="button" className="program-btn" disabled={busy || projects.length === 0} onClick={addRow}>
-                    + Add project
-                  </button>
-                </div>
-              )}
-            </>
-          )}
+          <div className="rr-add">
+            {canAddProjectRow(role) && (
+              <button type="button" className="program-btn rr-add-btn" disabled={busy || projects.length === 0} onClick={addRow}>
+                + Add project
+              </button>
+            )}
+            <span className="ld-muted">Optional — you can also add projects later from Manage.</span>
+          </div>
         </>
       )}
 
       {rejecting && (
         <div className="program-field">
-          <label htmlFor="rr-reason">Reason for rejection (required)</label>
+          <label htmlFor="rr-reason">Reason for rejection <span aria-hidden="true">*</span><span className="pa-sr-only"> (required)</span></label>
           <textarea
             id="rr-reason"
             className="program-textarea"
             value={reason}
             disabled={busy}
+            maxLength={2000}
             aria-invalid={fieldErrors.remarks ? 'true' : undefined}
             aria-describedby={fieldErrors.remarks ? 'rr-reason-error' : undefined}
             placeholder="Tell the applicant why this request was rejected. They will see it in the email."

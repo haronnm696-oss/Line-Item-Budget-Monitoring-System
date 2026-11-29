@@ -41,7 +41,7 @@ Local mail testing: set `MAIL_MAILER=log` in `backend/.env`; reset links land in
 - Sanctum SPA cookie flow: frontend calls `/sanctum/csrf-cookie`, then `POST /api/login`. Auth routes in `backend/routes/api.php` use the `web` middleware plus throttles. `frontend/src/api/client.js` sets `withCredentials`/`withXSRFToken` and emits a `lib:unauthorized` window event on 401.
 - Two role layers: `users.role_id` (primary role, decides which dashboard the user lands on) and `project_user.role_id` (per-project permissions). Role slugs: `program-leader`, `project-leader`, `researcher`, `research-assistant`, `finance-admin` — mapped to frontend codes `PRG`/`PL`/`RES`/`RA`/`FIN` by `AuthController`.
 - Program Leader-only API routes are grouped under `/api/program/*` with the `role.program-leader` middleware (`EnsureProgramLeader`). On the frontend, `RoleRoute allow={['PRG']}` wraps `ProgramLayout` (`/program-*` pages); other roles use `AppLayout`. `ROUTE_BY_ROLE` in `pages/Dashboard.jsx` maps roles to landing routes.
-- Self-registration requires review/approval (`UserApprovalController`, `ProgramUserController::decideRegistration`), with notifications in `app/Notifications/`.
+- Self-registration requires Program Leader review (`ProgramUserController::decideRegistration`), with notifications in `app/Notifications/`. `POST /api/register` always answers the same generic 201; `RegistrationService` then (after the response, no queue) creates the request, reopens a rejected one, or emails the owner of a taken address.
 
 ### Backend layering
 - Controllers are thin; business logic lives in `app/Services/`.

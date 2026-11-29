@@ -34,6 +34,33 @@ class User extends Authenticatable
         ];
     }
 
+    /**
+     * Job position (Create account): 2-100 characters of letters, numbers,
+     * spaces and . , - ' ( ) / only, and never an email address (browser
+     * autofill used to put the email here). Same rule as the frontend
+     * (lib/authValidation.js positionError). The "@" check runs first so an
+     * email gets the clearer message.
+     */
+    public const POSITION_REGEX = "/^[\\pL\\pM\\pN .,\\-'()\\/]+$/uD";
+    public const POSITION_MESSAGE = 'Enter your job position, e.g. Instructor I';
+
+    public static function positionRules(): array
+    {
+        return ['bail', 'required', 'string', 'min:2', 'max:100', 'not_regex:/@/', 'regex:' . self::POSITION_REGEX];
+    }
+
+    public static function positionMessages(): array
+    {
+        return [
+            'position.required' => self::POSITION_MESSAGE,
+            'position.string' => self::POSITION_MESSAGE,
+            'position.not_regex' => self::POSITION_MESSAGE,
+            'position.min' => 'Position must be 2 to 100 characters.',
+            'position.max' => 'Position must be 2 to 100 characters.',
+            'position.regex' => "Position may use letters, numbers, spaces and . , - ' ( ) / only.",
+        ];
+    }
+
     protected $fillable = [
         'name', 'first_name', 'last_name', 'email', 'password', 'employee_id', 'contact_number', 'college', 'department', 'role_id',
         'position', 'email_verified_at', 'is_active', 'registration_reviewed_by', 'registration_rejected_at',

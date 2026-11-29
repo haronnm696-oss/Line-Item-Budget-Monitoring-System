@@ -127,6 +127,12 @@ class ProgramUserService
                     "assignments.$index.project_id" => 'This project is already in another row. One person has one role per project.',
                 ]);
             }
+            // A new account joins active projects only (planning or ongoing).
+            if (! ProjectLeaderRule::isActive($project)) {
+                throw ValidationException::withMessages([
+                    "assignments.$index.project_id" => $project->title . ' has ended. Choose an active project.',
+                ]);
+            }
             $seen[$project->id] = true;
             // The role on a project is the account role; an older client may
             // still send one, which must match.
@@ -146,12 +152,16 @@ class ProgramUserService
         AuditLogger::transaction(function () use ($user, $decision, $role, $remarks, $actor, $rows) {
             $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
 
+            // Already approved or rejected (a double-click, or another tab):
+            // the row lock makes the second request wait and land here, so
+            // no second account change, audit entry or email.
             if (! $locked->isPendingRegistration()) {
-                abort(409, 'This registration has already been reviewed.');
+                abort(409, self::REGISTRATION_GONE);
             }
 
             $oldValues = $locked->only(['role_id', 'is_active', 'registration_rejected_at', 'registration_rejection_reason']);
-            $extra = [];
+            // Who was reviewed, by address (never a password or code).
+            $extra = ['applicant_email' => $locked->email];
 
             if ($decision === 'approved') {
                 $locked->update([
@@ -179,7 +189,7 @@ class ProgramUserService
                     ];
                 }
 
-                $extra = [
+                $extra += [
                     'role' => $role->slug,
                     'role_label' => self::ROLE_LABELS[$role->slug] ?? $role->name,
                     'assignments' => $logged,
@@ -323,7 +333,10 @@ class ProgramUserService
             ->whereNotNull('role_id')
             ->when($term !== '', function ($query) use ($term) {
                 $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term) . '%';
-                $query->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('employee_id', 'like', $like));
+                // Name or email; employee ID still matches for older accounts (not advertised).
+                $query->where(fn ($w) => $w->where('name', 'like', $like)
+                    ->orWhere('email', 'like', strtolower($like))
+                    ->orWhere('employee_id', 'like', $like));
             })
             ->when($filters['role'] ?? null, fn ($query, $slug) => $query->whereHas('primaryRole', fn ($r) => $r->where('slug', $slug)))
             // Program Leaders oversee every project, so they match any project.
@@ -420,12 +433,15 @@ class ProgramUserService
         return Project::query()
             ->when($only, fn ($query) => $query->whereKey($only->id))
             ->orderBy('title')
-            ->get(['id', 'title', 'code', 'status'])
+            ->get(['id', 'title', 'code', 'status', 'start_date', 'end_date'])
             ->map(fn (Project $project) => [
                 'id' => $project->id,
                 'title' => $project->title,
                 'code' => $project->code,
                 'status' => ucfirst((string) $project->status),
+                // Planning or ongoing (not past its end date). Registration
+                // approval offers and accepts active projects only.
+                'active' => ProjectLeaderRule::isActive($project),
                 'leader' => $leaders->get($project->id),
             ])
             ->values()
@@ -1101,23 +1117,29 @@ class ProgramUserService
         return ['user' => $result['to'], 'removed_assignments' => $result['removed']];
     }
 
+    /**
+     * Only what the Pending registrations card and Review panel show. Never
+     * the password hash, tokens, codes or internal flags. No email
+     * "verified" flag either: registration stamps email_verified_at
+     * itself, so it proves nothing.
+     */
+    public const PENDING_FIELDS = ['id', 'name', 'email', 'position', 'college', 'department', 'contact_number', 'created_at'];
+
     protected function pendingPayload(User $user): array
     {
         return [
             'id' => $user->id,
             'name' => $user->name,
-            'first_name' => $user->first_name,
-            'last_name' => $user->last_name,
             'email' => $user->email,
-            'employee_id' => $user->employee_id,
             'position' => $user->position,
             'college' => $user->college,
             'department' => $user->department,
             'contact_number' => $user->contact_number,
-            'status' => 'Pending',
             'created_at' => $user->created_at?->toIso8601String(),
         ];
     }
+
+    public const REGISTRATION_GONE = 'This request is no longer available. It was already approved or rejected.';
 
     protected function userPayload(User $user): array
     {

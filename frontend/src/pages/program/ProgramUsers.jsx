@@ -19,6 +19,7 @@ import ProgramAddUserModal from '../../components/program/ProgramAddUserModal';
 import ProgramAssignUserModal from '../../components/program/ProgramAssignUserModal';
 import ProgramPill from '../../components/program/ProgramPill';
 import RegistrationReviewPanel from '../../components/program/RegistrationReviewPanel';
+import { REQUEST_GONE } from '../../lib/registrationReview';
 import { useProgramRefresh } from '../../layouts/ProgramLayout';
 import {
   AssignmentsDialog,
@@ -244,6 +245,17 @@ export default function ProgramUsers() {
     refresh();
   }
 
+  // The request was decided elsewhere (409) or does not exist (404): say so,
+  // close the modal and reload the list. Nothing about it is shown.
+  const [goneNotice, setGoneNotice] = useState('');
+  async function handleGone(message = REQUEST_GONE) {
+    openReview(null);
+    setGoneNotice(message);
+    refreshRegistrations();
+    await loadPending();
+    refresh();
+  }
+
   // One-click "Fix" for an older row whose role differs from the account role.
   const [fixingKey, setFixingKey] = useState('');
   async function handleFix(user, assignment) {
@@ -364,6 +376,15 @@ export default function ProgramUsers() {
     loadPending();
   }, [needsReload, reviewId, loadPending]);
   const reviewGone = reviewId !== '' && !pendingLoading && !pendingError && !reviewUser && !needsReload;
+  // ?review= for an id that is not pending (decided, unknown, not a number):
+  // "no longer available", and the parameter is cleared.
+  useEffect(() => {
+    if (!reviewGone) return;
+    setGoneNotice(REQUEST_GONE);
+    const next = new URLSearchParams(window.location.search);
+    next.delete('review');
+    setSearchParams(next, { replace: true });
+  }, [reviewGone, setSearchParams]);
 
   const statusValue = filters.status || (filters.user ? 'all' : 'active');
 
@@ -394,10 +415,10 @@ export default function ProgramUsers() {
             <button type="button" className="program-btn sm" onClick={loadPending}>Try again</button>
           </div>
         )}
-        {reviewGone && (
+        {goneNotice && (
           <div className="program-banner info" role="status">
-            This account request was already approved or rejected.{' '}
-            <button type="button" className="program-btn sm" onClick={() => openReview(null)}>Dismiss</button>
+            {goneNotice}.{' '}
+            <button type="button" className="program-btn sm" onClick={() => setGoneNotice('')}>Dismiss</button>
           </div>
         )}
       </div>
@@ -428,13 +449,10 @@ export default function ProgramUsers() {
                     <div className="program-pending-main">
                       <div className="program-row-title">
                         <span>{user.name}</span>
-                        <span className="program-muted">{user.employee_id}</span>
                       </div>
+                      <div className="program-row-sub">{user.email}</div>
                       <div className="program-row-sub">
-                        {[user.position, [user.college, user.department].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
-                      </div>
-                      <div className="program-row-sub">
-                        {user.email} · requested {formatDate(user.created_at)}
+                        {[user.position, [user.college, user.department].filter(Boolean).join(', '), `requested ${formatDate(user.created_at)}`].filter(Boolean).join(' · ')}
                       </div>
                     </div>
 
@@ -462,7 +480,7 @@ export default function ProgramUsers() {
             id="pu-search"
             className="program-input"
             type="search"
-            placeholder="Name or employee ID"
+            placeholder="Name or email"
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
           />
@@ -618,6 +636,7 @@ export default function ProgramUsers() {
           accountRoles={reviewOptions.roles}
           onClose={() => openReview(null)}
           onDecided={handleDecided}
+          onGone={handleGone}
         />
       )}
 

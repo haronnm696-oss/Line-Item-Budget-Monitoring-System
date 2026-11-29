@@ -93,7 +93,8 @@ class ProgramUsersDirectoryTest extends TestCase
         $this->assertSame(['Former Researcher'], $this->names(['status' => 'inactive']));
         $this->assertSame(['Dr. Rahana Bayabao', 'Faisal Sarip', 'Former Researcher', 'Norjannah Haron'], $this->names(['status' => 'all']));
         $this->assertSame(['Norjannah Haron'], $this->names(['q' => 'norjannah']));
-        $this->assertSame(['Faisal Sarip'], $this->names(['q' => '03327']), 'search matches employee ID');
+        $this->assertSame(['Faisal Sarip'], $this->names(['q' => '03327']), 'employee ID still matches older accounts');
+        $this->assertSame(['Faisal Sarip'], $this->names(['q' => 'FAISALSARIP.']), 'search matches email, any letter case');
         $this->assertSame(['Faisal Sarip'], $this->names(['role' => 'finance-admin']));
         // Program Leaders oversee every project, so they appear under any project.
         $this->assertSame(['Dr. Rahana Bayabao', 'Faisal Sarip'], $this->names(['project' => $this->goat->id]));

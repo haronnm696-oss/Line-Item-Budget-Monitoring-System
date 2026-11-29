@@ -5,12 +5,12 @@ namespace App\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\AuditTrail;
 use App\Models\User;
-use App\Notifications\NewRegistrationPendingNotification;
 use App\Notifications\PasswordChangedNotification;
 use App\Notifications\PasswordResetCodeNotification;
 use App\Rules\StrongPassword;
 use App\Services\AvatarStorage;
 use App\Services\PasswordResetCodeService;
+use App\Services\RegistrationService;
 use App\Support\AcademicUnits;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -106,17 +106,22 @@ class AuthController extends Controller
 
     public function register(Request $request)
     {
-        // Normalize before validation so the unique rule also catches
-        // case-only duplicates and the stored address is always lowercase.
+        // Normalize before validation so the stored address is always
+        // lowercase and a case-only duplicate is found (RegistrationService).
         $request->merge([
             'email' => strtolower(trim((string) $request->input('email'))),
         ]);
 
         // College / department: one list (config/academic_units.php), checked with the other fields.
+        // Strings are trimmed by the TrimStrings middleware. Names are capped
+        // so "first last" fits the 255-character name column.
+        // The email is NOT checked for uniqueness here: a taken address gets
+        // the same response as a new one (no account enumeration), below.
+        // Validation errors never depend on whether the address is taken.
         $data = AcademicUnits::validateRequest($request, [
-            'first_name' => ['required', 'string', 'max:255'],
-            'last_name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email:rfc', 'max:255', 'unique:users,email'],
+            'first_name' => ['required', 'string', 'max:100'],
+            'last_name' => ['required', 'string', 'max:100'],
+            'email' => ['required', 'email:rfc', 'max:255'],
             'password' => [
                 'required',
                 'string',
@@ -127,57 +132,91 @@ class AuthController extends Controller
                 ),
             ],
             'contact_number' => User::contactNumberRules(required: true),
-            'position' => ['required', 'string', 'max:255'],
+            'position' => User::positionRules(),
         ], [
             'contact_number.required' => 'Ang numero ng tawag ay kailangan. (Contact number is required.)',
-        ] + User::contactNumberMessages());
+        ] + User::contactNumberMessages() + User::positionMessages());
 
         $email = $data['email'];
 
-        // Create account does not collect an employee ID; one sent anyway is
-        // ignored. The Program Leader can add it later from the user directory.
+        // Per-email limit on top of the per-IP route throttle. Applied to every
+        // valid address, taken or not, so the limit is no enumeration signal.
+        $emailKey = 'register-email:' . hash('sha256', $email);
+        if (RateLimiter::tooManyAttempts($emailKey, self::REGISTER_EMAIL_ATTEMPTS)) {
+            $retryAfter = max(1, RateLimiter::availableIn($emailKey));
 
-        // Public registration never assigns a role. The account stays pending
-        // and inactive until a Program Leader or Finance/Admin approves it.
-        $user = User::create([
+            return response()->json([
+                'message' => 'Too many requests. Please wait and try again later.',
+                'retry_after' => $retryAfter,
+            ], 429)->header('Retry-After', $retryAfter);
+        }
+        RateLimiter::hit($emailKey, 3600);
+
+        // Same work before the response in every case: the password is hashed
+        // even when the address turns out to be taken, and the address is not
+        // looked up until after the response. So neither the body, the status
+        // nor the response time tells whether an account exists.
+        // Create account does not collect an employee ID; one sent anyway is
+        // ignored. Public registration never assigns a role.
+        $fields = [
             'name' => trim($data['first_name'] . ' ' . $data['last_name']),
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'],
-            'email' => $email,
             'password' => Hash::make($data['password']),
             'contact_number' => $data['contact_number'] ?? null,
             'college' => $data['college'] ?? null,
             'department' => $data['department'] ?? null,
-            'role_id' => null,
             'position' => $data['position'],
-            'email_verified_at' => now(),
-            'is_active' => false,
-        ]);
+        ];
 
-        // One bell entry (and email) per active Program Leader. A mailer
-        // failure is logged and never blocks the registration or the others.
-        $programLeaders = User::query()
-            ->where('is_active', true)
-            ->whereHas('primaryRole', fn ($query) => $query->where('slug', 'program-leader'))
-            ->get();
+        // New, reopened (was rejected) or taken: RegistrationService decides,
+        // saves and sends the emails after the response (no queue worker).
+        self::afterResponse(fn () => app(RegistrationService::class)->submit($email, $fields));
 
-        foreach ($programLeaders as $programLeader) {
-            try {
-                Notification::send($programLeader, new NewRegistrationPendingNotification($user));
-            } catch (\Throwable $e) {
-                Log::warning('New registration notification could not be sent.', [
-                    'applicant_id' => $user->id,
-                    'program_leader_id' => $programLeader->id,
-                    'error' => $e->getMessage(),
-                ]);
+        return $this->registrationReceived();
+    }
+
+    public const REGISTER_EMAIL_ATTEMPTS = 3;
+    public const REGISTRATION_RECEIVED_MESSAGE = 'Request received. If it can be accepted, the Program Leader will review it and you will get an email.';
+
+    /**
+     * Run $work once, after the response has been sent (the app's terminate
+     * phase; no queue worker needed). A failure is logged without the
+     * exception text, which could carry the query bindings (password hash).
+     */
+    public static function afterResponse(callable $work): void
+    {
+        // terminating() callbacks are kept for the app's lifetime (several
+        // requests in one test), so each one runs only the first time.
+        $done = false;
+        app()->terminating(function () use (&$done, $work) {
+            if ($done) {
+                return;
             }
-        }
+            $done = true;
 
-        return response()->json([
-            'user' => self::toUserPayload($user),
+            try {
+                $work();
+            } catch (\Throwable $e) {
+                Log::error('Registration could not be completed after the response.', ['exception' => get_class($e)]);
+            }
+        });
+    }
+
+    /**
+     * One response for a new request, a rejected one reopened and a taken
+     * address (no enumeration). Content-Length lets the client treat the
+     * response as complete while the after-response work still runs under
+     * Apache mod_php, which has no fastcgi_finish_request().
+     */
+    private function registrationReceived()
+    {
+        $response = response()->json([
             'pending' => true,
-            'message' => 'Account submitted. A Program Leader must approve it and assign a role before you can sign in.',
+            'message' => self::REGISTRATION_RECEIVED_MESSAGE,
         ], 201);
+
+        return $response->header('Content-Length', (string) strlen($response->getContent()));
     }
 
     public function me(Request $request)

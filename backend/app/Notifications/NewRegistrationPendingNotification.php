@@ -45,12 +45,25 @@ class NewRegistrationPendingNotification extends Notification
     {
         $frontendUrl = rtrim((string) (config('app.frontend_url') ?: config('app.url')), '/');
 
+        // The mail template HTML-escapes each line ({{ }}); the applicant's
+        // own text is also kept from turning into Markdown links or styling.
         return (new MailMessage)
             ->subject('New LIB Monitoring System registration pending approval')
             ->line('A new registration has been submitted and is awaiting review.')
-            ->line($this->user->name . ' (' . $this->user->email . ')')
-            ->line('Position: ' . ($this->user->position ?: 'Not specified'))
+            // The email passed email:rfc validation (no brackets), so it is left as is.
+            ->line(self::plain($this->user->name) . ' (' . $this->user->email . ')')
+            ->line('Position: ' . ($this->user->position ? self::plain($this->user->position) : 'Not specified'))
             ->action('Review the request', $frontendUrl . '/program-users?review=' . $this->user->id);
+    }
+
+    /**
+     * Backslash-escape the Markdown characters that could build a link,
+     * image, heading, code or emphasis. "<" and ">" are left to the
+     * template's HTML escaping.
+     */
+    public static function plain(?string $text): string
+    {
+        return preg_replace('/([\\\\`*_\[\]#])/', '\\\\$1', (string) $text);
     }
 
     /** Mark this applicant's request notification as done for every Program Leader. */

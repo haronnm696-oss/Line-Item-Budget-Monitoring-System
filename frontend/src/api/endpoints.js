@@ -360,6 +360,7 @@ export const ENDPOINTS = {
   payrollRegister: (projectId) => `/api/projects/${projectId}/payroll-register`,
   audit: '/api/audit',
   reportSignatories: '/api/report-signatories',
-  pendingUsers: '/api/users/pending',
-  approveUser: (id) => `/api/users/${id}/approve`,
+  // Pending registrations: the Program Leader's /api/program/registrations
+  // routes (api/program.js). The older /api/users/pending and
+  // /api/users/{id}/approve routes were removed.
 };

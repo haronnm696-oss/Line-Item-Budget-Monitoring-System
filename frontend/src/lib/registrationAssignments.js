@@ -36,16 +36,24 @@ export function rowsForRole(rows, role, makeRow, previousRole = '') {
   return { rows: list, trimmed: false };
 }
 
+export const PROJECT_ENDED_REASON = 'This project has ended. Choose an active project.';
+
 /**
- * The project options for `role`. For a Project Leader, a project that
- * already has a Project Leader stays listed but disabled, with `reason`.
+ * The project options for `role`. A project that has ended (`active:
+ * false`, the server refuses it) stays listed but disabled for every role.
+ * For a Project Leader, a project that already has a Project Leader is
+ * disabled too. Disabled options carry `reason` (the error) and `short`
+ * (the suffix in the option text).
  *
- * projects: [{ id, title, code, status, leader: { id, name } | null }]
+ * projects: [{ id, title, code, status, active, leader: { id, name } | null }]
  */
 export function registrationProjectChoices(projects, role) {
   const leader = singleProjectRole(role);
   return (Array.isArray(projects) ? projects : []).map((project) => {
+    if (project.active === false) {
+      return { ...project, disabled: true, reason: PROJECT_ENDED_REASON, short: 'ended' };
+    }
     const taken = leader && Boolean(project.leader);
-    return { ...project, disabled: taken, reason: taken ? leaderTakenReason(project) : '' };
+    return { ...project, disabled: taken, reason: taken ? leaderTakenReason(project) : '', short: taken ? 'has a Project Leader' : '' };
   });
 }

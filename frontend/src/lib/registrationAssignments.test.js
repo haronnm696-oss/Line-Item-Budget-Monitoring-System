@@ -55,10 +55,24 @@ test('for a Project Leader, projects that already have one are disabled with the
   assert.deepEqual(registrationProjectChoices(projects, 'research-assistant').map((project) => project.disabled), [false, false]);
 });
 
+test('a project that has ended is disabled for every role (the server refuses it)', () => {
+  const projects = [
+    { id: 1, title: 'Open', active: true, leader: null },
+    { id: 2, title: 'Ended', active: false, leader: null },
+    { id: 3, title: 'Older payload', leader: null },
+  ];
+  for (const role of ['', 'project-leader', 'researcher']) {
+    const choices = registrationProjectChoices(projects, role);
+    assert.deepEqual(choices.map((project) => project.disabled), [false, true, false], role);
+    assert.equal(choices[1].short, 'ended');
+    assert.match(choices[1].reason, /has ended/);
+  }
+});
+
 test('the drawer gates "+ Add project" and the Remove button on the role', () => {
   const panel = readFileSync(new URL('../components/program/RegistrationReviewPanel.jsx', import.meta.url), 'utf8');
   // The button is rendered only inside the canAddProjectRow(role) block.
-  assert.match(panel, /\{canAddProjectRow\(role\) && \(\s*<div>\s*<button[^>]*onClick=\{addRow\}>\s*\+ Add project/);
+  assert.match(panel, /\{canAddProjectRow\(role\) && \(\s*<button[^>]*onClick=\{addRow\}>\s*\+ Add project/);
   assert.equal(panel.match(/onClick=\{addRow\}/g).length, 1);
   assert.match(panel, /\{!singleProject && <button[\s\S]*?Remove project/);
   assert.match(panel, /onChange=\{\(event\) => changeRole\(event\.target\.value\)\}/);
