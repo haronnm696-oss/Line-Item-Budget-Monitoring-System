@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { decideApproval, fetchApprovalDetail } from '../../api/program';
-import { apiUrl } from '../../api/leader';
+import { apiUrl, errorText } from '../../api/leader';
 import DocumentList from '../leader/DocumentList';
 import ProgramPill from './ProgramPill';
 import { peso } from '../money';
@@ -9,8 +8,9 @@ import { formatDate, formatDateTime } from '../../lib/datetime';
 import { reviewPanelWarning } from '../../lib/releasePlan';
 import { waitedText } from '../../lib/waited';
 import DetailModal, { DetailNote } from '../DetailModal';
-import { CheckTile, CheckTiles, FormBSummaryTable } from '../projects/LibChecks';
-import { fullFormBPath, libCheckTiles, relativeDays } from '../../lib/libChecks';
+import { CheckTile, CheckTiles, FormBFullTable, FormBSummaryTable } from '../projects/LibChecks';
+import { formBSummary, libCheckTiles, libNoteText, relativeDays } from '../../lib/libChecks';
+import { exportFormBPdf } from '../../lib/formBExport';
 
 const KIND_ICON = { expense: '▤', fund_release: '₱', realignment: '⇄', liquidation: '▤', payroll: '₱', lib: '▦' };
 const TRANCHE_STATUS = { released: 'Released', due: 'Due', pending: 'Not yet due', overdue: 'Overdue' };
@@ -180,37 +180,40 @@ function ExpenseVerify({ details }) {
   );
 }
 
-/** The signed Form B attached to the LIB request (the request's documents). */
-function SignedFormBTile({ documents }) {
-  if (documents.length === 0) {
-    return (
-      <CheckTile label="Signed Form B" tone="optional">
-        <div className="lib-check-value is-muted">Not attached</div>
-        <div className="lib-check-status">Optional</div>
-      </CheckTile>
-    );
-  }
+/**
+ * A file attached to an older LIB request (the signed Form B upload, no
+ * longer asked for): a small link through the documents' secure download.
+ */
+function LibAttachments({ documents }) {
+  if (documents.length === 0) return null;
   return (
-    <CheckTile label="Signed Form B" tone="attached">
+    <ul className="lib-attachments">
       {documents.map((doc) => (
-        <div key={doc.id} className="lib-check-value lib-check-file">
+        <li key={doc.id}>
+          Attachment:{' '}
           {doc.available === false
             ? <span title={doc.file_name}>{doc.file_name} <span className="ld-file-missing">· File not available</span></span>
             : <a href={apiUrl(doc.download_url)} title={doc.file_name}>{doc.file_name}</a>}
-        </div>
+        </li>
       ))}
-    </CheckTile>
+    </ul>
   );
 }
 
+const LIB_TABS = [['summary', 'Summary'], ['full', 'Full Form B']];
+
 /**
- * The Project Leader's Line-Item Budget (Form B), read-only: check tiles
- * (funder total against the MOA grant, allocated against the total budget,
- * the signed Form B) and a compact summary by expense group. The full Form B
- * is on the project page. The Program Leader approves (locks) or returns it;
- * they never edit it.
+ * The Project Leader's Line-Item Budget (Form B), read-only, all in this
+ * modal: the two check tiles (funder total against the MOA grant,
+ * allocated against the total budget), then Summary (per expense group) or
+ * Full Form B (every line item with its computation). Only the table area
+ * scrolls. The Program Leader approves (locks) or returns it; they never
+ * edit it.
  */
 function LibDetails({ details, approval }) {
+  const [tab, setTab] = useState('summary');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
   const labels = details.labels ?? {};
   const totals = details.totals ?? {};
   const tiles = libCheckTiles({
@@ -220,27 +223,72 @@ function LibDetails({ details, approval }) {
     allocated: totals.total,
     totalBudget: details.total_budget,
   }, peso);
-  const documents = Array.isArray(approval?.documents) ? approval.documents : null;
+  const documents = Array.isArray(approval?.documents) ? approval.documents : [];
   const projectId = approval?.project?.id;
-  const empty = (details.form_b?.sections ?? []).length === 0;
+  const formB = details.form_b;
+  const empty = (formB?.sections ?? []).length === 0;
+  const itemCount = formBSummary(formB).itemCount;
+
+  // The same Export Form B action as the project page button (lib/formBExport).
+  async function exportFormB() {
+    if (exporting || projectId == null) return;
+    setExporting(true);
+    setExportError('');
+    try {
+      await exportFormBPdf(projectId);
+    } catch (failure) {
+      setExportError(errorText(failure, 'Could not load Form B. Please try again.'));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <>
-      {(tiles.length > 0 || documents) && (
-        <CheckTiles>
-          {tiles.map((tile) => <CheckTile key={tile.label} tile={tile} />)}
-          {documents && <SignedFormBTile documents={documents} />}
+      {tiles.length > 0 && (
+        <CheckTiles compact>
+          {tiles.map((tile) => <CheckTile key={tile.label} tile={tile} compact />)}
         </CheckTiles>
       )}
-      {empty ? <p className="ld-muted">No line items.</p> : <FormBSummaryTable formB={details.form_b} />}
-      <div className="lib-sum-foot">
-        {!empty && <p className="ld-muted">Click a group to see its items.</p>}
-        {projectId != null && (
-          // New tab: the modal stays open and a return reason being typed is kept.
-          <Link className="lib-sum-link" to={fullFormBPath(projectId)} target="_blank" rel="noopener noreferrer">
-            Open full Form B <span aria-hidden="true">↗</span><span className="pa-sr-only"> (opens in a new tab)</span>
-          </Link>
-        )}
-      </div>
+      <LibAttachments documents={documents} />
+      {empty ? <p className="ld-muted">No line items.</p> : (
+        <>
+          <div className="lib-tabs-row">
+            <div className="lib-tabs" role="tablist" aria-label="Form B view">
+              {LIB_TABS.map(([key, text]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  id={`lib-tab-${key}`}
+                  aria-selected={tab === key}
+                  aria-controls="lib-tab-panel"
+                  tabIndex={tab === key ? 0 : -1}
+                  className={`lib-tab${tab === key ? ' is-active' : ''}`}
+                  onClick={() => setTab(key)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                    const next = tab === 'summary' ? 'full' : 'summary';
+                    setTab(next);
+                    document.getElementById(`lib-tab-${next}`)?.focus();
+                  }}
+                >
+                  {key === 'full' ? `${text} · ${itemCount} ${itemCount === 1 ? 'item' : 'items'}` : text}
+                </button>
+              ))}
+            </div>
+            {tab === 'full' && projectId != null && (
+              <button type="button" className="program-btn sm lib-export" disabled={exporting} onClick={exportFormB}>
+                {exporting ? 'Preparing…' : 'Print / export Form B'}
+              </button>
+            )}
+          </div>
+          {exportError && tab === 'full' && <p className="program-error lib-export-error" role="alert">{exportError}</p>}
+          <div className="lib-tab-panel" id="lib-tab-panel" role="tabpanel" aria-labelledby={`lib-tab-${tab}`} tabIndex={0}>
+            {tab === 'summary' ? <FormBSummaryTable formB={formB} /> : <FormBFullTable formB={formB} />}
+          </div>
+        </>
+      )}
     </>
   );
 }
@@ -315,6 +363,7 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
   }
 
   const isLib = kind === 'lib';
+  const libNote = isLib ? libNoteText(approval?.justification) : null;
   const requester = approval?.requested_by
     ? `${approval.requested_by.name}${approval.requested_by.role ? ` (${approval.requested_by.role})` : ''}`
     : null;
@@ -403,9 +452,12 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
               {approval.reviewed_at && <div><dt>Decided</dt><dd>{approval.reviewed_by ?? '—'} · {formatDateTime(approval.reviewed_at)}</dd></div>}
             </dl>
           )}
-          {approval.justification?.trim()
+          {isLib ? (
+            // One line under the header; hidden when the Project Leader left no note.
+            libNote && <p className="lib-note" title={libNote}><span className="lib-note-label">Note</span> “{libNote}”</p>
+          ) : approval.justification?.trim()
             ? <DetailNote label="Justification">“{approval.justification.trim()}”</DetailNote>
-            : !isLib && <div className="dm-note is-empty" role="note">No justification</div>}
+            : <div className="dm-note is-empty" role="note">No justification</div>}
 
           {lastReturn && (
             <DetailNote label={`Returned ${formatDateTime(lastReturn.at)}${lastReturn.by ? ` · ${lastReturn.by}` : ''}`} tone="risk">
@@ -420,7 +472,7 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
             </>
           )}
 
-          {/* LIB: the attachment is the Signed Form B tile. */}
+          {/* LIB: an older request's file shows as one "Attachment:" link under the tiles. */}
           {!isLib && (
             <>
               <h3 className="ld-panel-sub">Attachments</h3>

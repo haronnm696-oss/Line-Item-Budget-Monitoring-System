@@ -258,7 +258,7 @@ export const ENDPOINTS = {
   // request on Approvals (LibApprovalService).
   //   GET  projects/:id/lib -> { lib: { status, status_label, approved, editable, return_reason,
   //        funder_total, grant, difference, approval_id, can_edit, can_submit, submit_blocker }, form_b, setup }
-  //   POST projects/:id/lib/submit { note?, file? (signed Form B) } (multipart when a file is sent)
+  //   POST projects/:id/lib/submit { note? } (JSON; a file is refused with 422: the line items are the Form B)
   //   POST projects/:id/line-items, PATCH|DELETE line-items/:id (Project Leader, Draft / Returned only)
   lib: (projectId) => `/api/projects/${projectId}/lib`,
   libSubmit: (projectId) => `/api/projects/${projectId}/lib/submit`,

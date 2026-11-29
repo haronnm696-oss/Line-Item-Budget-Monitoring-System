@@ -2,14 +2,12 @@
 
 namespace App\Services;
 
-use App\Http\Controllers\DocumentController;
 use App\Models\ApprovalRequest;
 use App\Models\Document;
 use App\Models\Project;
 use App\Models\User;
 use App\Notifications\WorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -118,13 +116,14 @@ class LibApprovalService
     /**
      * The Project Leader sends the LIB to the Program Leader. Requires at
      * least one line item and the funder total equal to the MOA grant.
-     * $file: optional signed Form B (PDF/JPG/PNG).
+     * The encoded line items are the Form B: no file is attached (older
+     * requests keep the signed Form B they were sent with).
      */
-    public function submit(Project $project, ?string $note, ?UploadedFile $file, User $actor): ApprovalRequest
+    public function submit(Project $project, ?string $note, User $actor): ApprovalRequest
     {
         $this->requireEditor($project, $actor);
 
-        $approval = AuditLogger::transaction(function () use ($project, $note, $file, $actor) {
+        $approval = AuditLogger::transaction(function () use ($project, $note, $actor) {
             $locked = Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
             $this->requireEditable($locked);
             $this->requireSubmittable($locked);
@@ -179,10 +178,6 @@ class LibApprovalService
                 'lib_status' => Project::LIB_SUBMITTED,
                 'lib_submitted_at' => now(),
             ]);
-
-            if ($file) {
-                DocumentController::attach($approval, $file, 'other', $actor, 'Signed Form B');
-            }
 
             return $approval;
         });

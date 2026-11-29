@@ -3,8 +3,9 @@ import { csvPct, formatPct } from '../components/money';
 import { REGISTER_PERIOD, registerDocumentHtml } from '../lib/payrollRegister';
 import { printHtmlDocument, saveBlob } from '../lib/download';
 import { csvRows } from '../lib/csv';
-import { downloadPayrollRegisterCsv, downloadReportCsv, fetchFormB, fetchPayrollRegister } from '../api/reports';
-import { formBBlocker, formBHtml, formBTitle } from '../lib/formBPrint';
+import { downloadPayrollRegisterCsv, downloadReportCsv, fetchPayrollRegister } from '../api/reports';
+import { formBBlocker } from '../lib/formBPrint';
+import { exportFormBPdf as printFormB } from '../lib/formBExport';
 import client from '../api/client';
 import { ENDPOINTS } from '../api/endpoints';
 import DownloadMenu from '../components/DownloadMenu';
@@ -348,8 +349,7 @@ export default function Reports({ programMode = false, initialCode = '' }) {
   async function exportFormBPdf() {
     showToast('Preparing Form B…', 'info');
     try {
-      const doc = await fetchFormB(listRow.id);
-      printHtmlDocument(formBHtml(doc, escapeHtml), { title: formBTitle(doc) });
+      await printFormB(listRow.id, escapeHtml);
     } catch {
       showToast('Could not load Form B. Please try again.', 'error');
     }

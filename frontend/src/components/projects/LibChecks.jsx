@@ -1,111 +1,155 @@
-import { Fragment, useState } from 'react';
-import { amountOrDash, formBSummary, groupLabel, toggleGroup } from '../../lib/libChecks';
+import { Fragment } from 'react';
+import { amountOrDash, formBFull, formBSummary, groupLabel, itemComputationText } from '../../lib/libChecks';
 import { sourceLabels } from '../../lib/fundingSource';
 import { peso } from '../money';
 
 /**
  * One small check card: label, value and its state as text plus icon
  * ("✓ Matches" / "✗ Off by ₱X"), never color alone. `tile` comes from
- * libCheckTiles. `children` replaces the value/status (Signed Form B).
+ * libCheckTiles. `compact` (the review modal): one row, label and amount
+ * on the left, the state on the right.
  */
-export function CheckTile({ tile, label, tone, children }) {
-  const state = tone ?? tile?.state;
-  return (
-    <div className={`lib-check${state ? ` is-${state}` : ''}`}>
-      <div className="lib-check-label">{label ?? tile.label}</div>
-      {children ?? (
-        <>
+export function CheckTile({ tile, compact = false }) {
+  if (compact) {
+    return (
+      <div className={`lib-check is-compact is-${tile.state}`}>
+        <div className="lib-check-main">
+          <div className="lib-check-label">{tile.label}</div>
           <div className="lib-check-value">{tile.value}</div>
-          <div className="lib-check-status">{tile.status}</div>
-        </>
-      )}
+        </div>
+        <div className="lib-check-status">{tile.status}</div>
+      </div>
+    );
+  }
+  return (
+    <div className={`lib-check is-${tile.state}`}>
+      <div className="lib-check-label">{tile.label}</div>
+      <div className="lib-check-value">{tile.value}</div>
+      <div className="lib-check-status">{tile.status}</div>
     </div>
   );
 }
 
 /** The row of check tiles (stacks on mobile). */
-export function CheckTiles({ children }) {
-  return <div className="lib-checks">{children}</div>;
+export function CheckTiles({ compact = false, children }) {
+  return <div className={`lib-checks${compact ? ' is-compact' : ''}`}>{children}</div>;
 }
 
-/**
- * Compact Form B for the review modal: PS / MOOE rows, one row per expense
- * group with its item count (collapsed; a button expands its line items),
- * and the grand total. Zero amounts show "—".
- */
-export function FormBSummaryTable({ formB }) {
-  const summary = formBSummary(formB);
-  const labels = sourceLabels(formB?.labels);
-  const [open, setOpen] = useState(() => new Set());
-
-  const toggle = (key) => setOpen((current) => toggleGroup(current, key));
-
-  const cells = (totals) => (
+/** Counterpart / funder / total cells; zero amounts show "—". */
+function AmountCells({ totals }) {
+  return (
     <>
       <td className="num">{amountOrDash(totals.implementing_agency, peso)}</td>
       <td className="num">{amountOrDash(totals.funder, peso)}</td>
       <td className="num">{amountOrDash(totals.total, peso)}</td>
     </>
   );
+}
 
+/** The column headers (sticky inside the review modal's scroll area). */
+function AmountHead({ first, labels }) {
   return (
-    <div className="program-scroll">
-      <table className="program-table lib-sum-table">
-        <caption className="pa-sr-only">Line-item budget summary by expense group</caption>
-        <thead>
-          <tr>
-            <th scope="col">Summary · {summary.itemCount} line {summary.itemCount === 1 ? 'item' : 'items'}</th>
-            <th scope="col" className="num">{labels.implementing_agency}</th>
-            <th scope="col" className="num">{labels.funder}</th>
-            <th scope="col" className="num">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {summary.sections.map((section) => (
-            <Fragment key={section.key}>
-              <tr className="lib-sum-section">
-                <th scope="row">{section.type}{section.label ? <span className="lib-sum-muted"> · {section.label}</span> : null}</th>
-                {cells(section.totals)}
-              </tr>
-              {section.groups.map((group) => {
-                const expanded = open.has(group.key);
-                return (
-                  <Fragment key={group.key}>
-                    <tr className="lib-sum-group">
-                      <th scope="row">
-                        <button type="button" className="lib-sum-toggle" aria-expanded={expanded} onClick={() => toggle(group.key)}>
-                          <span className="lib-sum-caret" aria-hidden="true">{expanded ? '▾' : '▸'}</span>
-                          {groupLabel(group)}
-                        </button>
-                      </th>
-                      {cells(group.totals)}
-                    </tr>
-                    {expanded && group.items.map((item, index) => (
-                      <tr key={item.id ?? index} className="lib-sum-item">
-                        <td>
-                          <div>{item.name}</div>
-                          {item.computation && <div className="fb-computation">{item.computation}</div>}
-                        </td>
-                        <td className="num">{amountOrDash(item.implementing_agency_amount, peso)}</td>
-                        <td className="num">{amountOrDash(item.funder_amount, peso)}</td>
-                        <td className="num">{amountOrDash(item.allocated, peso)}</td>
-                      </tr>
-                    ))}
-                  </Fragment>
-                );
-              })}
-            </Fragment>
-          ))}
-        </tbody>
-        {summary.grandTotal && (
-          <tfoot>
-            <tr className="lib-sum-grand">
-              <th scope="row">Grand total</th>
-              {cells(summary.grandTotal)}
+    <thead>
+      <tr>
+        <th scope="col">{first}</th>
+        <th scope="col" className="num">{labels.implementing_agency}</th>
+        <th scope="col" className="num">{labels.funder}</th>
+        <th scope="col" className="num">Total</th>
+      </tr>
+    </thead>
+  );
+}
+
+function GrandTotal({ totals }) {
+  if (!totals) return null;
+  return (
+    <tfoot>
+      <tr className="lib-sum-grand">
+        <th scope="row">Grand total</th>
+        <AmountCells totals={totals} />
+      </tr>
+    </tfoot>
+  );
+}
+
+/**
+ * Summary tab of the review modal: PS / MOOE rows, one row per expense
+ * group with its item count, and the grand total. The items themselves are
+ * on the Full Form B tab. The caller provides the scroll container.
+ */
+export function FormBSummaryTable({ formB }) {
+  const summary = formBSummary(formB);
+  const labels = sourceLabels(formB?.labels);
+  return (
+    <table className="program-table lib-sum-table">
+      <caption className="pa-sr-only">Line-item budget summary by expense group</caption>
+      <AmountHead first={`Summary · ${summary.itemCount} line ${summary.itemCount === 1 ? 'item' : 'items'}`} labels={labels} />
+      <tbody>
+        {summary.sections.map((section) => (
+          <Fragment key={section.key}>
+            <tr className="lib-sum-section">
+              <th scope="row">{section.type}{section.label ? <span className="lib-sum-muted"> · {section.label}</span> : null}</th>
+              <AmountCells totals={section.totals} />
             </tr>
-          </tfoot>
-        )}
-      </table>
-    </div>
+            {section.groups.map((group) => (
+              <tr key={group.key} className="lib-sum-group">
+                <th scope="row">{groupLabel(group)}</th>
+                <AmountCells totals={group.totals} />
+              </tr>
+            ))}
+          </Fragment>
+        ))}
+      </tbody>
+      <GrandTotal totals={summary.grandTotal} />
+    </table>
+  );
+}
+
+/**
+ * Full Form B tab of the review modal: every line item, grouped as
+ * category · cost type → expense group → items. Each item shows its
+ * computation ("1 × ₱10,000.00 × 10 months") under its name. Read-only.
+ */
+export function FormBFullTable({ formB }) {
+  const full = formBFull(formB);
+  const labels = sourceLabels(formB?.labels);
+  return (
+    <table className="program-table lib-sum-table lib-full-table">
+      <caption className="pa-sr-only">Full line-item budget (Form B), every line item</caption>
+      <AmountHead first={`Particulars · ${full.itemCount} line ${full.itemCount === 1 ? 'item' : 'items'}`} labels={labels} />
+      <tbody>
+        {full.blocks.map((block) => (
+          <Fragment key={block.key}>
+            <tr className="lib-sum-section">
+              <th scope="row">{block.label}</th>
+              <AmountCells totals={block.totals} />
+            </tr>
+            {block.groups.map((group) => (
+              <Fragment key={group.key}>
+                <tr className="lib-sum-group">
+                  <th scope="row">{group.name}</th>
+                  <AmountCells totals={group.totals} />
+                </tr>
+                {group.items.map((item, index) => {
+                  const computation = itemComputationText(item, peso);
+                  return (
+                    <tr key={item.id ?? index} className="lib-sum-item">
+                      <th scope="row">
+                        <div className="lib-item-name">{item.name}</div>
+                        {computation && <div className="lib-item-computation">{computation}</div>}
+                      </th>
+                      <td className="num">{amountOrDash(item.implementing_agency_amount, peso)}</td>
+                      <td className="num">{amountOrDash(item.funder_amount, peso)}</td>
+                      <td className="num">{amountOrDash(item.allocated, peso)}</td>
+                    </tr>
+                  );
+                })}
+              </Fragment>
+            ))}
+          </Fragment>
+        ))}
+      </tbody>
+      <GrandTotal totals={full.grandTotal} />
+    </table>
   );
 }
