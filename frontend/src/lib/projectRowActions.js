@@ -19,7 +19,7 @@ export function lineItemActions(item, { used = false } = {}) {
     { key: 'edit', label: 'Edit', dialog: { kind: 'line', item } },
     used
       ? { key: 'remove', label: 'Remove', danger: true, disabled: true, note: IN_USE }
-      : { key: 'remove', label: 'Remove', danger: true, dialog: { kind: 'removeLine', item, url: ENDPOINTS.programLineItem(item.id) } },
+      : { key: 'remove', label: 'Remove', danger: true, dialog: { kind: 'removeLine', item, url: ENDPOINTS.lineItem(item.id) } },
   ];
 }
 

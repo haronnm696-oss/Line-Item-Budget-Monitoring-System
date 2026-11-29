@@ -8,6 +8,8 @@ import { notAssignedText } from '../../lib/myProjects';
 import LoadState from '../../components/LoadState';
 import ProjectLine from '../../components/ProjectLine';
 import RecordExpenseDialog from '../../components/leader/RecordExpenseDialog';
+import LibBanner from '../../components/LibBanner';
+import { libApproved } from '../../lib/libStatus';
 import { useAuth } from '../../context/AuthContext';
 import { normalizeRole } from '../../lib/roles';
 import { isReadOnlyRole, transactionsTitle } from '../../lib/pageHead';
@@ -83,7 +85,8 @@ export default function Transactions() {
           <ProjectLine picker={picker} />
         </div>
         {/* With no project led, the button stays hidden; the page shows notAssignedText instead. */}
-        {isLeader && picker.projectId && (
+        {/* Until the LIB is approved, nothing can be recorded (LibBanner). */}
+        {isLeader && picker.projectId && libApproved(picker.project) && (
           <div className="pl-head-actions">
             <button type="button" className="program-btn primary" onClick={() => { setFeedback(null); setRecording(true); }}>
               Record transaction
@@ -91,6 +94,8 @@ export default function Transactions() {
           </div>
         )}
       </div>
+
+      {isLeader && <LibBanner project={picker.project} what="Expenses" />}
 
       {(feedback ?? actions.feedback) && (
         <div className={`program-banner ${(feedback ?? actions.feedback).tone}`} role="status" aria-live="polite">{(feedback ?? actions.feedback).text}</div>

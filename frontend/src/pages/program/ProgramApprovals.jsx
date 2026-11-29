@@ -33,6 +33,8 @@ const TYPE_PILL = {
   liquidation: 'Liquidation',
   // Expenses no Finance/Admin of the project may verify (they recorded or approved it).
   expense: 'Expense verification',
+  // The Project Leader's Line-Item Budget (Form B), submitted for approval.
+  lib_approval: 'LIB approval',
 };
 
 /** Only when there are attachments: "2 attachments". */

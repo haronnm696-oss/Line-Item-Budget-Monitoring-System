@@ -3,7 +3,10 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { assignToProject, fetchProgramProject } from '../../api/program';
 import { ENDPOINTS } from '../../api/endpoints';
 import ProgramPill from '../../components/program/ProgramPill';
-import { LineItemDialog, ProjectFormDialog, RemoveDialog, TrancheDialog } from '../../components/program/ProjectSetup';
+import { ProjectFormDialog, RemoveDialog, TrancheDialog } from '../../components/program/ProjectSetup';
+import ApprovalPanel from '../../components/program/ApprovalPanel';
+import { LibPill } from '../../components/projects/LibSection';
+import { grantCheckText } from '../../lib/libStatus';
 import { formatPct, peso } from '../../components/money';
 import { formatDate, formatDateTime } from '../../lib/datetime';
 import FundingWarnings from '../../components/program/FundingWarnings';
@@ -31,7 +34,7 @@ export default function ProgramProjectDetail() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  // Set-up dialogs: { kind: 'details' | 'line' | 'removeLine' | 'tranche' | 'removeTranche' | 'assign', item?, url? }
+  // Set-up dialogs: { kind: 'details' | 'reviewLib' | 'tranche' | 'removeTranche' | 'assign', item?, url? }
   const [dialog, setDialog] = useState(null);
   const [notice, setNotice] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -100,6 +103,8 @@ export default function ProgramProjectDetail() {
   const team = data.team ?? [];
   const activity = data.activity ?? [];
   const setup = data.setup ?? null;
+  // LIB (Form B) approval status (LibApprovalService).
+  const lib = setup?.lib ?? null;
   const left = setup ? setup.total_budget - setup.allocated : 0;
   const formBReason = formBBlocker(project);
   // Releases are portions of the funder total (setup.funder_total).
@@ -230,11 +235,32 @@ export default function ProgramProjectDetail() {
         <div className="program-card-head">
           <div>
             <div className="program-card-title">Line-item budget (Form B)</div>
+            {/* The Project Leader prepares the LIB; the Program Leader approves or returns it (never edits it). */}
+            <div className="program-card-sub">
+              {lib?.status === 'submitted'
+                ? `Submitted by the Project Leader ${formatDateTime(lib.submitted_at)}: review it and approve or return it.`
+                : lib?.status === 'approved'
+                  ? 'Approved and locked: allocations change only through a realignment request.'
+                  : 'Prepared by the Project Leader, then submitted to you for approval.'}
+            </div>
           </div>
-          {setup && (
-            <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'line' })}>Add line item</button>
+          {lib && (
+            <div className="program-head-actions">
+              <LibPill status={lib.status} />
+              {lib.status === 'submitted' && lib.approval_id && (
+                <button type="button" className="program-btn primary" onClick={() => openDialog({ kind: 'reviewLib' })}>Review LIB (Approve / Return)</button>
+              )}
+            </div>
           )}
         </div>
+        {lib && (
+          <p className="pu-hint" role="status">
+            Funder total {peso(lib.funder_total)} · {grantCheckText(lib.funder_total, lib.grant, peso)}
+          </p>
+        )}
+        {lib?.return_reason && (
+          <div className="program-banner error ld-return-banner" role="note"><b><span aria-hidden="true">↩ </span>Returned:</b> “{lib.return_reason}”</div>
+        )}
         {setup && (
           <p className={`ld-hint${left < 0 ? ' is-risk' : ''}`} role="status">
             {left >= 0 ? `${peso(left)} left to allocate` : `⚠ ${peso(-left)} over the total budget`}
@@ -252,7 +278,7 @@ export default function ProgramProjectDetail() {
         {sections.length === 0 ? (
           <p className="pl-inbox-empty">No line items recorded yet.</p>
         ) : (
-          <FormBTable formB={formB} setup={setup} onOpen={openDialog} />
+          <FormBTable formB={formB} />
         )}
       </section>
 
@@ -463,8 +489,8 @@ export default function ProgramProjectDetail() {
       {setup && dialog?.kind === 'details' && (
         <ProjectFormDialog mode="edit" projectId={project.id} setup={setup} onClose={() => setDialog(null)} onSaved={saved} />
       )}
-      {setup && dialog?.kind === 'line' && (
-        <LineItemDialog projectId={project.id} item={dialog.item ?? null} setup={setup} onClose={() => setDialog(null)} onSaved={saved} />
+      {dialog?.kind === 'reviewLib' && lib?.approval_id && (
+        <ApprovalPanel approvalId={lib.approval_id} onClose={() => setDialog(null)} onDecided={saved} />
       )}
       {setup && dialog?.kind === 'tranche' && (
         <TrancheDialog projectId={project.id} tranche={dialog.item ?? null} setup={setup} onClose={() => setDialog(null)} onSaved={saved} />
@@ -479,15 +505,6 @@ export default function ProgramProjectDetail() {
           error={assignError}
           onSave={addMember}
           onClose={() => { if (!assignBusy) setDialog(null); }}
-        />
-      )}
-      {dialog?.kind === 'removeLine' && (
-        <RemoveDialog
-          title="Remove line item"
-          text={`Remove "${dialog.item.name}" (${peso(dialog.item.allocated)}) from the Line-Item Budget?`}
-          url={dialog.url}
-          onClose={() => setDialog(null)}
-          onSaved={saved}
         />
       )}
       {dialog?.kind === 'removeTranche' && (

@@ -91,6 +91,10 @@ class DashboardService
                     'verified_count' => $metrics['verified_count'],
                     'receipts_count' => $metrics['receipts_count'],
                     'receipt_compliance_pct' => $metrics['receipt_compliance_pct'],
+                    // LIB (Form B) approval: draft | submitted | approved | returned.
+                    // Until approved, expenses, purchase requests, payroll and
+                    // release requests are refused (LibApprovalService).
+                    'lib_status' => $project->libStatus(),
                 ];
             })
             ->values()

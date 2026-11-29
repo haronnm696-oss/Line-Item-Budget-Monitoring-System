@@ -16,8 +16,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Program Leader set-up of a project: details and Project Leader, the
- * Line-Item Budget (PS and MOOE) and the planned tranches. Every call writes
+ * Project set-up: details and Project Leader and the planned tranches
+ * (Program Leader), and the Line-Item Budget (PS and MOOE), which the
+ * project's Project Leader prepares while the LIB is Draft or Returned
+ * (LibApprovalService). Every call writes
  * exactly one audit entry (the model observers are muted inside
  * AuditLogger::transaction), and nothing is written when nothing changes.
  *
@@ -35,7 +37,7 @@ class ProjectSetupService
 {
     public const REALIGNMENT_ONLY = 'This project already has verified expenses or payroll. Change allocated amounts through a realignment request.';
 
-    public function __construct(private ProjectFinancialService $financials)
+    public function __construct(private ProjectFinancialService $financials, private LibApprovalService $lib)
     {
     }
 
@@ -46,7 +48,7 @@ class ProjectSetupService
         $leader = $this->leaderOrFail($data['project_leader_id']);
         $this->requireGrantWithinBudget($data, (float) $data['total_approved_budget']);
 
-        return AuditLogger::transaction(function () use ($data, $leader, $actor) {
+        $project = AuditLogger::transaction(function () use ($data, $leader, $actor) {
             // Every NOT NULL column is set here, so the insert never relies on a
             // database default (production MySQL runs in strict mode). The
             // counterpart comes from the line items, and a new project has none
@@ -61,6 +63,8 @@ class ProjectSetupService
                 'funding_agency_amount' => 0,
                 'start_date' => $data['start_date'],
                 'end_date' => $data['end_date'],
+                // The Project Leader prepares the LIB and submits it (LibApprovalService).
+                'lib_status' => Project::LIB_DRAFT,
             ], $this->moaValues($data)));
             // One active project per Project Leader (rolls the insert back when refused).
             ProjectLeaderRule::ensureCanLead($leader, $project);
@@ -70,6 +74,11 @@ class ProjectSetupService
 
             return $project->fresh();
         });
+
+        // After the commit: the Project Leader prepares the LIB.
+        $this->lib->notifyPrepare($project, $leader, $actor);
+
+        return $project;
     }
 
     /**
@@ -111,6 +120,7 @@ class ProjectSetupService
             $old = $this->projectSnapshot($locked);
             $wasActive = ProjectLeaderRule::isActive($locked);
             $currentLeaderIds = ProjectLeaderRule::leadersOf($locked)->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $this->lib->requireMoneyEditable($locked, $data);
 
             if (array_key_exists('total_approved_budget', $data)) {
                 $allocated = (float) $locked->libCategories()->sum('allocated_amount');
@@ -156,10 +166,18 @@ class ProjectSetupService
 
     // ---------------------------------------------------------------- line items
 
+    /**
+     * Line items are prepared by the project's Project Leader while the LIB
+     * is Draft or Returned (LibApprovalService); after approval they change
+     * only through a realignment request.
+     */
     public function addLineItem(Project $project, array $data, User $actor): LibCategory
     {
+        $this->lib->requireEditor($project, $actor);
+
         return AuditLogger::transaction(function () use ($project, $data, $actor) {
             $locked = Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
+            $this->lib->requireEditable($locked);
             $fields = $this->classification($data);
             $this->requireUniqueName($locked, $fields + ['line_item_name' => $data['line_item_name']]);
             $amounts = $this->amounts($data, null);
@@ -258,8 +276,11 @@ class ProjectSetupService
 
     public function updateLineItem(LibCategory $item, array $data, User $actor): LibCategory
     {
+        $this->lib->requireEditor($item->project, $actor);
+
         return AuditLogger::transaction(function () use ($item, $data, $actor) {
             $project = Project::whereKey($item->project_id)->lockForUpdate()->firstOrFail();
+            $this->lib->requireEditable($project);
             $locked = LibCategory::whereKey($item->id)->lockForUpdate()->firstOrFail();
             $old = $this->lineItemSnapshot($locked);
             $used = $this->isUsed($locked);
@@ -316,7 +337,11 @@ class ProjectSetupService
 
     public function removeLineItem(LibCategory $item, User $actor): void
     {
+        $this->lib->requireEditor($item->project, $actor);
+
         AuditLogger::transaction(function () use ($item, $actor) {
+            $project = Project::whereKey($item->project_id)->lockForUpdate()->firstOrFail();
+            $this->lib->requireEditable($project);
             $locked = LibCategory::whereKey($item->id)->lockForUpdate()->firstOrFail();
             if ($this->isUsed($locked)) {
                 throw ValidationException::withMessages(['line_item' => ['This line item already has expenses, payroll or purchase requests, so it cannot be removed.']]);
@@ -506,7 +531,7 @@ class ProjectSetupService
      * values for the edit form, the budget against the line items, which
      * line items are in use, and which tranches can still change.
      */
-    public function state(Project $project): array
+    public function state(Project $project, ?User $viewer = null): array
     {
         $leader = $project->projectUsers()
             ->whereHas('role', fn ($q) => $q->where('slug', 'project-leader'))
@@ -549,6 +574,8 @@ class ProjectSetupService
             // One-click renumbering is offered only while every release is
             // still scheduled and none was ever requested or released.
             'can_renumber_releases' => $this->canRenumberReleases($project),
+            // LIB (Form B) approval: status, totals against the grant, and what the viewer may do.
+            'lib' => $this->lib->state($project, $viewer),
         ];
     }
 

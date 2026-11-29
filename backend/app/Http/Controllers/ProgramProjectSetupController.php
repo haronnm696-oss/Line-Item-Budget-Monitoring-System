@@ -4,18 +4,17 @@ namespace App\Http\Controllers;
 
 use App\Support\MoneyInput;
 use App\Rules\DateInRange;
-use App\Models\LibCategory;
 use App\Models\Project;
 use App\Models\ProjectTranche;
 use App\Services\ProjectSetupService;
-use App\Support\LineItemComputation;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
  * Program Leader only (routes under the role.program-leader middleware):
- * create a project and set up its details, Project Leader, Line-Item Budget
- * and planned releases (tranches in the data model). Rules and audit entries: ProjectSetupService.
+ * create a project and set up its details, Project Leader and planned
+ * releases (tranches in the data model). The Line-Item Budget is prepared
+ * by the Project Leader (LibController). Rules and audit entries: ProjectSetupService.
  */
 class ProgramProjectSetupController extends Controller
 {
@@ -88,31 +87,8 @@ class ProgramProjectSetupController extends Controller
             ->all();
     }
 
-    /** POST /api/program/projects/{project}/line-items */
-    public function storeLineItem(Request $request, Project $project)
-    {
-        $data = $request->validate($this->lineItemRules(true), $this->messages());
-        $item = $this->setup->addLineItem($project, $data, $request->user());
-
-        return response()->json(['message' => 'Line item added.', 'line_item' => $this->lineItem($item)], 201);
-    }
-
-    /** PATCH /api/program/line-items/{libCategory} */
-    public function updateLineItem(Request $request, LibCategory $libCategory)
-    {
-        $data = $request->validate($this->lineItemRules(false), $this->messages());
-        $item = $this->setup->updateLineItem($libCategory, $data, $request->user());
-
-        return response()->json(['message' => 'Line item saved.', 'line_item' => $this->lineItem($item)]);
-    }
-
-    /** DELETE /api/program/line-items/{libCategory} */
-    public function destroyLineItem(Request $request, LibCategory $libCategory)
-    {
-        $this->setup->removeLineItem($libCategory, $request->user());
-
-        return response()->json(['message' => 'Line item removed.']);
-    }
+    // Line items are prepared by the Project Leader (LibController); the
+    // Program Leader approves or returns the LIB on the Approvals page.
 
     /** POST /api/program/projects/{project}/tranches */
     public function storeTranche(Request $request, Project $project)
@@ -167,32 +143,6 @@ class ProgramProjectSetupController extends Controller
 
     // ---------------------------------------------------------------- helpers
 
-    private function lineItemRules(bool $creating): array
-    {
-        $required = $creating ? ['required'] : ['sometimes', 'required'];
-
-        $optionalMoney = array_merge(['sometimes', 'nullable'], self::MONEY);
-
-        return [
-            'category_type' => array_merge($required, [Rule::in(['PS', 'MOOE'])]),
-            'cost_type' => ['sometimes', 'nullable', Rule::in(LibCategory::COST_TYPES)],
-            'expense_group' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'expense_subgroup' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'line_item_name' => array_merge($required, ['string', 'max:255']),
-            // Optional computation: quantity x rate [per month|quarter] x periods.
-            'quantity' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000', 'required_with:rate'],
-            'unit_description' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'rate' => array_merge($optionalMoney, ['required_with:quantity']),
-            'rate_period' => ['sometimes', 'nullable', Rule::in(LineItemComputation::PERIODS)],
-            'periods' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000'],
-            // The two sources; allocated = their sum. allocated_amount alone
-            // (older clients) sets the funder share.
-            'implementing_agency_amount' => $optionalMoney,
-            'funder_amount' => $optionalMoney,
-            'allocated_amount' => $optionalMoney,
-        ];
-    }
-
     private function trancheRules(bool $creating): array
     {
         $required = $creating ? ['required'] : ['sometimes', 'required'];
@@ -219,22 +169,6 @@ class ProgramProjectSetupController extends Controller
             'rate.required_with' => 'Enter the rate for the computation.',
             'total_approved_budget.gt' => 'The total budget must be more than zero.',
             'amount.gt' => 'The release amount must be more than zero.',
-        ];
-    }
-
-    private function lineItem(LibCategory $item): array
-    {
-        return [
-            'id' => $item->id,
-            'type' => $item->category_type,
-            'cost_type' => $item->cost_type,
-            'group' => $item->expense_group,
-            'subgroup' => $item->expense_subgroup,
-            'name' => $item->line_item_name,
-            'computation' => $item->computationText(),
-            'implementing_agency_amount' => round((float) $item->implementing_agency_amount, 2),
-            'funder_amount' => round((float) $item->funder_amount, 2),
-            'allocated' => round((float) $item->allocated_amount, 2),
         ];
     }
 

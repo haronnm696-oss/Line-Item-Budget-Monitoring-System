@@ -47,6 +47,12 @@ class BudgetRequestService
         $this->requireRole($project, $actor, ['project-leader'], 'Only the Project Leader of this project can create budget requests.');
 
         $type = self::TYPES[$data['type']];
+        // Fund releases and realignments act on the approved LIB.
+        if ($type === 'disbursement') {
+            app(LibApprovalService::class)->requireApproved($project, 'Fund release requests');
+        } elseif ($type === 'budget_realignment') {
+            app(LibApprovalService::class)->requireApproved($project, 'Realignment requests');
+        }
         $attributes = match ($type) {
             'disbursement' => $this->fundRelease($project, $data),
             'budget_realignment' => $this->realignment($project, $data),

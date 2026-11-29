@@ -51,6 +51,8 @@ class MoneyAndDateInputTest extends TestCase
 
     public function test_project_amounts_with_commas_are_saved_as_numbers(): void
     {
+        // The grant and total budget change only while the LIB is Draft or Returned.
+        $this->project->update(['lib_status' => \App\Models\Project::LIB_DRAFT]);
         $this->actingAs($this->programLeader);
         $project = "/api/program/projects/{$this->project->id}";
 
@@ -62,10 +64,13 @@ class MoneyAndDateInputTest extends TestCase
         $this->postJson("{$project}/tranches", ['amount' => '1,400,000.00', 'planned_release_date' => '2026-02-01'])->assertCreated()
             ->assertJsonPath('tranche.amount', 1400000);
 
-        $this->postJson("{$project}/line-items", [
+        // Line items are the Project Leader's, while the LIB is a draft.
+        $this->project->update(['lib_status' => \App\Models\Project::LIB_DRAFT]);
+        $this->actingAs($this->projectLeader)->postJson("/api/projects/{$this->project->id}/line-items", [
             'category_type' => 'MOOE', 'cost_type' => 'Direct', 'expense_group' => 'Supplies and Materials Expenses',
             'line_item_name' => 'Laboratory glassware', 'implementing_agency_amount' => '1,000', 'funder_amount' => '₱12,500.50',
         ])->assertCreated()->assertJsonPath('line_item.funder_amount', 12500.5)->assertJsonPath('line_item.implementing_agency_amount', 1000);
+        $this->actingAs($this->programLeader);
 
         // Still two decimals at most, and malformed grouping is refused.
         $this->patchJson($project, ['total_approved_budget' => '3,178,376.005'])->assertStatus(422)->assertJsonValidationErrors(['total_approved_budget']);

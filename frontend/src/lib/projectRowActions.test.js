@@ -17,8 +17,9 @@ test('line item menu: Edit opens the line dialog, Remove deletes through the sam
   const item = { id: 14, name: 'Travelling expenses' };
   const { edit, remove } = byKey(lineItemActions(item));
   assert.deepEqual(edit.dialog, { kind: 'line', item });
-  assert.deepEqual(remove.dialog, { kind: 'removeLine', item, url: ENDPOINTS.programLineItem(14) });
-  assert.equal(remove.url ?? remove.dialog.url, '/api/program/line-items/14');
+  assert.deepEqual(remove.dialog, { kind: 'removeLine', item, url: ENDPOINTS.lineItem(14) });
+  // The Project Leader's route (the LIB is theirs to prepare).
+  assert.equal(remove.url ?? remove.dialog.url, '/api/line-items/14');
   assert.equal(remove.danger, true);
 });
 

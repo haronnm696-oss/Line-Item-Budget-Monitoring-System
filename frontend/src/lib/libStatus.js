@@ -1,0 +1,101 @@
+// LIB (Form B) approval status of a project (LibApprovalService on the
+// server): draft -> submitted -> approved, or returned (editable again).
+// The Project Leader prepares and submits the LIB; the Program Leader
+// approves or returns it. Until it is approved, expenses, purchase
+// requests, payroll and release requests of the project are refused by the
+// server (422); pages show LIB_NOT_APPROVED and hide those actions.
+
+export const LIB_NOT_APPROVED = 'The LIB is not yet approved';
+
+export const LIB_STATUS_LABELS = {
+  draft: 'Draft',
+  submitted: 'Submitted',
+  approved: 'Approved',
+  returned: 'Returned',
+};
+
+/**
+ * True when the project's LIB is approved. A project row without
+ * `lib_status` (older API payload) counts as approved, as on the server.
+ */
+export function libApproved(project) {
+  const status = project?.lib_status;
+  return status == null || status === '' || status === 'approved';
+}
+
+/** Banner text under LIB_NOT_APPROVED for the pages that record spending. */
+export function libBannerText(status, what = 'Expenses, purchase requests, payroll and release requests') {
+  if (status === 'submitted') return `It is waiting for the Program Leader's approval. ${what} can be recorded once it is approved.`;
+  if (status === 'returned') return `The Program Leader returned it for changes. ${what} can be recorded once it is approved.`;
+  return `The Project Leader is still preparing it. ${what} can be recorded once the Program Leader approves it.`;
+}
+
+/** Status pill: text plus icon (never color alone). */
+export function libStatusPill(status) {
+  switch (status) {
+    case 'approved': return { label: 'Approved', icon: '✓', tone: 'healthy' };
+    case 'submitted': return { label: 'Submitted', icon: '•', tone: 'watch' };
+    case 'returned': return { label: 'Returned', icon: '↩', tone: 'risk' };
+    default: return { label: 'Draft', icon: '✎', tone: 'neutral' };
+  }
+}
+
+/**
+ * The Project Leader's LIB card (dashboard and Line-item budget page):
+ * title, text and the one action offered ("prepare" | "submit" | null).
+ * `lib` is GET /projects/:id/lib -> lib.
+ */
+export function libCard(lib) {
+  if (!lib) return null;
+  const status = lib.status ?? 'draft';
+  if (status === 'approved') {
+    return { status, title: 'LIB approved', text: 'The Line-Item Budget is approved and locked. Change allocations through a realignment request.', action: null };
+  }
+  if (status === 'submitted') {
+    return { status, title: 'LIB submitted', text: "Waiting for the Program Leader's approval. The line items cannot change meanwhile.", action: null };
+  }
+  const returned = status === 'returned';
+  const ready = Boolean(lib.can_submit);
+  return {
+    status,
+    title: returned ? 'LIB returned for changes' : 'Prepare the LIB',
+    text: returned
+      ? 'Edit the line items and submit the LIB again.'
+      : 'Add the line items of Form B, then submit the LIB to the Program Leader for approval.',
+    reason: returned ? (lib.return_reason || null) : null,
+    action: ready ? 'submit' : 'prepare',
+    blocker: ready ? null : (lib.submit_blocker || null),
+  };
+}
+
+/**
+ * Hint for the grant amount and total budget fields of Edit details, or
+ * null when they can change. The LIB was checked against them, so they are
+ * locked while it is Submitted or Approved (the server refuses a change).
+ */
+export function moneyLockHint(lib) {
+  if (!lib) return null;
+  const status = lib.status ?? 'draft';
+  if (status === 'submitted') return 'Locked while the LIB waits for approval. Return the LIB to change it.';
+  if (status === 'approved') return 'Locked: the LIB is approved.';
+  return null;
+}
+
+/** The allocated total (funder + counterpart) against the total budget, as one sentence. */
+export function budgetCheckText(allocated, budget, formatPeso) {
+  const difference = Math.round(((Number(allocated) || 0) - (Number(budget) || 0)) * 100) / 100;
+  if (Math.abs(difference) < 0.005) return `Matches the total budget of ${formatPeso(budget)}.`;
+  return `${formatPeso(Math.abs(difference))} ${difference > 0 ? 'over' : 'short of'} the total budget of ${formatPeso(budget)}.`;
+}
+
+/**
+ * The funder total against the MOA grant, as one sentence:
+ * "Matches the MOA grant", or how much over / short it is.
+ */
+export function grantCheckText(funderTotal, grant, formatPeso) {
+  const total = Number(funderTotal) || 0;
+  if (grant == null || !(Number(grant) > 0)) return 'The MOA grant amount is not entered yet.';
+  const difference = Math.round((total - Number(grant)) * 100) / 100;
+  if (Math.abs(difference) < 0.005) return `Matches the MOA grant of ${formatPeso(grant)}.`;
+  return `${formatPeso(Math.abs(difference))} ${difference > 0 ? 'over' : 'short of'} the MOA grant of ${formatPeso(grant)}.`;
+}

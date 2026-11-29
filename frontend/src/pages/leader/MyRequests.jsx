@@ -10,6 +10,8 @@ import { notAssignedText } from '../../lib/myProjects';
 import LoadState from '../../components/LoadState';
 import ProgramPill from '../../components/program/ProgramPill';
 import BudgetRequestDialog from '../../components/leader/BudgetRequestDialog';
+import LibBanner from '../../components/LibBanner';
+import { libApproved } from '../../lib/libStatus';
 import { peso } from '../../components/money';
 import { formatDate } from '../../lib/datetime';
 import { statusLabel } from '../../lib/budgetRequestForm';
@@ -81,13 +83,16 @@ export default function MyRequests() {
           )}
         </div>
         <div className="pl-head-actions">
-          {picker.projectId && (
+          {/* Release and realignment requests act on the approved LIB (LibBanner). */}
+          {picker.projectId && libApproved(picker.project) && (
             <button type="button" className="program-btn primary" onClick={() => { setFeedback(null); setParams({ new: 'fund_release', tranche: '', edit: '' }); }}>
               Submit budget request
             </button>
           )}
         </div>
       </div>
+
+      <LibBanner project={picker.project} what="Release and realignment requests" />
 
       {feedback && <div className={`program-banner ${feedback.tone}`} role="status" aria-live="polite">{feedback.text}</div>}
 

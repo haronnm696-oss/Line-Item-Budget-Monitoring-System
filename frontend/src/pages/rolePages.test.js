@@ -165,7 +165,9 @@ test('the Researcher Budget reuses the Form B table read-only, with Remaining', 
   const page = source('pages/researcher/ResearcherBudget.jsx');
   assert.match(page, /<FormBTable formB=\{formB\} remaining \/>/);
   assert.doesNotMatch(page, /setup=|RowMenu/);
-  assert.match(source('pages/program/ProgramProjectDetail.jsx'), /<FormBTable formB=\{formB\} setup=\{setup\} onOpen=\{openDialog\} \/>/);
+  // The Program Leader's project page is read-only too: the Project Leader prepares the LIB.
+  assert.match(source('pages/program/ProgramProjectDetail.jsx'), /<FormBTable formB=\{formB\} \/>/);
+  assert.match(source('components/projects/LibSection.jsx'), /<FormBTable formB=\{formB\} setup=\{canEdit \? setup : null\} onOpen=\{openDialog\} \/>/);
 });
 
 test('the Project Leader cancels a purchase request from the review panel only, with a reason', () => {

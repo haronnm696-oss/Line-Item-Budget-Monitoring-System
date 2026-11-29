@@ -96,6 +96,7 @@ class ExpenseWorkflowService
     {
         // Finance/Admin verifies against the documents; it does not encode.
         $this->requireRole($project, $actor, [self::ENCODER, self::LEADER], 'Only a Research Assistant or the Project Leader of this project can record expenses. Finance/Admin verifies them.');
+        app(LibApprovalService::class)->requireApproved($project, 'Expenses');
         $linkId = $data['purchase_request_id'] ?? null;
         $this->requireNotHonoraria($project->id, $data['lib_category_id'] ?? null);
 

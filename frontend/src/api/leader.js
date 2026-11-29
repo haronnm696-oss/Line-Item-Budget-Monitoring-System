@@ -61,6 +61,20 @@ export function withdrawBudgetRequest(id) {
   return apiWrite('post', ENDPOINTS.withdrawBudgetRequest(id));
 }
 
+/**
+ * POST /api/projects/:id/lib/submit: the Project Leader sends the LIB to the
+ * Program Leader. `file` (optional) is the signed Form B; with it the call
+ * is multipart.
+ */
+export function submitLib(projectId, note, file = null) {
+  const url = ENDPOINTS.libSubmit(projectId);
+  if (!file) return performWrite(() => client.post(url, { note: note || null }));
+  const form = new FormData();
+  if (note) form.append('note', note);
+  form.append('file', file);
+  return performWrite(() => client.post(url, form));
+}
+
 /** JSON without files; multipart (arrays as key[]) with files[]. */
 function postWithFiles(url, fields, files) {
   if (files.length === 0) return performWrite(() => client.post(url, fields));

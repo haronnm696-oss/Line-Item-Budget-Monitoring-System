@@ -7,6 +7,8 @@ import LoadState from '../../components/LoadState';
 import ProgramPill from '../../components/program/ProgramPill';
 import { formatPct, peso } from '../../components/money';
 import Tip from '../../components/Tip';
+import { LibEditor, LibPill } from '../../components/projects/LibSection';
+import { libApproved } from '../../lib/libStatus';
 
 const GROUPS = [
   ['PS', 'Personal Services (PS)'],
@@ -35,13 +37,16 @@ function Cells({ row }) {
 }
 
 /**
- * Line-item budget: allocated, spent (verified), pending and available per
- * line item, from the balancing query (ProjectFinancialService::balancing).
- * Grouped by PS and MOOE with subtotals and the total.
+ * Line-item budget. Until the LIB is approved, the Project Leader prepares
+ * it here (LibEditor: Form B, Add / Edit / Remove, Submit for approval).
+ * Once approved: allocated, spent (verified), pending and available per
+ * line item, from the balancing query (ProjectFinancialService::balancing),
+ * grouped by PS and MOOE with subtotals and the total.
  */
 export default function LineItemBudget() {
   const picker = useAssignedProject();
-  const url = picker.projectId ? ENDPOINTS.balancing(picker.projectId) : null;
+  const approved = libApproved(picker.project);
+  const url = picker.projectId && approved ? ENDPOINTS.balancing(picker.projectId) : null;
   const balancing = useApiData(url);
   const rows = Array.isArray(balancing.data?.line_items) ? balancing.data.line_items : [];
   const totals = balancing.data?.totals;
@@ -57,10 +62,14 @@ export default function LineItemBudget() {
             <p className="program-sub">{`${picker.project.title} · ${picker.project.code}`}</p>
           )}
         </div>
+        {picker.project && approved && <LibPill status="approved" />}
       </div>
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
-        <LoadState state={balancing} loadingText="Loading line items…" emptyText="No line items yet. The Program Leader adds them." isEmpty={rows.length === 0}>
+        {!approved ? (
+          <LibEditor projectId={picker.projectId} onChanged={picker.state.retry} />
+        ) : (
+        <LoadState state={balancing} loadingText="Loading line items…" emptyText="No line items yet." isEmpty={rows.length === 0}>
           <section className="program-card">
             <div className="program-scroll">
               <table className="program-table ld-table ld-budget-table">
@@ -119,6 +128,7 @@ export default function LineItemBudget() {
             </div>
           </section>
         </LoadState>
+        )}
       </LoadState>
     </div>
   );

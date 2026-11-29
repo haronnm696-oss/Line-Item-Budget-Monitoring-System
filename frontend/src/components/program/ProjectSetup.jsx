@@ -13,6 +13,7 @@ import { itemName, withUnitDescription } from '../../lib/lineItemNames';
 import { moneyError, moneyNumber, moneyText } from '../../lib/moneyInput';
 import { DATE_BOUNDS, dateRangeError } from '../../lib/dateRange';
 import MoneyInput from '../MoneyInput';
+import { moneyLockHint } from '../../lib/libStatus';
 import { endDateActive, leaderChoices } from '../../lib/leaderRule';
 import { todayInManila } from '../../lib/datetime';
 
@@ -176,6 +177,8 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
   const [local, setLocal] = useState({});
   const { busy, error, serverErrors, save } = useSave(onSaved, { failText: PROJECT_SAVE_ERROR });
   const errors = { ...serverErrors, ...local };
+  // The LIB was checked against these two: locked while Submitted / Approved (lib/libStatus.js).
+  const moneyLock = moneyLockHint(setup?.lib);
   const duration = durationInWords(form.start_date, form.end_date);
   const set = (key) => (event) => { setForm({ ...form, [key]: event.target.value }); setLocal({ ...local, [key]: undefined }); };
 
@@ -222,6 +225,11 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
       ...Object.fromEntries(MOA_FIELDS.map((key) => [key, String(form[key] ?? '').trim() || null])),
       funding_agency_amount: String(form.funding_agency_amount).trim() === '' ? null : moneyNumber(form.funding_agency_amount),
     };
+    // Locked: not sent, so they never change (the server refuses a change too).
+    if (moneyLock) {
+      delete body.total_approved_budget;
+      delete body.funding_agency_amount;
+    }
     if (creating) {
       save('post', ENDPOINTS.programProjects, { ...body, title: form.title.trim(), code: form.code.trim() }, 'Project created.');
     } else {
@@ -233,7 +241,7 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
   const text = (key, label, type = 'text', extra = {}) => (
     <Field id={`ps-${key}`} label={label} error={errors[key]} {...extra}>
       {(a11y) => (type === 'money'
-        ? <MoneyInput {...a11y} value={form[key]} disabled={busy} onChange={set(key)} />
+        ? <MoneyInput {...a11y} value={form[key]} disabled={busy} readOnly={extra.locked} onChange={set(key)} />
         : <input {...a11y} className="program-input" type={type} value={form[key]} disabled={busy} onChange={set(key)} {...(type === 'date' ? DATE_BOUNDS : {})} />)}
     </Field>
   );
@@ -257,7 +265,7 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
           {text('funder_reference', 'Funder reference', 'text', { hint: 'Optional' })}
           {text('start_date', 'Start date', 'date')}
           {text('end_date', 'End date', 'date', { hint: duration ? `Duration: ${duration}` : 'After the start date' })}
-          {text('total_approved_budget', 'Total budget (₱)', 'money', { hint: 'For example 3,178,376.00' })}
+          {text('total_approved_budget', 'Total budget (₱)', 'money', moneyLock ? { locked: true, hint: moneyLock } : { hint: 'For example 3,178,376.00' })}
           <Field id="ps-project_leader_id" label="Project Leader" error={errors.project_leader_id} hint="A Project Leader leads one active project at a time; people who already lead one are greyed.">
             {(a11y) => (
               <select {...a11y} className="program-select" value={form.project_leader_id} disabled={busy || options.status !== 'ready'} onChange={set('project_leader_id')}>
@@ -280,7 +288,7 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
             {text('moa_number', 'MOA number')}
             {text('moa_date', 'MOA date', 'date')}
             {text('rd_committee_approved_date', "Approved by the funder's R&D committee", 'date')}
-            {text('funding_agency_amount', 'Grant amount from the funder (per MOA) (₱)', 'money', {
+            {text('funding_agency_amount', 'Grant amount from the funder (per MOA) (₱)', 'money', moneyLock ? { locked: true, hint: moneyLock } : {
               hint: 'For example 2,000,000.00. Releases are planned as parts of this amount.',
             })}
             {text('fund_source', 'Fund source', 'text', { full: true, hint: 'For example MOST-BARMM GAAB 2024 Program Funds. Printed on Form B as "Chargeable against …".' })}
@@ -387,8 +395,9 @@ function lineItemBody(form, computed) {
  * Add (item null) or edit a line item, R&D Form B style: category, cost
  * type, expense group (and optional sub-group), name, an optional
  * computation, and the two amounts (implementing agency counterpart and the
- * project's funder). `setup` comes from the project page (total budget,
- * allocated, locks, labels).
+ * project's funder). `setup` comes from GET /projects/:id/lib (total
+ * budget, allocated, locks, labels). Used by the Project Leader, who
+ * prepares the LIB while it is Draft or Returned.
  */
 export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved }) {
   const editing = Boolean(item);
@@ -443,7 +452,7 @@ export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved
     if (!next.funder_amount && !next.implementing_agency_amount && !(total > 0) && !anyComputation) {
       next.funder_amount = 'Enter the amounts or the computation.';
     } else if (!(Number(setup.total_budget) > 0)) {
-      next.funder_amount = "Set the project's total budget first (Edit details).";
+      next.funder_amount = "The project's total budget is not set yet. Ask the Program Leader to set it.";
     } else if (others + total > Number(setup.total_budget) + 0.001) {
       next.funder_amount = `Line items would total ${peso(others + total)}, more than the total budget of ${peso(setup.total_budget)}. ${peso(left)} is left to allocate.`;
     }
@@ -452,7 +461,7 @@ export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved
 
     const body = lineItemBody(form, computed);
     if (!editing) {
-      save('post', ENDPOINTS.programLineItems(projectId), body, 'Line item added.');
+      save('post', ENDPOINTS.lineItems(projectId), body, 'Line item added.');
       return;
     }
     const before = lineItemBody(lineItemForm(item), computedAmount(lineItemForm(item)));
@@ -461,7 +470,7 @@ export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved
       for (const key of ['quantity', 'rate', 'rate_period', 'periods', 'implementing_agency_amount', 'funder_amount']) delete changes[key];
     }
     if (Object.keys(changes).length === 0) { onClose(); return; }
-    save('patch', ENDPOINTS.programLineItem(item.id), changes, 'Line item saved.');
+    save('patch', ENDPOINTS.lineItem(item.id), changes, 'Line item saved.');
   }
 
   const input = (key, label, extra = {}) => (

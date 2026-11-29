@@ -32,16 +32,13 @@ class ProjectSetupTest extends TestCase
 
     public function test_only_the_program_leader_can_set_up_projects(): void
     {
-        $item = $this->lineItem;
         $tranche = $this->tranche(100000);
         $p = $this->project->id;
         $calls = [
             ['GET', '/api/program/project-options', []],
             ['POST', '/api/program/projects', $this->newProject()],
             ['PATCH', "/api/program/projects/{$p}", ['funder_reference' => 'X']],
-            ['POST', "/api/program/projects/{$p}/line-items", ['category_type' => 'PS', 'line_item_name' => 'Honoraria', 'allocated_amount' => 1]],
-            ['PATCH', "/api/program/line-items/{$item->id}", ['line_item_name' => 'X']],
-            ['DELETE', "/api/program/line-items/{$item->id}", []],
+            // Line items are the Project Leader's (LibApprovalTest).
             ['POST', "/api/program/projects/{$p}/tranches", ['amount' => 1, 'planned_release_date' => '2026-12-01']],
             ['PATCH', "/api/program/tranches/{$tranche->id}", ['amount' => 2]],
             ['DELETE', "/api/program/tranches/{$tranche->id}", []],
@@ -77,7 +74,7 @@ class ProjectSetupTest extends TestCase
         $this->getJson("/api/projects/{$id}/leader-overview")->assertOk()
             ->assertJsonPath('alerts.next_tranche', null)
             ->assertJsonPath('alerts.tranche_count', 0) // "No tranches set yet", not "All released"
-            ->assertJsonPath('alerts.line_item_count', 0); // "The Program Leader hasn't set up the line-item budget yet."
+            ->assertJsonPath('alerts.line_item_count', 0); // "The line-item budget has no line items yet. Prepare the LIB…"
 
         // Validation: unique code, period order, leader must be a Project Leader account.
         $this->actingAs($this->programLeader);
@@ -120,8 +117,10 @@ class ProjectSetupTest extends TestCase
 
     public function test_line_items_never_exceed_the_total_budget_and_each_change_is_one_entry(): void
     {
-        $this->actingAs($this->programLeader);
-        $url = "/api/program/projects/{$this->project->id}/line-items";
+        // The Project Leader prepares the LIB while it is a draft.
+        $this->project->update(['lib_status' => Project::LIB_DRAFT]);
+        $this->actingAs($this->projectLeader);
+        $url = "/api/projects/{$this->project->id}/line-items";
 
         $audit = AuditTrail::count();
         $id = $this->postJson($url, ['category_type' => 'PS', 'line_item_name' => 'Honoraria', 'allocated_amount' => 300000])
@@ -139,39 +138,41 @@ class ProjectSetupTest extends TestCase
         $this->assertSame($audit + 1, AuditTrail::count());
 
         $audit = AuditTrail::count();
-        $this->patchJson("/api/program/line-items/{$id}", ['allocated_amount' => 500000.01])->assertStatus(422);
-        $this->patchJson("/api/program/line-items/{$id}", ['allocated_amount' => 500000, 'line_item_name' => 'Project staff honoraria'])->assertOk();
+        $this->patchJson("/api/line-items/{$id}", ['allocated_amount' => 500000.01])->assertStatus(422);
+        $this->patchJson("/api/line-items/{$id}", ['allocated_amount' => 500000, 'line_item_name' => 'Project staff honoraria'])->assertOk();
         $this->assertStep($audit, 'updated', 'LibCategory');
 
         $audit = AuditTrail::count();
-        $this->deleteJson("/api/program/line-items/{$id}")->assertOk();
+        $this->deleteJson("/api/line-items/{$id}")->assertOk();
         $this->assertStep($audit, 'deleted', 'LibCategory');
         $this->assertNull(LibCategory::find($id));
     }
 
     public function test_a_line_item_with_expenses_is_locked(): void
     {
-        $this->actingAs($this->programLeader);
+        // Older data: a LIB back in draft whose line item already has expenses.
+        $this->project->update(['lib_status' => Project::LIB_DRAFT]);
+        $this->actingAs($this->projectLeader);
         $item = $this->lineItem;
 
         // A draft is enough to block removal and a category change.
         $this->expenseIn('draft', null, true, ['amount' => 1000]);
-        $this->deleteJson("/api/program/line-items/{$item->id}")->assertStatus(422)->assertJsonValidationErrors(['line_item']);
-        $this->patchJson("/api/program/line-items/{$item->id}", ['category_type' => 'PS'])->assertStatus(422)->assertJsonValidationErrors(['category_type']);
+        $this->deleteJson("/api/line-items/{$item->id}")->assertStatus(422)->assertJsonValidationErrors(['line_item']);
+        $this->patchJson("/api/line-items/{$item->id}", ['category_type' => 'PS'])->assertStatus(422)->assertJsonValidationErrors(['category_type']);
 
         // Not below spent + pending (here: 40,000 submitted).
         $this->expenseIn('submitted', null, true, ['amount' => 40000]);
-        $this->patchJson("/api/program/line-items/{$item->id}", ['allocated_amount' => 39999.99])->assertStatus(422)
+        $this->patchJson("/api/line-items/{$item->id}", ['allocated_amount' => 39999.99])->assertStatus(422)
             ->assertJsonPath('errors.allocated_amount.0', 'The allocated amount cannot be less than what is already spent and pending on this line item (₱40,000.00).');
-        $this->patchJson("/api/program/line-items/{$item->id}", ['allocated_amount' => 40000])->assertOk();
+        $this->patchJson("/api/line-items/{$item->id}", ['allocated_amount' => 40000])->assertOk();
 
         // After the first verified expense: amounts only through a realignment request.
         $this->expenseIn('verified', null, true, ['amount' => 100]);
-        $this->patchJson("/api/program/line-items/{$item->id}", ['allocated_amount' => 60000])->assertStatus(422)
+        $this->patchJson("/api/line-items/{$item->id}", ['allocated_amount' => 60000])->assertStatus(422)
             ->assertJsonPath('errors.allocated_amount.0', ProjectSetupService::REALIGNMENT_ONLY);
-        $this->patchJson("/api/program/line-items/{$item->id}", ['line_item_name' => 'Laboratory supplies'])->assertOk();
+        $this->patchJson("/api/line-items/{$item->id}", ['line_item_name' => 'Laboratory supplies'])->assertOk();
 
-        $setup = $this->getJson("/api/program/projects/{$this->project->id}")->assertOk()->json('setup');
+        $setup = $this->actingAs($this->programLeader)->getJson("/api/program/projects/{$this->project->id}")->assertOk()->json('setup');
         $this->assertTrue($setup['allocations_locked']);
         $this->assertSame([$item->id], $setup['used_line_items']);
     }

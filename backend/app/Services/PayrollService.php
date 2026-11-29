@@ -166,6 +166,7 @@ class PayrollService
     public function createPeriod(Project $project, Carbon $from, Carbon $to, LibCategory $lineItem, User $actor): Collection
     {
         $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can prepare payroll.');
+        app(LibApprovalService::class)->requireApproved($project, 'Payroll');
         [$from, $to] = $this->requirePeriod($from, $to);
         $label = PayrollBatch::periodLabel($from, $to);
 
@@ -246,6 +247,7 @@ class PayrollService
     public function computeMonth(Project $project, int $year, int $month, User $actor): array
     {
         $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can compute payroll.');
+        app(LibApprovalService::class)->requireApproved($project, 'Payroll');
 
         $batch = $this->batchFor($project, $year, $month);
         if (! $batch || ! $batch->rows()->exists()) {
