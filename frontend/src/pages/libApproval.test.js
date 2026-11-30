@@ -215,17 +215,19 @@ test('Edit details makes the grant and total budget read-only, with a hint, once
   assert.match(setup, /if \(moneyLock\) \{\s*delete body\.total_approved_budget;\s*delete body\.funding_agency_amount;/);
 });
 
-test('the MOA grant is required, next to Total budget and out of the optional MOA box', () => {
+test('the MOA grant is required, next to Total budget and out of the optional More details', () => {
   const setup = source('../components/program/ProjectSetup.jsx');
-  assert.match(setup, /const GRANT_LABEL = 'Grant from the funder \(per MOA\) \(₱\)';/);
+  assert.match(setup, /const GRANT_LABEL = 'Grant from the funder \(₱\)';/);
+  assert.match(setup, /text\('funding_agency_amount', GRANT_LABEL, 'money', [^\n]*hint: 'Per the MOA\.'/);
   const budget = setup.indexOf("text('total_approved_budget'");
   const grant = setup.indexOf("text('funding_agency_amount'");
-  const moaBox = setup.indexOf('<legend>Memorandum of Agreement');
-  assert.ok(budget > 0 && grant > budget && grant < moaBox, 'grant right after Total budget, before the MOA box');
+  const moreBox = setup.indexOf('<section className="ps-more">');
+  assert.ok(budget > 0 && grant > budget && grant < moreBox, 'grant right after Total budget, before More details');
   assert.doesNotMatch(setup, /Grant amount from the funder \(per MOA\)/);
   assert.match(setup, /grantFieldError\(form\.funding_agency_amount/);
-  // MOA number and date stay optional.
-  assert.match(setup, /<legend>Memorandum of Agreement <span className="pu-hint">\(optional\)<\/span><\/legend>/);
+  // MOA number and date stay optional, inside More details.
+  const moaNumber = setup.indexOf("text('moa_number'");
+  assert.ok(moaNumber > moreBox, 'MOA number inside More details');
   const detail = source('./program/ProgramProjectDetail.jsx');
   assert.match(detail, /\{setup && !setup\.funder_grant && \(/);
   assert.match(detail, /\{GRANT_NOT_ENTERED\}/);
