@@ -117,7 +117,8 @@ export default function FormBImportDialog({ projectId, projectCode = '', setup, 
               <FileField
                 id="fbi-file"
                 label="CSV file"
-                hint="CSV UTF-8 · up to 1 MB and 300 rows"
+                required
+                hint="CSV UTF-8, up to 1 MB and 300 rows"
                 accept=".csv,text/csv"
                 prepare={prepareCsv}
                 disabled={state.busy}

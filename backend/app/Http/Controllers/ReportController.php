@@ -149,7 +149,7 @@ class ReportController extends Controller
 
         $ps = $this->bucket($summary['categories']['ps']);
         $mooe = $this->bucket($summary['categories']['mooe']);
-        foreach ([['Personnel Services (PS)', $ps], ['MOOE', $mooe]] as [$label, $bucket]) {
+        foreach ([['Personal Services (PS)', $ps], ['Maintenance and Other Operating Expenses (MOOE)', $mooe]] as [$label, $bucket]) {
             $rows[] = [$label, $bucket['allocated'], $bucket['spent'], $bucket['remaining'], Percent::csv($bucket['utilization_pct'])];
         }
         $rows[] = [

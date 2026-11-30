@@ -78,8 +78,9 @@ test('the details are a 2x2 grid: Email | Contact number, Position | College · 
 
 test('one "Role *" label under an "Approve as" divider, no "Account role" heading', () => {
   assert.match(panel, /<span>Approve as<\/span>/);
-  assert.equal(panel.match(/<label htmlFor="rr-role">/g).length, 1);
-  assert.match(panel, /<label htmlFor="rr-role">Role <span aria-hidden="true">\*<\/span>/);
+  // The shared FormLabel adds the red "*" (and "(required)" for screen readers).
+  assert.equal(panel.match(/<FormLabel htmlFor="rr-role"/g).length, 1);
+  assert.match(panel, /<FormLabel htmlFor="rr-role" required>Role<\/FormLabel>/);
   assert.doesNotMatch(panel, /Account role/);
   assert.doesNotMatch(panel, /Project assignments \(optional\)|No projects yet|ONE_PROJECT_HELP|oversees every project/);
   assert.match(panel, /Optional — you can also add projects later from Manage\./);

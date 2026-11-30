@@ -1,4 +1,5 @@
 import { useReducer } from 'react';
+import { FormLabel } from '../FormField';
 import { NO_PROJECTS_LEFT, assignFormReducer, assignRoleText, assignSubmission, initialAssignForm, projectChoices } from '../../lib/assignForm';
 
 /**
@@ -46,7 +47,7 @@ export default function ProgramAssignUserModal({ users = [], projects = [], busy
 
         <form onSubmit={handleSubmit} noValidate>
           <div className="program-field">
-            <label htmlFor="assign-user">User</label>
+            <FormLabel htmlFor="assign-user" required>User</FormLabel>
             <select id="assign-user" name="user_id" className="program-select" value={form.userId} disabled={busy} onChange={change('userId')}>
               <option value="">Select a user</option>
               {activeUsers.map((user) => (
@@ -58,7 +59,7 @@ export default function ProgramAssignUserModal({ users = [], projects = [], busy
           </div>
 
           <div className="program-field" style={{ marginTop: 14 }}>
-            <label htmlFor="assign-project">Project</label>
+            <FormLabel htmlFor="assign-project" required>Project</FormLabel>
             {choices.length === 0 ? (
               <p className="program-muted" id="assign-project-none" role="status">
                 {selectedUser ? NO_PROJECTS_LEFT : 'No active projects available.'}

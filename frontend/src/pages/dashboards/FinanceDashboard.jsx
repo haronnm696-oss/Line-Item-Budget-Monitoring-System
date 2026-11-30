@@ -44,7 +44,7 @@ export default function FinanceDashboard() {
     <div className="ld-page">
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Verification</h1>
+          <h1 className="program-h1">Overview</h1>
           <ProjectLine picker={picker} project={data?.project ?? picker.project} />
         </div>
       </div>
@@ -65,11 +65,11 @@ export default function FinanceDashboard() {
                   ].filter(Boolean).join(' · ')} />
                 <Kpi to={`/verification-queue${q}${q ? '&' : '?'}tab=verified`} label="Verified this month" value={kpis.verified_this_month} format={peso}
                   sub={`${plural(kpis.verified_this_month_expenses, 'expense')} · ${kpis.verified_this_month_payroll} payroll`} />
-                <Kpi alert={kpis.missing_receipts > 0} to={`/transaction-history${q}${q ? '&' : '?'}receipt=missing`} label="Missing receipts" value={kpis.missing_receipts}
+                <Kpi alert={kpis.missing_receipts > 0} to={`/transactions${q}${q ? '&' : '?'}receipt=missing`} label="Missing receipts" value={kpis.missing_receipts}
                   sub={kpis.verified_expenses > 0
                     ? `${formatPct(kpis.receipt_compliance_pct)} compliant`
                     : 'No verified expenses yet'} />
-                <Kpi to={`/transaction-history${q}`} label="Total spent" tip={SPENT_RULE} value={kpis.total_spent} format={peso}
+                <Kpi to={`/transactions${q}`} label="Total spent" tip={SPENT_RULE} value={kpis.total_spent} format={peso}
                   sub={`${formatPct(kpis.utilization_pct)} of ${peso(kpis.total_budget)}`} />
               </div>
 
@@ -142,7 +142,7 @@ export default function FinanceDashboard() {
                   <div>
                     <div className="program-card-title">Recently verified</div>
                   </div>
-                  <Link className="program-card-link" to={`/transaction-history${q}`}>View transaction history</Link>
+                  <Link className="program-card-link" to={`/transactions${q}`}>View transactions</Link>
                 </div>
                 {data.recently_verified.length === 0 ? (
                   <p className="ld-empty">You have not verified anything on this project yet.</p>

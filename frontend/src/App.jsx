@@ -75,7 +75,8 @@ const ROLE_PAGES = [
   // Finance/Admin.
   ['/verification-queue', <VerificationQueue />],
   ['/verification', <RedirectKeepingQuery to="/verification-queue" />],
-  ['/transaction-history', <Transactions />],
+  // Old Finance/Admin URL: the page is "Transactions" now (filters kept).
+  ['/transaction-history', <RedirectKeepingQuery to="/transactions" />],
   ['/purchase-requests', <ByRole RA={<PurchaseRequests />} FIN={<FinancePurchaseRequests />} />],
   ['/my-submissions', <MySubmissions />],
   ['/documents', <Documents />],

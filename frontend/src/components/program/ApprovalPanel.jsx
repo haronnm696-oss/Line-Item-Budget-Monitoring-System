@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { decideApproval, fetchApprovalDetail } from '../../api/program';
 import { apiUrl, errorText } from '../../api/leader';
 import DocumentList from '../leader/DocumentList';
+import { FormLabel } from '../FormField';
 import ProgramPill from './ProgramPill';
 import { peso } from '../money';
 import { formatDate, formatDateTime } from '../../lib/datetime';
@@ -406,7 +407,7 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
       )}
       {returning && (
         <div className="program-field pa-return-field">
-          <label htmlFor="pa-return-reason">Reason for returning (required)</label>
+          <FormLabel htmlFor="pa-return-reason" required>Reason for returning</FormLabel>
           <textarea
             id="pa-return-reason"
             className="program-textarea"

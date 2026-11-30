@@ -9,6 +9,7 @@ import { useUrlQuery } from '../../lib/useUrlQuery';
 import { formatDate } from '../../lib/datetime';
 import { DATE_BOUNDS, dateRangeError } from '../../lib/dateRange';
 import LoadState from '../../components/LoadState';
+import { FormLabel } from '../../components/FormField';
 import ProjectLine from '../../components/ProjectLine';
 import StagePill from '../../components/assistant/StagePill';
 import PurchaseRequestItemsTable from '../../components/PurchaseRequestItemsTable';
@@ -66,7 +67,7 @@ export default function FinancePurchaseRequests() {
         {projectId && (
           <div className="pl-head-actions">
             <div className="program-field">
-              <label htmlFor="fin-pr-status">Stage</label>
+              <label htmlFor="fin-pr-status">Status</label>
               <select id="fin-pr-status" className="program-select" value={status} onChange={(event) => update({ status: event.target.value })}>
                 {STATUS.map(([value, label]) => <option key={value || 'all'} value={value}>{label}</option>)}
               </select>
@@ -181,12 +182,12 @@ function NumbersDialog({ request, onClose, onDone }) {
             <div key={key} className="program-field full">
               <div className="program-form-grid">
                 <div className="program-field">
-                  <label htmlFor={`fin-pr-${key}-no`}>{label} <span className="ld-muted">optional</span></label>
+                  <FormLabel htmlFor={`fin-pr-${key}-no`} optional>{label}</FormLabel>
                   <input id={`fin-pr-${key}-no`} className="program-input" autoComplete="off" maxLength={100} value={form[`${key}_no`]} onChange={set(`${key}_no`)} disabled={busy} />
                   {err(`${key}_no`)}
                 </div>
                 <div className="program-field">
-                  <label htmlFor={`fin-pr-${key}-date`}>{label.replace(' No.', '')} date <span className="ld-muted">optional</span></label>
+                  <FormLabel htmlFor={`fin-pr-${key}-date`} optional>{label.replace(' No.', '')} date</FormLabel>
                   <input id={`fin-pr-${key}-date`} className="program-input" type="date" {...DATE_BOUNDS} value={form[`${key}_date`]} onChange={set(`${key}_date`)} disabled={busy} />
                   {err(`${key}_date`)}
                 </div>

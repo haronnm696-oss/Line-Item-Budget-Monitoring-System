@@ -19,7 +19,7 @@ const FEATURES = [
   {
     icon: 'list',
     title: 'Line-item budgets',
-    text: 'Track personnel services and operating expenses by line item, split by the funder’s share and MSU’s counterpart.',
+    text: 'Track Personal Services (PS) and Maintenance and Other Operating Expenses (MOOE) by line item, split by the funder’s share and MSU’s counterpart.',
   },
   {
     icon: 'flag',

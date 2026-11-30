@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FormLabel } from '../FormField';
 
 /**
  * Confirmation dialog. With `reasonLabel` a reason is required (for example
@@ -39,7 +40,7 @@ export default function ConfirmDialog({ title, body, confirmLabel, busyLabel = '
 
         {reasonLabel && (
           <div className="program-field">
-            <label htmlFor="ra-confirm-reason">{reasonLabel} <span className="ld-required">required</span></label>
+            <FormLabel htmlFor="ra-confirm-reason" required>{reasonLabel}</FormLabel>
             <textarea
               id="ra-confirm-reason"
               autoComplete="off"

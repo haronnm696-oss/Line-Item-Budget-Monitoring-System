@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { decideRegistration } from '../../api/program';
 import DetailModal from '../DetailModal';
+import { FormLabel } from '../FormField';
 import ProgramPill from './ProgramPill';
 import { ACCOUNT_ROLE_OPTIONS, assignableRoleOptions } from '../../lib/roles';
 import {
@@ -192,7 +193,7 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
         <>
           <div className="rr-divider" role="presentation"><span>Approve as</span></div>
           <div className="program-field">
-            <label htmlFor="rr-role">Role <span aria-hidden="true">*</span><span className="pa-sr-only"> (required)</span></label>
+            <FormLabel htmlFor="rr-role" required>Role</FormLabel>
             <select
               id="rr-role"
               className="program-select"
@@ -278,7 +279,7 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
 
       {rejecting && (
         <div className="program-field">
-          <label htmlFor="rr-reason">Reason for rejection <span aria-hidden="true">*</span><span className="pa-sr-only"> (required)</span></label>
+          <FormLabel htmlFor="rr-reason" required>Reason for rejection</FormLabel>
           <textarea
             id="rr-reason"
             className="program-textarea"

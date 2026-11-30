@@ -59,6 +59,9 @@ const REPORT_TYPES = [
   },
 ];
 
+// Every Download button on the Reports pages has the same outlined style.
+const DOWNLOAD_BUTTON = 'program-btn';
+
 const PERIODS = REPORT_PERIODS;
 const CATEGORIES = REPORT_CATEGORIES;
 
@@ -247,8 +250,8 @@ export default function Reports({ programMode = false, initialCode = '' }) {
       else { mooeAlloc = gAlloc; mooeSpent = gSpent; }
     };
 
-    addGroup('I. Personnel Services (PS)', psCategories);
-    addGroup('II. Maintenance & Other Operating Expenses (MOOE)', mooeCategories);
+    addGroup('I. Personal Services (PS)', psCategories);
+    addGroup('II. Maintenance and Other Operating Expenses (MOOE)', mooeCategories);
 
     const totalAlloc = psAlloc + mooeAlloc;
     const totalSpent = psSpent + mooeSpent;
@@ -334,10 +337,10 @@ export default function Reports({ programMode = false, initialCode = '' }) {
     return {
       title: 'Monthly Financial Summary',
       filename: 'monthly-financial-summary.csv',
-      headers: ['Month', 'Personnel Services (PS)', 'Maintenance & Other Operating Expenses (MOOE)', 'Total'],
+      headers: ['Month', 'Personal Services (PS)', 'Maintenance and Other Operating Expenses (MOOE)', 'Total'],
       rows: buildMonthlySummaryRows().map((r) => ({
-        Month: r.month, 'Personnel Services (PS)': r.ps,
-        'Maintenance & Other Operating Expenses (MOOE)': r.mooe, Total: r.total,
+        Month: r.month, 'Personal Services (PS)': r.ps,
+        'Maintenance and Other Operating Expenses (MOOE)': r.mooe, Total: r.total,
       })),
     };
   }
@@ -428,8 +431,8 @@ export default function Reports({ programMode = false, initialCode = '' }) {
       const sum = (field) => rows.reduce((total, r) => total + r[field], 0);
       body = reportTableHtml({
         columns: [
-          { label: 'Month' }, { label: 'Personnel Services (PS)', amount: true },
-          { label: 'Maintenance & Other Operating Expenses (MOOE)', amount: true }, { label: 'Total', amount: true },
+          { label: 'Month' }, { label: 'Personal Services (PS)', amount: true },
+          { label: 'Maintenance and Other Operating Expenses (MOOE)', amount: true }, { label: 'Total', amount: true },
         ],
         rows: [
           ...rows.map((r) => ({ cells: [r.month, r.ps, r.mooe, r.total] })),
@@ -641,7 +644,7 @@ export default function Reports({ programMode = false, initialCode = '' }) {
                   {r.key === 'form-b' && formBNote}
                   {r.key === 'monthly-summary' && monthField(true)}
                 </div>
-                <div className="prr-actions">{downloadMenu(r, `program-btn${r.key === 'form-b' ? ' primary' : ''}`, 'end')}</div>
+                <div className="prr-actions">{downloadMenu(r, DOWNLOAD_BUTTON, 'end')}</div>
               </li>
             ))}
           </ul>
@@ -680,7 +683,7 @@ export default function Reports({ programMode = false, initialCode = '' }) {
                   {r.key === 'payroll-register' && reportsReady && payrollNote}
                   {r.key === 'form-b' && formBNote}
                   {r.key === 'monthly-summary' && monthField(false)}
-                  <div className="report-card-actions">{downloadMenu(r, 'btn', 'start')}</div>
+                  <div className="report-card-actions">{downloadMenu(r, DOWNLOAD_BUTTON, 'start')}</div>
                 </div>
               </div>
             ))}

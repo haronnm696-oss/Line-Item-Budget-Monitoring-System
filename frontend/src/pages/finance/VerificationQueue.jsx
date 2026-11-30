@@ -15,7 +15,8 @@ import { useVerifyActions } from '../../components/finance/useVerifyActions';
 const TABS = [
   ['waiting', 'Waiting for you'],
   ['verified', 'Verified by you'],
-  ['rejected', 'Rejected by you'],
+  // The tab value stays 'rejected' (API); the item goes back with a reason.
+  ['rejected', 'Returned by you'],
 ];
 const TYPES = [
   ['', 'All types'],
@@ -25,7 +26,7 @@ const TYPES = [
 const EMPTY = {
   waiting: 'Nothing is waiting for verification.',
   verified: 'You have not verified anything on this project yet.',
-  rejected: 'You have not rejected anything on this project.',
+  rejected: 'You have not returned anything on this project.',
 };
 const DEFAULTS = { tab: 'waiting' };
 
@@ -92,7 +93,7 @@ export default function VerificationQueue() {
 
         <LoadState state={list} loadingText="Loading the queue…" emptyText={EMPTY[tab]} isEmpty={items.length === 0}>
           <section className="program-card ld-list-card">
-            {/* "Verified by you" and "Rejected by you" hold one status each: the tab says it. */}
+            {/* "Verified by you" and "Returned by you" hold one status each: the tab says it. */}
             <QueueTable items={items} showActions={tab === 'waiting'} showStage={tab === 'waiting'} caption="Verification queue" onOpen={(item) => update({ open: item.key })} />
           </section>
         </LoadState>

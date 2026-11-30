@@ -54,9 +54,9 @@ export function useVerifyActions({ projectId, onChanged }) {
     try {
       await apiWrite('post', STEP_URL[item.type](item.id, 'reject'), { reason });
       setModal(null);
-      changed(`Rejected ${what(item)}. It went back to ${item.submitted_by?.name ?? 'the encoder'} with your reason.`);
+      changed(`Returned ${what(item)}. It went back to ${item.submitted_by?.name ?? 'the encoder'} with your reason.`);
     } catch (error) {
-      setModal({ ...modal, error: errorText(error, 'Could not reject. Please try again.') });
+      setModal({ ...modal, error: errorText(error, 'Could not return it. Please try again.') });
     } finally {
       setBusyKey(null);
     }
@@ -96,10 +96,10 @@ export function useVerifyActions({ projectId, onChanged }) {
   if (modal?.kind === 'reject') {
     dialog = (
       <ConfirmDialog
-        title={`Reject this ${modal.item.type_label.toLowerCase()}?`}
+        title={`Return this ${modal.item.type_label.toLowerCase()}?`}
         body={`${what(modal.item)} goes back to ${modal.item.submitted_by?.name ?? 'the encoder'} with your reason.`}
-        confirmLabel="Reject"
-        busyLabel="Rejecting…"
+        confirmLabel="Return"
+        busyLabel="Returning…"
         danger
         reasonLabel="Reason"
         busy={busyKey === modal.item.key}

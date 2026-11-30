@@ -70,7 +70,7 @@ test('a liquidation needs its release once a release has been released (as on th
 
   const dialog = readFileSync(new URL('../components/leader/BudgetRequestDialog.jsx', import.meta.url), 'utf8');
   assert.match(dialog, /if \(releaseRequired && !trancheId\) next\.project_tranche_id = LIQUIDATION_RELEASE_REQUIRED;/);
-  assert.match(dialog, /\{releaseRequired \? <span className="ld-required">required<\/span> : <span className="ld-muted">optional<\/span>\}/);
+  assert.match(dialog, /<FormLabel htmlFor="ld-liq-tranche" required=\{releaseRequired\} optional=\{!releaseRequired\}>Release<\/FormLabel>/);
   // With nothing scheduled the current message stays.
   assert.match(dialog, /releases\.state === 'none' \? releases\.placeholder : releaseRequired \? 'Choose a release' : 'None'/);
 });

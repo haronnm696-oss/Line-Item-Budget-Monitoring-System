@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import FileField from '../FileField';
+import { FormLabel } from '../FormField';
 import { ENDPOINTS } from '../../api/endpoints';
 import { errorText, fetchDocuments, fieldErrors, resubmitBudgetRequest, submitBudgetRequest } from '../../api/leader';
 import { useAuth } from '../../context/AuthContext';
@@ -144,7 +145,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
           <div>
             <div className="program-modal-title" id="ld-request-title">{editing ? 'Edit and resubmit' : 'Submit budget request'}</div>
             <div className="program-card-sub">
-              {editing ? 'Goes back to the Program Leader for a decision' : 'Sent to the Program Leader for a decision'}
+              {editing ? 'Goes back to the Program Leader for a decision.' : 'Sent to the Program Leader for a decision.'}
             </div>
           </div>
           <button type="button" className="program-icon-btn" onClick={onClose} aria-label="Close" disabled={busy}>×</button>
@@ -182,7 +183,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
 
         {type === 'fund_release' && (
           <div className="program-field">
-            <label htmlFor="ld-tranche">Release</label>
+            <FormLabel htmlFor="ld-tranche" required>Release</FormLabel>
             <select id="ld-tranche" className="program-select" value={trancheId} onChange={set('trancheId')} disabled={busy || loadingOptions || releases.state === 'none'}>
               <option value="">{loadingOptions ? 'Loading…' : releases.placeholder}</option>
               {unreleased.map((t) => (
@@ -202,7 +203,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
         {type === 'realignment' && (
           <div className="program-form-grid ld-grid-3">
             <div className="program-field">
-              <label htmlFor="ld-from">From line item</label>
+              <FormLabel htmlFor="ld-from" required>From line item</FormLabel>
               <select
                 id="ld-from"
                 className="program-select"
@@ -245,7 +246,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
               </fieldset>
             )}
             <div className="program-field">
-              <label htmlFor="ld-to">To line item</label>
+              <FormLabel htmlFor="ld-to" required>To line item</FormLabel>
               <select id="ld-to" className="program-select" value={toId} onChange={set('toId')} disabled={busy || loadingOptions}>
                 <option value="">Choose</option>
                 {lineItems.filter((item) => String(item.id) !== fromId).map((item) => (
@@ -255,7 +256,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
               {err('to_lib_category_id')}
             </div>
             <div className="program-field">
-              <label htmlFor="ld-amount">Amount (₱)</label>
+              <FormLabel htmlFor="ld-amount" required>Amount (₱)</FormLabel>
               <MoneyInput
                 id="ld-amount"
                 value={amount}
@@ -272,16 +273,16 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
         {type === 'liquidation' && (
           <div className="program-form-grid">
             <div className="program-field">
-              <label htmlFor="ld-liq-title">Title <span className="ld-muted">optional</span></label>
+              <FormLabel htmlFor="ld-liq-title" optional>Title</FormLabel>
               <input id="ld-liq-title" className="program-input" autoComplete="off" value={title} maxLength={255} onChange={set('title')} disabled={busy} />
             </div>
             <div className="program-field">
-              <label htmlFor="ld-liq-amount">Amount liquidated (₱)</label>
+              <FormLabel htmlFor="ld-liq-amount" required>Amount liquidated (₱)</FormLabel>
               <MoneyInput id="ld-liq-amount" value={amount} onChange={set('amount')} disabled={busy} />
               {err('amount')}
             </div>
             <div className="program-field">
-              <label htmlFor="ld-liq-tranche">Release {releaseRequired ? <span className="ld-required">required</span> : <span className="ld-muted">optional</span>}</label>
+              <FormLabel htmlFor="ld-liq-tranche" required={releaseRequired} optional={!releaseRequired}>Release</FormLabel>
               <select
                 id="ld-liq-tranche"
                 className="program-select"
@@ -341,12 +342,10 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
         <div className="program-field">
           <FileField
             id="ld-request-files"
-            label={<>
-              {editing ? 'Add supporting documents' : 'Supporting documents'}{' '}
-              {type === 'liquidation' && !editing
-                ? <span className="ld-required">required</span>
-                : <span className="ld-muted">{type === 'liquidation' ? 'at least one in total' : 'optional, e.g. a work plan'}</span>}
-            </>}
+            label={editing ? 'Add supporting documents' : 'Supporting documents'}
+            required={type === 'liquidation' && !editing}
+            optional={type !== 'liquidation'}
+            note={type === 'liquidation' ? (editing ? 'Keep at least one document in total.' : null) : 'For example a work plan.'}
             multiple
             disabled={busy}
             onPreparing={setPreparing}
@@ -359,7 +358,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
         </div>
 
         <div className="program-field">
-          <label htmlFor="ld-justification">Justification <span className="ld-required">required</span></label>
+          <FormLabel htmlFor="ld-justification" required>Justification</FormLabel>
           <textarea
             id="ld-justification"
             autoComplete="off"

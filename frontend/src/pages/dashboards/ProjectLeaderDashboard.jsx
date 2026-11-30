@@ -5,6 +5,7 @@ import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import { formatDate } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
+import ProjectLine from '../../components/ProjectLine';
 import AnimatedNumber from '../../components/program/AnimatedNumber';
 import ProgramPill from '../../components/program/ProgramPill';
 import MonthlyExpenseTrend from '../../components/program/MonthlyExpenseTrend';
@@ -38,7 +39,8 @@ export default function ProjectLeaderDashboard() {
     <div className="ld-page">
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">{data?.project?.title ?? picker.project?.title ?? 'Project budget'}</h1>
+          <h1 className="program-h1">Overview</h1>
+          <ProjectLine picker={picker} project={data?.project ?? picker.project} />
           {data && <ProjectMeta project={data.project} />}
         </div>
       </div>
@@ -146,8 +148,8 @@ function ProjectMeta({ project }) {
     ? `${formatDate(project.start_date, '—', { month: 'short', year: 'numeric' })} – ${formatDate(project.end_date, '—', { month: 'short', year: 'numeric' })}`
     : null;
   return (
-    <p className="program-sub">
-      {[project.code, project.funder, project.status, period].filter(Boolean).join(' · ')}
+    <p className="program-sub pl-meta">
+      {[project.funder, project.status, period].filter(Boolean).join(' · ')}
     </p>
   );
 }

@@ -2,14 +2,22 @@ import { useRef, useState } from 'react';
 import { prepareUpload } from '../lib/compressImage';
 import { FILE_ACCEPT, FILE_HINT } from '../lib/fileRules';
 import { formatBytes } from '../lib/imagePrep';
+import { FormHint, FormLabel } from './FormField';
 
 /**
  * File input used by every upload control (the app has no other file
- * input). The browser's own control is visually hidden: a styled "Choose
- * file" button and the chosen file name show instead, and the hidden input
- * keeps the keyboard focus and the field label. Photos (JPG / PNG) are resized
- * and saved as JPEG in the browser before upload; PDFs go as they are. The
- * final size of each file is shown before anything is sent.
+ * input). The browser's own control is visually hidden inside a dashed
+ * drop zone ("Drag a file here or choose a file"); the hidden input keeps
+ * the keyboard focus and the field label. A dropped file is put on the same
+ * input and goes through the same `choose` handler (and checks) as a picked
+ * one. Photos (JPG / PNG) are resized and saved as JPEG in the browser
+ * before upload; PDFs go as they are. The final size of each file is shown
+ * before anything is sent.
+ *
+ * Label and helper text follow the shared form field style (FormField.jsx):
+ * `required` adds a red "*", `optional` adds " (optional)"; the allowed
+ * types and size (`hint`, from lib/fileRules) and any `note` show as grey
+ * text under the zone, never inside the label.
  *
  * onChange(value, problem): value is the prepared File (or File[] with
  * `multiple`), null / [] when nothing usable was chosen; problem is the
@@ -23,11 +31,16 @@ import { formatBytes } from '../lib/imagePrep';
  * photo's crop dialog). The input is cleared after each choice so the same
  * file can be picked again.
  */
-export default function FileField({ id, label, multiple = false, disabled = false, onChange, onPreparing, hint = FILE_HINT, accept = FILE_ACCEPT, prepare = prepareUpload, variant }) {
+export default function FileField({
+  id, label, required = false, optional = false, note, multiple = false, disabled = false,
+  onChange, onPreparing, hint = FILE_HINT, accept = FILE_ACCEPT, prepare = prepareUpload, variant,
+}) {
   const [items, setItems] = useState([]);
   const [names, setNames] = useState([]);
   const [preparing, setPreparing] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const run = useRef(0);
+  const inputRef = useRef(null);
 
   async function choose(event) {
     const input = event.target;
@@ -70,18 +83,61 @@ export default function FileField({ id, label, multiple = false, disabled = fals
     );
   }
 
+  function onDragOver(event) {
+    if (disabled) return;
+    event.preventDefault();
+    setDragging(true);
+  }
+
+  function onDrop(event) {
+    event.preventDefault();
+    setDragging(false);
+    const input = inputRef.current;
+    const dropped = Array.from(event.dataTransfer?.files ?? []);
+    if (disabled || !input || dropped.length === 0) return;
+    // Put the dropped file(s) on the input so a drop and the picker share one path.
+    const transfer = new DataTransfer();
+    for (const file of multiple ? dropped : dropped.slice(0, 1)) transfer.items.add(file);
+    input.files = transfer.files;
+    choose({ target: input });
+  }
+
+  function remove() {
+    const input = inputRef.current;
+    if (!input || disabled) return;
+    input.value = '';
+    choose({ target: input });
+    input.focus();
+  }
+
+  const chosen = names.length > 0;
+  const hintText = hint ? `${hint}${multiple ? ' each' : ''}.` : null;
   return (
     <>
-      <label htmlFor={id}>{label} <span className="ld-muted">· {hint}{multiple ? ' each' : ''}</span></label>
-      <div className={`file-field${disabled ? ' is-disabled' : ''}`}>
-        <input id={id} className="file-field-input" type="file" accept={accept} multiple={multiple} onChange={choose} disabled={disabled} aria-describedby={`${id}-name ${id}-sizes`} />
-        {/* aria-hidden keeps this text out of the field's name; aria-describedby still reads the chosen file. */}
-        <label htmlFor={id} className="file-field-control">
-          <span className="program-btn sm file-field-button" aria-hidden="true">{multiple ? 'Choose files' : 'Choose file'}</span>
-          <span id={`${id}-name`} className="file-field-name" aria-hidden="true">
-            {names.length === 0 ? (multiple ? 'No files chosen' : 'No file chosen') : names.join(', ')}
-          </span>
-        </label>
+      <FormLabel htmlFor={id} required={required} optional={optional}>{label}</FormLabel>
+      <div
+        className={`file-field file-drop${dragging ? ' is-dragging' : ''}${chosen ? ' has-file' : ''}${disabled ? ' is-disabled' : ''}`}
+        onDragOver={onDragOver}
+        onDragEnter={onDragOver}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+      >
+        <input ref={inputRef} id={id} className="file-field-input" type="file" accept={accept} multiple={multiple} onChange={choose} disabled={disabled} aria-describedby={`${id}-hint ${id}-sizes`} />
+        {chosen ? (
+          <div className="file-drop-chosen">
+            <span className="file-drop-name" title={names.join(', ')}>{names.join(', ')}</span>
+            <button type="button" className="file-drop-remove" onClick={remove} disabled={disabled}>Remove</button>
+          </div>
+        ) : (
+          // aria-hidden keeps this text out of the field's name (the FormLabel names it).
+          <label htmlFor={id} className="file-drop-control">
+            <span aria-hidden="true">Drag a file here or <span className="file-drop-choose">{multiple ? 'choose files' : 'choose a file'}</span></span>
+          </label>
+        )}
+      </div>
+      <div id={`${id}-hint`}>
+        <FormHint>{hintText}</FormHint>
+        <FormHint>{note}</FormHint>
       </div>
       <div id={`${id}-sizes`} aria-live="polite">
         {preparing && <div className="ld-hint">Preparing… photos are resized before upload.</div>}

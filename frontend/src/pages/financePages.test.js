@@ -27,10 +27,10 @@ test('the Finance/Admin sidebar: Overview; Verify; Records', () => {
   assert.deepEqual(groups, [
     [null, ['Overview']],
     ['Verify', ['Verification queue', 'Purchase requests', 'Payroll']],
-    ['Records', ['Transaction history', 'Reports']],
+    ['Records', ['Transactions', 'Reports']],
   ]);
   assert.deepEqual(ROLE_NAV.FIN[1].items.map((item) => item.to), ['/verification-queue', '/purchase-requests', '/payroll']);
-  assert.deepEqual(ROLE_NAV.FIN[2].items.map((item) => item.to), ['/transaction-history', '/reports']);
+  assert.deepEqual(ROLE_NAV.FIN[2].items.map((item) => item.to), ['/transactions', '/reports']);
 });
 
 test('the Finance "Expenses and receipts" page is gone; the Research Assistant keeps its page', () => {
@@ -41,11 +41,12 @@ test('the Finance "Expenses and receipts" page is gone; the Research Assistant k
   assert.equal(ROLE_NAV.RA[1].items[0].label, 'Expenses and receipts');
 });
 
-test('the Finance Overview has no Record expense and no Missing receipts card; its KPI opens Transaction history', () => {
+test('the Finance Overview has no Record expense and no Missing receipts card; its KPI opens Transactions', () => {
   const page = source('pages/dashboards/FinanceDashboard.jsx');
   assert.doesNotMatch(page, /Record expense|RecordExpenseDialog|setRecording/);
   assert.doesNotMatch(page, /program-card-title">Missing receipts</);
-  assert.match(page, /<Kpi alert=\{kpis\.missing_receipts > 0\} to=\{`\/transaction-history\$\{q\}\$\{q \? '&' : '\?'\}receipt=missing`\} label="Missing receipts"/);
+  assert.match(page, /<Kpi alert=\{kpis\.missing_receipts > 0\} to=\{`\/transactions\$\{q\}\$\{q \? '&' : '\?'\}receipt=missing`\} label="Missing receipts"/);
+  assert.doesNotMatch(page, /transaction-history|Transaction history|transaction history/);
   // An older expense this Finance/Admin recorded and got back stays editable.
   assert.match(page, /data\.returned_to_you\?\.length > 0/);
   assert.match(page, /actions\.resubmit\(item\)/);
@@ -61,14 +62,28 @@ test('the Finance Payroll page has no "Payroll to verify" button', () => {
   assert.doesNotMatch(source('pages/finance/FinancePayroll.jsx'), /Payroll to verify/);
 });
 
-test('Transaction history: Finance/Admin title; other roles keep theirs', () => {
-  assert.equal(transactionsTitle('FIN'), 'Transaction history');
+test('Transactions: one title for every role, Finance/Admin included', () => {
+  assert.equal(transactionsTitle('FIN'), 'Transactions');
   assert.equal(transactionsTitle('PL'), 'Transactions');
   assert.equal(transactionsTitle('RES'), 'Transactions');
   assert.match(source('pages/leader/Transactions.jsx'), /title=\{transactionsTitle\(roleCode\)\}/);
 });
 
-test('Transaction history has a "Missing receipt" filter in the URL', () => {
+test('the old Finance URL /transaction-history redirects to /transactions (filters kept)', () => {
+  const app = source('App.jsx');
+  assert.match(app, /\['\/transaction-history', <RedirectKeepingQuery to="\/transactions" \/>\]/);
+  // The redirect keeps ?project= and the filters.
+  assert.match(app, /return <Navigate to=\{`\$\{to\}\$\{search\}`\} replace \/>;/);
+  // Finance/Admin may open both; nothing else links to the old URL.
+  assert.deepEqual(ROUTE_ROLES['/transaction-history'], ['FIN']);
+  assert.ok(ROUTE_ROLES['/transactions'].includes('FIN'));
+  for (const file of sourceFiles()) {
+    if (file.endsWith('App.jsx') || file.endsWith('access.js')) continue;
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /['"`]\/transaction-history/, file);
+  }
+});
+
+test('Transactions has a "Missing receipt" filter in the URL', () => {
   const page = source('pages/leader/Transactions.jsx');
   assert.match(page, /const FILTERS = \['from', 'to', 'line_item', 'category', 'receipt'\];/);
   assert.match(page, /<option value="missing">Missing receipt<\/option>/);

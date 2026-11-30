@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { nextStep } from '../../lib/submitMessage';
 import FileField from '../FileField';
+import { FormLabel } from '../FormField';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiWrite } from '../../api/http';
 import { errorText, fetchDocuments, fieldErrors } from '../../api/leader';
@@ -192,7 +193,7 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
         <div className="program-modal-head">
           <div>
             <div className="program-modal-title" id="ra-pr-title">{returned ? 'Edit and resubmit' : editing ? 'Edit purchase request' : 'New purchase request'}</div>
-            <div className="program-card-sub">The Project Leader approves it; then record an expense per line item and link it</div>
+            <div className="program-card-sub">The Project Leader approves it; then record an expense per line item and link it.</div>
           </div>
           <button type="button" className="program-icon-btn" onClick={close} aria-label="Close" disabled={busy}>×</button>
         </div>
@@ -211,12 +212,12 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
 
         <div className="program-form-grid">
           <div className="program-field full">
-            <label htmlFor="ra-pr-purpose">Purpose / remarks</label>
+            <FormLabel htmlFor="ra-pr-purpose" required>Purpose / remarks</FormLabel>
             <input id="ra-pr-purpose" className="program-input" autoComplete="off" maxLength={500} value={form.purpose} onChange={set('purpose')} disabled={locked} />
             {err('description')}
           </div>
           <div className="program-field full">
-            <label htmlFor="ra-pr-supplier">Supplier / payee <span className="ld-muted">optional</span></label>
+            <FormLabel htmlFor="ra-pr-supplier" optional>Supplier / payee</FormLabel>
             <input id="ra-pr-supplier" className="program-input" autoComplete="off" maxLength={255} value={form.supplier} onChange={set('supplier')} disabled={locked} />
             <div className="ld-hint">Fills the payee when an expense is linked to this request.</div>
             {err('supplier')}
@@ -248,7 +249,7 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
                       <legend>Item {index + 1}</legend>
                       <div className="pr-item-grid">
                         <div className="program-field full">
-                          <label htmlFor={id('line')}>Line item</label>
+                          <FormLabel htmlFor={id('line')} required>Line item</FormLabel>
                           <select id={id('line')} className="program-select" value={item.lib_category_id} onChange={setItem(index, 'lib_category_id')} disabled={locked || balancing.status !== 'ready'}>
                             <option value="">{balancing.status === 'ready' ? 'Choose a line item' : 'Loading…'}</option>
                             {lineItems.map((line) => (
@@ -258,24 +259,24 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
                           {e('lib_category_id')}
                         </div>
                         <div className="program-field full">
-                          <label htmlFor={id('desc')}>Description</label>
+                          <FormLabel htmlFor={id('desc')} required>Description</FormLabel>
                           <input id={id('desc')} className="program-input" autoComplete="off" maxLength={500} value={item.description} onChange={setItem(index, 'description')} disabled={locked} />
                           {e('description')}
                         </div>
                         <div className="program-field">
-                          <label htmlFor={id('qty')}>Quantity</label>
+                          <FormLabel htmlFor={id('qty')} required>Quantity</FormLabel>
                           <input id={id('qty')} className="program-input" autoComplete="off" type="number" min="1" step="1" value={item.quantity} onChange={setItem(index, 'quantity')} disabled={locked} />
                           {e('quantity')}
                         </div>
                         <div className="program-field">
-                          <label htmlFor={id('unit')}>Unit</label>
+                          <FormLabel htmlFor={id('unit')} required>Unit</FormLabel>
                           <select id={id('unit')} className="program-select" value={item.unit} onChange={setItem(index, 'unit')} disabled={locked}>
                             {UNITS.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
                           </select>
                           {e('unit')}
                         </div>
                         <div className="program-field">
-                          <label htmlFor={id('cost')}>Est. unit cost (₱)</label>
+                          <FormLabel htmlFor={id('cost')} required>Est. unit cost (₱)</FormLabel>
                           <MoneyInput id={id('cost')} value={item.unit_cost} onChange={setItem(index, 'unit_cost')} disabled={locked} />
                           {e('unit_cost')}
                         </div>
@@ -344,7 +345,7 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
           )}
 
           <div className="program-field">
-            <label htmlFor="ra-pr-filetype">Document type</label>
+            <FormLabel htmlFor="ra-pr-filetype">Document type</FormLabel>
             <select id="ra-pr-filetype" className="program-select" value={fileType} onChange={(event) => setFileType(event.target.value)} disabled={busy || saved?.uploaded}>
               {Object.entries(TYPE_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
@@ -352,7 +353,10 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
           <div className="program-field">
             <FileField
               id="ra-pr-file"
-              label={<>Quotation or invoice {editing && keptSupporting.length > 0 ? <span className="ld-muted">optional, one is kept</span> : <span className="ld-required">required to submit</span>}</>}
+              label="Quotation or invoice"
+              required={!(editing && keptSupporting.length > 0)}
+              optional={editing && keptSupporting.length > 0}
+              note={editing && keptSupporting.length > 0 ? 'One is already kept.' : 'Needed to submit; a draft can be saved without it.'}
               disabled={busy || saved?.uploaded}
               onPreparing={setPreparing}
               onChange={(prepared, problem) => {

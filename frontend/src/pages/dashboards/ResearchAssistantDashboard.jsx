@@ -43,12 +43,9 @@ export default function ResearchAssistantDashboard() {
     <div className="ld-page">
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Encoding and payroll</h1>
-          <ProjectLine
-            picker={picker}
-            project={data?.project ?? picker.project}
-            detail={data?.project.project_leader ? `Project Leader: ${data.project.project_leader}` : null}
-          />
+          <h1 className="program-h1">Overview</h1>
+          <ProjectLine picker={picker} project={data?.project ?? picker.project} />
+          {data?.project?.project_leader && <p className="program-sub pl-meta">Project Leader: {data.project.project_leader}</p>}
         </div>
       </div>
 

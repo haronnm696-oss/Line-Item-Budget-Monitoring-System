@@ -20,7 +20,7 @@ function fieldValue(field) {
 
 /**
  * Detail modal for one expense or payroll batch (loaded fresh, any stage)
- * with its documents (preview and download). Verify / Reject appear only
+ * with its documents (preview and download). Verify / Return appear only
  * when the server says this user may verify (can_verify); otherwise
  * blocked_text says why (paid in the batch, no eligible verifier, own
  * record, ...). `verifyHere={false}` (Payroll page): points to the queue instead.
@@ -50,7 +50,7 @@ export default function FinanceRecordPanel({ projectId, target, refreshKey, acti
     <>
       {item.can_verify && verifyHere && (
         <>
-          <button type="button" className="program-btn danger" disabled={busy} onClick={() => actions.reject(item)}>Reject</button>
+          <button type="button" className="program-btn danger" disabled={busy} onClick={() => actions.reject(item)}>Return</button>
           <button type="button" className="program-btn primary" disabled={busy} onClick={() => actions.verify(item)}>{busy ? 'Saving…' : 'Verify'}</button>
         </>
       )}

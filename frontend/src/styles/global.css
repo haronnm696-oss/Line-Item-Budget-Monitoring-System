@@ -1474,7 +1474,7 @@ select.signin-input:disabled{
 .program-head-actions{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
 .program-head-actions .pd-form-b-blocked{flex-basis:100%;margin:0}
 .program-field{display:flex;flex-direction:column;gap:6px}
-.program-field > label,.program-label{font-size:12px;font-weight:600;color:var(--pg-muted)}
+.program-field > label,.program-label{font-size:13px;font-weight:600;color:var(--pg-ink)}
 .program-input,.program-select{
   min-height:44px;border:1px solid var(--pg-border);border-radius:8px;background-color:#fff;
   color:var(--pg-ink);padding:0 12px;font:inherit;font-size:14px;min-width:0;
@@ -1954,15 +1954,17 @@ select.signin-input:disabled{
 .pl-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
 .pl-greeting{font-size:14px;color:var(--pg2-muted);margin-bottom:6px;font-weight:450}
 .pl-head .program-sub{margin-top:10px;font-size:14px;color:var(--pg2-muted);max-width:780px;letter-spacing:-.006em}
+.pl-head .program-sub.pl-meta{margin-top:2px;font-size:13px}
 .pl-head-actions{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
 .pl-head-actions .program-field{min-width:190px}
 .pl-head-actions .program-btn{min-height:44px}
 .pl-updated{font-size:11.5px;color:var(--pg2-muted);padding-bottom:13px;white-space:nowrap}
 
 /* Inputs and buttons */
+/* Field labels: sentence case, 13px semibold (one style; see FormField.jsx). */
 .program-shell .program-field>label,.program-shell .program-label{
-  font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
-  color:var(--pg2-muted);font-weight:700;
+  font-size:13px;letter-spacing:normal;text-transform:none;
+  color:var(--pg2-ink);font-weight:600;
 }
 .program-shell .program-input,.program-shell .program-select,.program-shell .program-textarea{
   background-color:#fff;border-color:#E1D9CD;color:var(--pg2-ink);border-radius:10px;
@@ -2340,6 +2342,8 @@ select.signin-input:disabled{
 .pp-none{color:#92400E;font-weight:600}
 .pp-muted{font-size:12.5px;color:var(--pg2-muted);white-space:nowrap}
 .pp-spent-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;white-space:nowrap}
+/* Full amounts (₱1,740,000.00 of ₱3,178,376.00) may wrap under the percent. */
+.pp-spent-head span{white-space:normal;text-align:right;font-variant-numeric:tabular-nums}
 .pp-spent-head b{font-size:14px}
 .pp-spent-head span{font-size:12px;color:var(--pg2-muted)}
 .pp-progress{margin:6px 0 8px}
@@ -3163,6 +3167,10 @@ select.signin-input:disabled{
   padding:16px 20px;font-size:14px;color:#4A4040;
 }
 .pa-empty .pp-clear{min-height:44px}
+/* Empty state with the page's main action (LoadState emptyAction). */
+.pa-empty-action{margin-left:auto}
+.ld-empty-block{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ld-empty-block .ld-empty{padding-bottom:14px}
 .pa-remark{
   margin:10px 0 0;background:#FAF7F2;border-radius:10px;padding:10px 14px;
   font-size:14px;line-height:1.5;color:#2B2023;overflow-wrap:anywhere;
@@ -3889,6 +3897,30 @@ select.signin-input:disabled{
 .file-field-control:hover{border-color:#6F1D2A}
 .file-field-input:focus-visible + .file-field-control{outline:3px solid rgba(111,29,42,.4);outline-offset:2px}
 .file-field.is-disabled .file-field-control{cursor:not-allowed;opacity:.6}
+/* Default FileField look: dashed drop zone ("Drag a file here or choose a file"). */
+.file-drop{position:relative;border:1.5px dashed var(--pg-card-border);border-radius:12px;background:#FFFDF9;transition:border-color .15s,background .15s}
+.file-drop.is-dragging,.file-drop:hover{border-color:var(--pg-brand)}
+.file-drop.is-dragging{background:#F8EEEA}
+.file-drop.has-file{border-style:solid}
+.file-drop.is-disabled{opacity:.6}
+.file-drop-control{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:72px;justify-content:center;padding:12px;text-align:center;font-size:13.5px;color:var(--pg-ink);cursor:pointer}
+.file-drop.is-disabled .file-drop-control{cursor:not-allowed}
+.file-drop-choose{color:var(--pg-brand);font-weight:650;text-decoration:underline}
+.file-drop .file-field-input:focus-visible + .file-drop-control,
+.file-drop .file-field-input:focus-visible + .file-drop-chosen{outline:3px solid rgba(111,29,42,.4);outline-offset:2px;border-radius:10px}
+.file-drop-chosen{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:4px 12px}
+.file-drop-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:650}
+.file-drop-remove{min-height:44px;padding:0 4px;border:0;background:none;font:inherit;font-size:13px;font-weight:650;color:var(--pg-risk);cursor:pointer;text-decoration:underline}
+.file-drop-remove:focus-visible{outline:2px solid var(--pg-brand);outline-offset:2px;border-radius:4px}
+
+/* Shared form field (components/FormField.jsx): one label style everywhere. */
+.form-label,.program-shell .form-label,.program-shell .program-field>label.form-label{
+  display:block;font-size:13px;font-weight:600;letter-spacing:normal;text-transform:none;
+  color:var(--pg2-ink,var(--pg-ink));line-height:1.4;
+}
+.form-label-required{color:var(--pg-risk);font-weight:700}
+.form-label-optional{color:var(--pg-muted);font-weight:400}
+.form-hint,.program-shell .form-hint{margin:4px 0 0;font-size:12px;font-weight:400;color:var(--pg-muted);line-height:1.45}
 
 /* Purchase request items (MSU Purchase Request form) */
 .pr-items{margin-top:12px}

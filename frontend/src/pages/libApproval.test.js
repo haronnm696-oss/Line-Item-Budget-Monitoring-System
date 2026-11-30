@@ -74,12 +74,16 @@ test('the submit dialog sends no file: the encoded line items are the Form B', (
   assert.doesNotMatch(submit, /FormData|file/);
 });
 
-test('the drag-and-drop file variant and its styles are gone', () => {
+test('FileField is a drag-and-drop zone by default; a drop goes through the same handler as a pick', () => {
   const field = source('../components/FileField.jsx');
-  assert.doesNotMatch(field, /variant === 'drop'|DropZone|file-drop/);
-  assert.doesNotMatch(source('../styles/global.css'), /\.file-drop/);
-  // The shared control and its link variant stay.
+  assert.match(field, /Drag a file here or <span className="file-drop-choose">/);
+  assert.match(field, /onDrop=\{onDrop\}/);
+  assert.match(field, /input\.files = transfer\.files;\s*choose\(\{ target: input \}\);/);
+  assert.match(source('../styles/global.css'), /\.file-drop\{/);
+  // The allowed types and size show under the zone (lib/fileRules), not in the label.
   assert.match(field, /hint = FILE_HINT/);
+  assert.match(field, /<FormHint>\{hintText\}<\/FormHint>/);
+  // The link variant stays (profile photo).
   assert.match(field, /variant === 'link'/);
 });
 

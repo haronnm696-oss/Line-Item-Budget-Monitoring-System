@@ -17,7 +17,7 @@ use Illuminate\Http\Exceptions\HttpResponseException;
  *   <short> Form B / <FUNDER FULL NAME> / Project Line-Item Budget / CY <year>
  *   Project Title, Implementing Agency, Total Duration, Project Leader, Monitoring Agency
  *   | item | Counterpart Funding: Implementing Agency | <short> |
- *   I. PERSONNEL SERVICES (PS) ... Sub-total for PS
+ *   I. PERSONAL SERVICES (PS) ... Sub-total for PS
  *   II. MAINTENANCE AND OTHER OPERATING EXPENSES (MOOE) ... Sub-Total for MOOE
  *   GRAND TOTAL
  *   (To be filled-up by <short>)  Implementing | <short> | TOTAL   * Chargeable against <fund source> (else the CY <year>)
@@ -33,7 +33,7 @@ class FormBReportService
     public const NO_LINE_ITEMS = 'Add line items to this project first.';
 
     private const SECTIONS = [
-        'PS' => ['I. PERSONNEL SERVICES (PS)', 'Sub-total for PS'],
+        'PS' => ['I. PERSONAL SERVICES (PS)', 'Sub-total for PS'],
         'MOOE' => ['II. MAINTENANCE AND OTHER OPERATING EXPENSES (MOOE)', 'Sub-Total for MOOE'],
     ];
 

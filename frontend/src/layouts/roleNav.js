@@ -11,8 +11,11 @@ export const PROGRAM_NAV = [
   },
   {
     label: 'Review',
+    items: [{ to: '/program-approvals', label: 'Approvals', icon: 'approvals', badge: 'approvals' }],
+  },
+  {
+    label: 'Records',
     items: [
-      { to: '/program-approvals', label: 'Approvals', icon: 'approvals', badge: 'approvals' },
       { to: '/program-reports', label: 'Reports', icon: 'reports' },
       { to: '/program-audit', label: 'Audit log', icon: 'audit' },
     ],
@@ -27,13 +30,7 @@ export const ROLE_NAV = {
   PRG: PROGRAM_NAV,
   PL: [
     { items: [{ to: '/dashboard/project-leader', label: 'Overview', icon: 'dashboard' }] },
-    {
-      label: 'Project',
-      items: [
-        { to: '/budget', label: 'Line-item budget', icon: 'budget' },
-        { to: '/transactions', label: 'Transactions', icon: 'transactions' },
-      ],
-    },
+    { label: 'Project', items: [{ to: '/budget', label: 'Line-item budget', icon: 'budget' }] },
     {
       label: 'Review',
       items: [
@@ -41,7 +38,13 @@ export const ROLE_NAV = {
         { to: '/my-requests', label: 'My requests', icon: 'requests', badge: 'requests' },
       ],
     },
-    { label: 'Output', items: [{ to: '/reports', label: 'Reports', icon: 'reports' }] },
+    {
+      label: 'Records',
+      items: [
+        { to: '/transactions', label: 'Transactions', icon: 'transactions' },
+        { to: '/reports', label: 'Reports', icon: 'reports' },
+      ],
+    },
   ],
   RA: [
     { items: [{ to: '/dashboard/research-assistant', label: 'Overview', icon: 'dashboard' }] },
@@ -55,7 +58,7 @@ export const ROLE_NAV = {
       ],
     },
     {
-      label: 'Track',
+      label: 'My work',
       items: [
         { to: '/my-submissions', label: 'My submissions', icon: 'submissions', badge: 'my-submissions' },
         { to: '/balancing-query', label: 'Balancing query', icon: 'balance' },
@@ -75,17 +78,17 @@ export const ROLE_NAV = {
     {
       label: 'Records',
       items: [
-        { to: '/transaction-history', label: 'Transaction history', icon: 'audit' },
+        { to: '/transactions', label: 'Transactions', icon: 'transactions' },
         { to: '/reports', label: 'Reports', icon: 'reports' },
       ],
     },
   ],
   RES: [
     { items: [{ to: '/dashboard/researcher', label: 'Overview', icon: 'dashboard' }] },
+    { label: 'View', items: [{ to: '/budget', label: 'Budget', icon: 'budget' }] },
     {
-      label: 'View',
+      label: 'Records',
       items: [
-        { to: '/budget', label: 'Budget', icon: 'budget' },
         { to: '/transactions', label: 'Transactions', icon: 'transactions' },
         { to: '/reports', label: 'Reports', icon: 'reports' },
       ],
