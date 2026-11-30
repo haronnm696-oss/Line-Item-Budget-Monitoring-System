@@ -4,6 +4,7 @@ import { ACCOUNT_ROLE_OPTIONS, ALL_ACCOUNT_ROLE_OPTIONS } from '../../lib/roles'
 import { contactNumberCounter, contactNumberError, isEmailFormat } from '../../lib/authValidation';
 import ContactNumberInput from '../ContactNumberInput';
 import AcademicUnitFields from '../AcademicUnitFields';
+import { FormLabel } from '../FormField';
 import { academicUnitErrors, academicUnitPayload, unitFormFromUser } from '../../lib/academicUnits';
 import { useAcademicUnits } from '../../lib/useAcademicUnits';
 
@@ -234,9 +235,9 @@ export function EditDetailsDialog({ user, busy, error, fieldErrors = {}, onSave,
     });
   }
 
-  const field = (key, label, type = 'text', hint = null, placeholder = undefined) => (
+  const field = (key, label, type = 'text', hint = null, placeholder = undefined, mark = {}) => (
     <div className="program-field">
-      <label htmlFor={`pu-edit-${key}`}>{label}</label>
+      <FormLabel htmlFor={`pu-edit-${key}`} required={mark.required} optional={mark.optional}>{label}</FormLabel>
       <input
         id={`pu-edit-${key}`}
         className="program-input"
@@ -257,12 +258,12 @@ export function EditDetailsDialog({ user, busy, error, fieldErrors = {}, onSave,
     <Dialog title={`Edit details · ${user.name}`} labelId="pu-edit-title" busy={busy} onClose={onClose}>
       <form onSubmit={submit} noValidate className="pu-form">
         {error && <div className="program-banner error" role="alert">{error}</div>}
-        {field('name', 'Name')}
-        {field('position', 'Position / office', 'text', 'Optional')}
-        {field('email', 'Email', 'email')}
+        {field('name', 'Name', 'text', null, undefined, { required: true })}
+        {field('position', 'Position / office', 'text', null, undefined, { optional: true })}
+        {field('email', 'Email', 'email', null, undefined, { required: true })}
         {field('employee_id', 'Employee ID', 'text', null, 'MSU-00000')}
         <div className="program-field">
-          <label htmlFor="pu-edit-contact_number">Contact number (optional)</label>
+          <FormLabel htmlFor="pu-edit-contact_number" optional>Contact number</FormLabel>
           <ContactNumberInput
             id="pu-edit-contact_number"
             className="program-input"
@@ -312,7 +313,7 @@ export function ChangeRoleDialog({ user, busy, error, onSave, onClose }) {
         ) : (
           <>
             <div className="program-field">
-              <label htmlFor="pu-role-select">Account role</label>
+              <FormLabel htmlFor="pu-role-select" required>Account role</FormLabel>
               <select id="pu-role-select" className="program-select" value={role} disabled={busy} onChange={(event) => setRole(event.target.value)}>
                 {/* Program Leader is never offered; shown only as the current role. */}
                 {user.role_slug === 'program-leader' && (
@@ -324,7 +325,7 @@ export function ChangeRoleDialog({ user, busy, error, onSave, onClose }) {
               </select>
             </div>
             <div className="program-field">
-              <label htmlFor="pu-role-reason">Reason (optional)</label>
+              <FormLabel htmlFor="pu-role-reason" optional>Reason</FormLabel>
               <textarea id="pu-role-reason" className="program-textarea" value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} />
             </div>
             {!unchanged && (
@@ -383,7 +384,7 @@ export function StatusDialog({ user, busy, error, onSave, onClose }) {
                 : `${user.name} will be able to log in again with their existing password.`}
             </p>
             <div className="program-field">
-              <label htmlFor="pu-status-reason">Reason{deactivating ? ' (required)' : ' (optional)'}</label>
+              <FormLabel htmlFor="pu-status-reason" required={deactivating} optional={!deactivating}>Reason</FormLabel>
               <textarea
                 id="pu-status-reason"
                 className="program-textarea"
@@ -443,7 +444,7 @@ export function TransferProgramLeaderDialog({ candidates, busy, error, fieldErro
           your account is then deactivated and you are signed out.
         </p>
         <div className="program-field">
-          <label htmlFor="pu-transfer-user">New Program Leader</label>
+          <FormLabel htmlFor="pu-transfer-user" required>New Program Leader</FormLabel>
           <select
             id="pu-transfer-user"
             className="program-select"
@@ -471,7 +472,7 @@ export function TransferProgramLeaderDialog({ candidates, busy, error, fieldErro
           </p>
         )}
         <div className="program-field">
-          <label htmlFor="pu-transfer-password">Your password</label>
+          <FormLabel htmlFor="pu-transfer-password" required>Your password</FormLabel>
           <input
             id="pu-transfer-password"
             type="password"
@@ -586,7 +587,7 @@ function AssignmentRow({ user, assignment, programWide, onFix, onRemove, onDone 
             Remove {assignment.project} from this person&apos;s assignments? Their expenses, approvals and audit history stay linked to them.
           </p>
           <div className="program-field">
-            <label htmlFor={`${base}-reason`}>Reason (required)</label>
+            <FormLabel htmlFor={`${base}-reason`} required>Reason</FormLabel>
             <textarea
               id={`${base}-reason`}
               className="program-textarea"

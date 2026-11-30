@@ -72,7 +72,8 @@ export function lineItemLabels(labels) {
     agency,
     funderShare: `${funder} share`,
     counterpart: `${agency} counterpart funding`,
-    counterpartField: `${agency} counterpart funding (optional)`,
+    // The dialog's FormField adds " (optional)" after the label.
+    counterpartField: `${agency} counterpart funding`,
     // A counterpart-only item (rate ₱0): the funder share is ₱0.00.
     fundedOnly: `Funded by ${agency} only`,
     counterpartHint: `Amount ${agency} itself shoulders for this item, e.g. the leader's regular salary or utilities. Leave blank if none.`,

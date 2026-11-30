@@ -1,0 +1,58 @@
+import { Children, cloneElement, isValidElement } from 'react';
+
+/*
+ * One form field style for every form and modal (Login, Register and Forgot
+ * password keep their own auth styles):
+ *   - label in sentence case, 13px semibold;
+ *   - a red "*" after the label when the field is required;
+ *   - " (optional)" in grey, normal weight, when it is optional;
+ *   - helper text (file types, sizes, examples) as grey 12px text UNDER the
+ *     control, never inside the label.
+ * Display only: it never changes validation, `required` attributes or
+ * what is sent.
+ */
+
+/** The label alone, for fields whose layout is built by hand. */
+export function FormLabel({ htmlFor, required = false, optional = false, as: Tag = 'label', className = '', id, children }) {
+  return (
+    <Tag htmlFor={Tag === 'label' ? htmlFor : undefined} id={id} className={`form-label${className ? ` ${className}` : ''}`}>
+      {children}
+      {required && <><span className="form-label-required" aria-hidden="true"> *</span><span className="pa-sr-only"> (required)</span></>}
+      {optional && <span className="form-label-optional"> (optional)</span>}
+    </Tag>
+  );
+}
+
+/** Grey 12px helper text under a control. */
+export function FormHint({ id, children }) {
+  if (children == null || children === false || children === '') return null;
+  return <p className="form-hint" id={id}>{children}</p>;
+}
+
+/**
+ * Label + control + helper text + error. `children` is either the control
+ * itself or a function receiving `{ id, aria-invalid, aria-describedby }`
+ * to spread on the control.
+ */
+export default function FormField({ id, label, required = false, optional = false, hint, error, full = false, className = '', children }) {
+  const describedBy = error ? `${id}-error` : (hint ? `${id}-hint` : undefined);
+  const a11y = { id, 'aria-invalid': Boolean(error) || undefined, 'aria-describedby': describedBy };
+  let control;
+  if (typeof children === 'function') {
+    control = children(a11y);
+  } else {
+    // A single control element gets the helper text as its description.
+    const only = Children.count(children) === 1 && isValidElement(children) ? children : null;
+    control = only && describedBy && !only.props['aria-describedby']
+      ? cloneElement(only, { 'aria-describedby': describedBy })
+      : children;
+  }
+  return (
+    <div className={`program-field form-field${full ? ' full' : ''}${className ? ` ${className}` : ''}`}>
+      <FormLabel htmlFor={id} required={required} optional={optional}>{label}</FormLabel>
+      {control}
+      {hint && !error && <FormHint id={`${id}-hint`}>{hint}</FormHint>}
+      {error && <p className="program-error" id={`${id}-error`}>{error}</p>}
+    </div>
+  );
+}

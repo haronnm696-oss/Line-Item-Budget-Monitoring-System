@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import FileField from '../FileField';
+import { FormLabel } from '../FormField';
 import { uploadDocument } from '../../api/assistant';
 import { errorText } from '../../api/leader';
 import { peso } from '../money';
@@ -64,7 +65,7 @@ export default function UploadDialog({ record, types, title = 'Upload document',
 
         {types.length > 1 && (
           <div className="program-field">
-            <label htmlFor="ra-upload-type">Document type</label>
+            <FormLabel htmlFor="ra-upload-type" required>Document type</FormLabel>
             <select id="ra-upload-type" className="program-select" value={documentType} onChange={(event) => setDocumentType(event.target.value)} disabled={busy}>
               {types.map((type) => <option key={type} value={type}>{TYPE_LABEL[type] ?? type}</option>)}
             </select>
@@ -74,6 +75,7 @@ export default function UploadDialog({ record, types, title = 'Upload document',
           <FileField
             id="ra-upload-file"
             label="File"
+            required
             disabled={busy}
             onPreparing={setPreparing}
             onChange={(prepared, problem) => { setFile(prepared); setError(problem ?? ''); }}

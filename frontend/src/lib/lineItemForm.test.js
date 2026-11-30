@@ -90,13 +90,14 @@ test('the periods field is shown only for Monthly and Quarterly', () => {
 test('labels use the funder acronym and the implementing agency counterpart funding', () => {
   const words = lineItemLabels(SETUP.labels);
   assert.equal(words.funderShare, 'MOST R&D share');
-  assert.equal(words.counterpartField, 'MSU counterpart funding (optional)');
+  // " (optional)" is added by the shared FormField, not the label text.
+  assert.equal(words.counterpartField, 'MSU counterpart funding');
   assert.equal(words.counterpartHint, "Amount MSU itself shoulders for this item, e.g. the leader's regular salary or utilities. Leave blank if none.");
   // Another agency and funder: nothing is hard-coded.
   const other = lineItemLabels({ funder: 'DOST', implementing_agency: 'MSU-IIT' });
   assert.equal(other.funderShare, 'DOST share');
-  assert.equal(other.counterpartField, 'MSU-IIT counterpart funding (optional)');
-  assert.match(dialogSource, /words\.counterpartField/);
+  assert.equal(other.counterpartField, 'MSU-IIT counterpart funding');
+  assert.match(dialogSource, /label=\{words\.counterpartField\} optional/);
   assert.match(dialogSource, /words\.funderShare/);
 });
 

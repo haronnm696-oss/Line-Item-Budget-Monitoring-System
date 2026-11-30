@@ -7,7 +7,7 @@ import DownloadMenu from '../../components/DownloadMenu';
 import { reportDownloadOptions } from '../../lib/reportDownloads';
 import { projectsSummaryLine } from '../../lib/programOverview';
 import { FundersDialog, ProjectFormDialog } from '../../components/program/ProjectSetup';
-import { compactPeso, formatPct, peso } from '../../components/money';
+import { formatPct, peso } from '../../components/money';
 import { formatDateTime, formatInManila, todayInManila } from '../../lib/datetime';
 import Tip, { SPENT_RULE } from '../../components/Tip';
 
@@ -575,7 +575,7 @@ export default function ProgramProjects() {
                         <div className="pp-spent-head">
                           <b>{pctOrDash(project.spent_pct)}</b>
                           <span>
-                            {moneyOrDash(project.spent, compactPeso)} of {moneyOrDash(project.budget, compactPeso)}
+                            {moneyOrDash(project.spent, peso)} of {moneyOrDash(project.budget, peso)}
                           </span>
                         </div>
                         <div className="program-progress pp-progress" aria-hidden="true">
@@ -585,7 +585,7 @@ export default function ProgramProjects() {
                         <SplitBar label="MOOE" bucket={project.mooe} tone="mooe" />
                       </td>
                       <td className="pp-num">
-                        <b>{moneyOrDash(project.remaining, compactPeso)}</b>
+                        <b>{moneyOrDash(project.remaining, peso)}</b>
                       </td>
                       <td className="pp-col-period">
                         <div>{projectPeriod(project.start_date, project.end_date)}</div>

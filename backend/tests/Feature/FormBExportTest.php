@@ -73,7 +73,7 @@ class FormBExportTest extends TestCase
 
         // Body order and structure.
         $labels = collect($doc['rows'])->pluck('label')->all();
-        $this->assertSame('I. PERSONNEL SERVICES (PS)', $labels[0]);
+        $this->assertSame('I. PERSONAL SERVICES (PS)', $labels[0]);
         $this->assertSame(['Direct Cost', 'Honoraria'], array_slice($labels, 1, 2));
         $this->assertContains('Indirect Cost (Implementing Agency)', $labels);
         $this->assertContains('II. MAINTENANCE AND OTHER OPERATING EXPENSES (MOOE)', $labels);

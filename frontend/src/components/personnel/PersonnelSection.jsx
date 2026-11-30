@@ -168,7 +168,7 @@ function PersonnelDialog({ projectId, data, teamCount, record, onClose, onSaved 
   }
 
   const input = (key, label, extra = {}, type = 'text') => (
-    <Field id={`pn-${key}`} label={label} error={errors[key]} {...extra}>
+    <Field id={`pn-${key}`} label={label} required={!extra.optional} error={errors[key]} {...extra}>
       {(a11y) => (type === 'money' ? (
         <MoneyInput {...a11y} value={form[key]} disabled={busy} onChange={set(key)} />
       ) : (
@@ -204,6 +204,7 @@ function PersonnelDialog({ projectId, data, teamCount, record, onClose, onSaved 
             <Field
               id="pn-user_id"
               label="Project member"
+              required
               error={errors.user_id}
               hint={members.length ? undefined : noMemberHint}
               full
@@ -218,8 +219,8 @@ function PersonnelDialog({ projectId, data, teamCount, record, onClose, onSaved 
               )}
             </Field>
           )}
-          {input('position', 'Position (as written in Form B)', { full: true, hint: 'For example "Project Staff Level 3"' })}
-          <Field id="pn-lib_category_id" label="PS line item" error={errors.lib_category_id} full>
+          {input('position', 'Position (as written in Form B)', { full: true, hint: 'For example "Project Staff Level 3".' })}
+          <Field id="pn-lib_category_id" label="PS line item" required error={errors.lib_category_id} full>
             {(a11y) => (
               <select {...a11y} className="program-select" value={form.lib_category_id} disabled={busy} onChange={set('lib_category_id')}>
                 <option value="">{lineItems.length ? 'Choose a PS line item' : 'Add a PS line item to the budget first'}</option>
@@ -227,11 +228,12 @@ function PersonnelDialog({ projectId, data, teamCount, record, onClose, onSaved 
               </select>
             )}
           </Field>
-          {input('special_order_no', 'Special Order number', { full: true, hint: 'For example "SO No. 1111-OP s. 2025"' })}
+          {input('special_order_no', 'Special Order number', { full: true, hint: 'For example "SO No. 1111-OP s. 2025".' })}
           {input('effective_from', 'Effective from', { hint: periodHint }, 'date')}
           {input('effective_to', 'Effective to', {}, 'date')}
-          {input('monthly_honorarium', 'Monthly honorarium (₱)', { hint: 'e.g. 7,500.00' }, 'money')}
-          {input('bank_account', 'Bank account number (optional)', {
+          {input('monthly_honorarium', 'Monthly honorarium (₱)', { hint: 'For example 7,500.00' }, 'money')}
+          {input('bank_account', 'Bank account number', {
+            optional: true,
             hint: record?.bank_account_masked
               ? `Stored: ${record.bank_account_masked}. Leave blank to keep it.`
               : 'Stored encrypted; shown masked.',
@@ -336,6 +338,7 @@ function SpecialOrderDialog({ record, url, onClose, onSaved }) {
               <FileField
                 id="pn-order-file"
                 label="Special Order file"
+                required
                 disabled={busy}
                 onPreparing={setPreparing}
                 onChange={(prepared, problem) => { setFile(prepared); setError(problem ?? ''); }}

@@ -17,6 +17,7 @@ import { amountFromPercent, percentError, percentFromAmount } from '../../lib/re
 import { moneyError, moneyNumber, moneyText } from '../../lib/moneyInput';
 import { DATE_BOUNDS, dateRangeError } from '../../lib/dateRange';
 import MoneyInput from '../MoneyInput';
+import FormField from '../FormField';
 import { moneyLockHint } from '../../lib/libStatus';
 import { endDateActive, leaderChoices } from '../../lib/leaderRule';
 import { todayInManila } from '../../lib/datetime';
@@ -79,16 +80,9 @@ export function Dialog({ title, labelId, busy, onClose, className = '', children
   );
 }
 
-/** Label + control + error, wired for screen readers. */
-export function Field({ id, label, error, hint, full = false, className = '', children }) {
-  return (
-    <div className={`program-field${full ? ' full' : ''}${className ? ` ${className}` : ''}`}>
-      <label htmlFor={id}>{label}</label>
-      {children({ id, 'aria-invalid': Boolean(error) || undefined, 'aria-describedby': error ? `${id}-error` : (hint ? `${id}-hint` : undefined) })}
-      {hint && !error && <p className="pu-hint" id={`${id}-hint`}>{hint}</p>}
-      {error && <p className="program-error" id={`${id}-error`}>{error}</p>}
-    </div>
-  );
+/** Label + control + error, wired for screen readers (the shared FormField). */
+export function Field({ children, ...props }) {
+  return <FormField {...props}>{children}</FormField>;
 }
 
 /**
@@ -263,9 +257,9 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
         {error && <div className="program-banner error" role="alert">{error}</div>}
         {options.status === 'error' && <div className="program-banner error" role="alert">Could not load funders and Project Leaders. Close and try again.</div>}
         <div className="program-form-grid">
-          {creating && text('title', 'Project title', 'text', { full: true })}
-          {creating && text('code', 'Project code', 'text', { hint: 'For example RP-2026-010' })}
-          <Field id="ps-funding_agency_id" label="Funder" error={errors.funding_agency_id}>
+          {creating && text('title', 'Project title', 'text', { full: true, required: true })}
+          {creating && text('code', 'Project code', 'text', { required: true, hint: 'For example RP-2026-010' })}
+          <Field id="ps-funding_agency_id" label="Funder" required error={errors.funding_agency_id}>
             {(a11y) => (
               <select {...a11y} className="program-select" value={form.funding_agency_id} disabled={busy || options.status !== 'ready'} onChange={set('funding_agency_id')}>
                 <option value="">{options.status === 'loading' ? 'Loading…' : 'Choose a funder'}</option>
@@ -273,14 +267,15 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
               </select>
             )}
           </Field>
-          {text('funder_reference', 'Funder reference', 'text', { hint: 'Optional' })}
-          {text('start_date', 'Start date', 'date')}
-          {text('end_date', 'End date', 'date', { hint: duration ? `Duration: ${duration}` : 'After the start date' })}
-          {text('total_approved_budget', 'Total budget (₱)', 'money', moneyLock ? { locked: true, hint: moneyLock } : { hint: 'For example 3,178,376.00' })}
+          {text('funder_reference', 'Funder reference', 'text', { optional: true })}
+          {text('start_date', 'Start date', 'date', { required: true })}
+          {text('end_date', 'End date', 'date', { required: true, hint: duration ? `Duration: ${duration}` : 'After the start date.' })}
+          {text('total_approved_budget', 'Total budget (₱)', 'money', moneyLock ? { locked: true, hint: moneyLock } : { required: true, hint: 'For example 3,178,376.00' })}
           {text('funding_agency_amount', GRANT_LABEL, 'money', moneyLock ? { locked: true, hint: moneyLock } : {
-            hint: 'Required. For example 2,000,000.00. Releases are planned as parts of this amount.',
+            required: true,
+            hint: 'For example 2,000,000.00. Releases are planned as parts of this amount.',
           })}
-          <Field id="ps-project_leader_id" label="Project Leader" error={errors.project_leader_id} hint="A Project Leader leads one active project at a time; people who already lead one are greyed.">
+          <Field id="ps-project_leader_id" label="Project Leader" required error={errors.project_leader_id} hint="A Project Leader leads one active project at a time; people who already lead one are greyed.">
             {(a11y) => (
               <select {...a11y} className="program-select" value={form.project_leader_id} disabled={busy || options.status !== 'ready'} onChange={set('project_leader_id')}>
                 <option value="">{options.status === 'loading' ? 'Loading…' : 'Choose a Project Leader'}</option>
@@ -494,7 +489,7 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
     />
   );
   const whole = (key, label, max, extra = {}) => (
-    <Field id={`ps-li-${key}`} label={label} error={errors[key]} hint={extra.hint}>
+    <Field id={`ps-li-${key}`} label={label} required error={errors[key]} hint={extra.hint}>
       {(a11y) => (
         <Affixed suffix={extra.suffix}>
           <input
@@ -544,14 +539,14 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
               {used && !errors.category_type && <p className="pu-hint" id="ps-li-category-hint">In use: the category cannot change.</p>}
               {errors.category_type && <p className="program-error" id="ps-li-category-error">{errors.category_type}</p>}
             </fieldset>
-            <Field id="ps-li-cost_type" label="Cost type" error={errors.cost_type}>
+            <Field id="ps-li-cost_type" label="Cost type" required error={errors.cost_type}>
               {(a11y) => (
                 <select {...a11y} className="program-select" value={form.cost_type} disabled={busy} onChange={set('cost_type')}>
                   {COST_TYPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               )}
             </Field>
-            <Field id="ps-li-expense_group" label="Expense group" error={errors.expense_group}>
+            <Field id="ps-li-expense_group" label="Expense group" required error={errors.expense_group}>
               {(a11y) => (
                 <>
                   {select(a11y, form.group_choice, (event) => update(withGroupChoice(form, event.target.value, lists, saved?.subgroup), 'expense_group', 'expense_subgroup'), groups, 'Choose a group')}
@@ -559,7 +554,7 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
                 </>
               )}
             </Field>
-            <Field id="ps-li-expense_subgroup" label="Sub-group (optional)" error={errors.expense_subgroup}>
+            <Field id="ps-li-expense_subgroup" label="Sub-group" optional error={errors.expense_subgroup}>
               {(a11y) => (
                 <>
                   {select(a11y, form.subgroup_choice, set('subgroup_choice', 'expense_subgroup'), subgroups, 'None')}
@@ -573,18 +568,18 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
         <section className="li-section" aria-labelledby="li-item-amount">
           <h3 className="li-section-label" id="li-item-amount">Item and amount</h3>
           <div className="li-grid">
-            <Field id="ps-li-line_item_name" label="Item" error={errors.line_item_name} className="li-span-all" hint={leadingCountHint(form.line_item_name) ?? 'For example Project Leader, Laptop or Bond paper'}>
+            <Field id="ps-li-line_item_name" label="Item" required error={errors.line_item_name} className="li-span-all" hint={leadingCountHint(form.line_item_name) ?? 'For example Project Leader, Laptop or Bond paper'}>
               {(a11y) => <input {...a11y} className="program-input" maxLength={LIMITS.name} value={form.line_item_name} disabled={busy} onChange={set('line_item_name')} />}
             </Field>
             {whole('quantity', 'Quantity', LIMITS.quantity)}
-            <Field id="ps-li-rate" label={<>Rate<span className="pa-sr-only"> ({rateUnit(form.rate_period)})</span></>} error={errors.rate}>
+            <Field id="ps-li-rate" label={<>Rate<span className="pa-sr-only"> ({rateUnit(form.rate_period)})</span></>} required error={errors.rate}>
               {(a11y) => (
                 <Affixed suffix={rateUnit(form.rate_period)}>
                   <MoneyInput {...a11y} value={form.rate} disabled={busy || amountLocked} onChange={set('rate')} />
                 </Affixed>
               )}
             </Field>
-            <Field id="ps-li-rate_period" label="Paid" error={errors.rate_period}>
+            <Field id="ps-li-rate_period" label="Paid" required error={errors.rate_period}>
               {(a11y) => (
                 <select {...a11y} className="program-select" value={form.rate_period} disabled={busy || amountLocked} onChange={(event) => update(withRatePeriod(form, event.target.value), 'rate_period', 'periods')}>
                   {PAID_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -592,7 +587,7 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
               )}
             </Field>
             {periods && whole('periods', periods.label, LIMITS.periods, { suffix: periods.unit })}
-            <Field id="ps-li-implementing_agency_amount" label={words.counterpartField} error={errors.implementing_agency_amount} hint={words.counterpartHint} className="li-span-2">
+            <Field id="ps-li-implementing_agency_amount" label={words.counterpartField} optional error={errors.implementing_agency_amount} hint={words.counterpartHint} className="li-span-2">
               {(a11y) => (
                 <Affixed prefix="₱">
                   <MoneyInput {...a11y} value={form.implementing_agency_amount} disabled={busy || amountLocked} onChange={set('implementing_agency_amount')} placeholder="0.00" />
@@ -722,7 +717,7 @@ export function TrancheDialog({ projectId, tranche = null, setup, onClose, onSav
       <form className="pu-form" onSubmit={submit} noValidate>
         {error && <div className="program-banner error" role="alert">{error}</div>}
         <div className="program-form-grid">
-          <Field id="ps-tranche-amount" label="Amount (₱)" error={errors.amount}>
+          <Field id="ps-tranche-amount" label="Amount (₱)" required error={errors.amount}>
             {(a11y) => <MoneyInput {...a11y} value={form.amount} disabled={busy} onChange={setAmount} />}
           </Field>
           <Field
@@ -733,10 +728,10 @@ export function TrancheDialog({ projectId, tranche = null, setup, onClose, onSav
           >
             {(a11y) => <input {...a11y} className="program-input" inputMode="decimal" value={form.percent} disabled={busy || !(funderTotal > 0)} onChange={setPercent} />}
           </Field>
-          <Field id="ps-tranche-date" label="Planned release date" error={errors.planned_release_date}>
+          <Field id="ps-tranche-date" label="Planned release date" required error={errors.planned_release_date}>
             {(a11y) => <input {...a11y} className="program-input" type="date" {...DATE_BOUNDS} value={form.planned_release_date} disabled={busy} onChange={set('planned_release_date')} />}
           </Field>
-          <Field id="ps-tranche-name" label="Milestone (optional)" full error={errors.name} hint="e.g. Upon signing of the MOA, Upon liquidation of Release 1">
+          <Field id="ps-tranche-name" label="Milestone" optional full error={errors.name} hint="e.g. Upon signing of the MOA, Upon liquidation of Release 1">
             {(a11y) => <input {...a11y} className="program-input" value={form.milestone} disabled={busy} onChange={set('milestone')} />}
           </Field>
         </div>
@@ -812,10 +807,10 @@ export function FundersDialog({ onClose }) {
     <form className="pu-form" onSubmit={submit} noValidate>
       {error && <div className="program-banner error" role="alert">{error}</div>}
       <div className="program-form-grid">
-        <Field id="ps-funder-name" label="Full name" error={errors.name} full hint="The funder's official name">
+        <Field id="ps-funder-name" label="Full name" required error={errors.name} full hint="The funder's official name.">
           {(a11y) => <input {...a11y} className="program-input" value={form.name} disabled={busy} onChange={set('name')} />}
         </Field>
-        <Field id="ps-funder-acronym" label="Short name" error={errors.acronym} hint="The acronym shown as the funder column">
+        <Field id="ps-funder-acronym" label="Short name" required error={errors.acronym} hint="The acronym shown as the funder column.">
           {(a11y) => <input {...a11y} className="program-input" value={form.acronym} disabled={busy} onChange={set('acronym')} />}
         </Field>
       </div>

@@ -143,7 +143,12 @@ export default function Transactions() {
         {validationError ? (
           <div className="program-banner error" role="alert">{validationError}</div>
         ) : (
-          <LoadState state={result} loadingText="Loading transactions…" emptyText={missingOnly ? '✓ Every verified expense matching these filters has a receipt.' : (hasFilters ? 'No verified expenses or payroll match these filters.' : 'No verified expenses or payroll yet.')} isEmpty={rows.length === 0}>
+          <LoadState state={result} loadingText="Loading transactions…" emptyText={missingOnly ? '✓ Every verified expense matching these filters has a receipt.' : (hasFilters ? 'No verified expenses or payroll match these filters.' : 'No verified expenses or payroll yet.')} isEmpty={rows.length === 0}
+            emptyAction={isLeader && !hasFilters && picker.projectId && libApproved(picker.project) && (
+              <button type="button" className="program-btn primary" onClick={() => { setFeedback(null); setRecording(true); }}>
+                Record transaction
+              </button>
+            )}>
             <section className="program-card">
               <div className="program-card-head">
                 <div>

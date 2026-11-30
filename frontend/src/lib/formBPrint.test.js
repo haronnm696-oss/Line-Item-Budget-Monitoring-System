@@ -15,7 +15,7 @@ function doc(short, name, signatories = []) {
     ],
     columns: ['', 'Counterpart Funding: Implementing Agency', short],
     rows: [
-      { kind: 'section', label: 'I. PERSONNEL SERVICES (PS)', level: 0, implementing_agency: null, funder: null },
+      { kind: 'section', label: 'I. PERSONAL SERVICES (PS)', level: 0, implementing_agency: null, funder: null },
       { kind: 'group', label: 'Honoraria', level: 2, implementing_agency: null, funder: null },
       { kind: 'item', label: 'One (1) Project Leader @ P8,800.00/mo. x 12 mos.', level: 3, implementing_agency: 254754, funder: 105600 },
       { kind: 'item', label: 'Two (2) Support Staff @ P1,500.00/qtr. x 4 qtrs.', level: 3, implementing_agency: 0, funder: 12000 },

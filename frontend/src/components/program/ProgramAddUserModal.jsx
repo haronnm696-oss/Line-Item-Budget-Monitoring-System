@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { contactNumberCounter, contactNumberError, isEmailFormat } from '../../lib/authValidation';
 import ContactNumberInput from '../ContactNumberInput';
 import AcademicUnitFields from '../AcademicUnitFields';
+import { FormLabel } from '../FormField';
 import { academicUnitErrors, academicUnitPayload } from '../../lib/academicUnits';
 import { useAcademicUnits } from '../../lib/useAcademicUnits';
 import { ACCOUNT_ROLE_OPTIONS } from '../../lib/roles';
@@ -83,23 +84,23 @@ export default function ProgramAddUserModal({ open, busy = false, error = '', on
         <form onSubmit={handleSubmit}>
           <div className="program-form-grid">
             <div className="program-field">
-              <label htmlFor="pu-first">First name</label>
+              <FormLabel htmlFor="pu-first" required>First name</FormLabel>
               <input id="pu-first" className="program-input" value={form.firstName} disabled={busy} onChange={(event) => setForm({ ...form, firstName: event.target.value })} placeholder="Juan" autoComplete="given-name" />
             </div>
             <div className="program-field">
-              <label htmlFor="pu-last">Last name</label>
+              <FormLabel htmlFor="pu-last" required>Last name</FormLabel>
               <input id="pu-last" className="program-input" value={form.lastName} disabled={busy} onChange={(event) => setForm({ ...form, lastName: event.target.value })} placeholder="Dela Cruz" autoComplete="family-name" />
             </div>
             <div className="program-field">
-              <label htmlFor="pu-email">Email address</label>
+              <FormLabel htmlFor="pu-email" required>Email address</FormLabel>
               <input id="pu-email" className="program-input" type="email" value={form.email} disabled={busy} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="name@example.com" autoComplete="email" />
             </div>
             <div className="program-field">
-              <label htmlFor="pu-position">Position</label>
+              <FormLabel htmlFor="pu-position" required>Position</FormLabel>
               <input id="pu-position" className="program-input" value={form.position} disabled={busy} onChange={(event) => setForm({ ...form, position: event.target.value })} placeholder="Professor VI, CNSM" />
             </div>
             <div className="program-field">
-              <label htmlFor="pu-role">Default role</label>
+              <FormLabel htmlFor="pu-role" required>Default role</FormLabel>
               <select id="pu-role" className="program-select" value={form.role} disabled={busy} onChange={(event) => setForm({ ...form, role: event.target.value })}>
                 <option value="">Select a role</option>
                 {ROLES.map(([slug, label]) => (
@@ -116,7 +117,7 @@ export default function ProgramAddUserModal({ open, busy = false, error = '', on
               idPrefix="pu"
             />
             <div className="program-field full">
-              <label htmlFor="pu-contact">Contact number (optional)</label>
+              <FormLabel htmlFor="pu-contact" optional>Contact number</FormLabel>
               <ContactNumberInput
                 id="pu-contact"
                 className="program-input"

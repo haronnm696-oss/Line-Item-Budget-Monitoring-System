@@ -14,6 +14,7 @@ import { downloadPayrollRegisterCsv, fetchPayrollRegister } from '../../api/repo
 import { printHtmlDocument, saveBlob } from '../../lib/download';
 import { registerDocumentHtml } from '../../lib/payrollRegister';
 import LoadState from '../../components/LoadState';
+import { FormLabel } from '../../components/FormField';
 import ProjectLine from '../../components/ProjectLine';
 import LibBanner from '../../components/LibBanner';
 import { LIB_NOT_APPROVED, libApproved } from '../../lib/libStatus';
@@ -211,7 +212,7 @@ export default function AssistantPayroll() {
                   ) : (
                     <div className="ra-inline-form">
                       <div className="program-field">
-                        <label htmlFor="ra-payroll-line">PS line item</label>
+                        <FormLabel htmlFor="ra-payroll-line" required>PS line item</FormLabel>
                         <select id="ra-payroll-line" className="program-select" value={chosenLine} onChange={(event) => setLineItemId(event.target.value)}>
                           {psItems.map((line) => <option key={line.id} value={line.id}>{line.name}</option>)}
                         </select>
@@ -419,7 +420,7 @@ function RowDialog({ row, onClose, onDone }) {
         </div>
         <div className="program-form-grid">
           <div className="program-field">
-            <label htmlFor="ra-row-basic">Monthly honorarium (₱), for {months} {months === 1 ? 'month' : 'months'}</label>
+            <FormLabel htmlFor="ra-row-basic" required>Monthly honorarium (₱), for {months} {months === 1 ? 'month' : 'months'}</FormLabel>
             <MoneyInput id="ra-row-basic" value={basic} onChange={(event) => setBasic(event.target.value)} disabled={busy} />
           </div>
         </div>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FormLabel } from '../FormField';
 import { peso } from '../money';
 
 /** Return a record to its maker; the reason is required (the server checks it too). */
@@ -37,7 +38,7 @@ export default function ReturnDialog({ item, busy, error, onClose, onConfirm }) 
         </div>
 
         <div className="program-field">
-          <label htmlFor="ld-return-reason">Reason <span className="ld-required">required</span></label>
+          <FormLabel htmlFor="ld-return-reason" required>Reason</FormLabel>
           <textarea
             id="ld-return-reason"
             autoComplete="off"

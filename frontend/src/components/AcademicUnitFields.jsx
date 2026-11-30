@@ -1,4 +1,5 @@
 import { chooseCollege, findUnit, unitFieldsFor, unitFormFromUser } from '../lib/academicUnits';
+import { FormLabel } from './FormField';
 
 /**
  * College / unit, then Department (only for units with departments) or the
@@ -35,7 +36,7 @@ export default function AcademicUnitFields({ units, form, onChange, errors = {},
   return (
     <>
       <div className="program-field">
-        <label htmlFor={id('college')}>College or unit{required ? '' : ' (optional)'}</label>
+        <FormLabel htmlFor={id('college')} required={required} optional={!required}>College or unit</FormLabel>
         <select
           id={id('college')}
           className="program-select"
@@ -54,7 +55,7 @@ export default function AcademicUnitFields({ units, form, onChange, errors = {},
 
       {(showDepartment || legacyDepartment) && (
         <div className="program-field">
-          <label htmlFor={id('department')}>Department</label>
+          <FormLabel htmlFor={id('department')} required>Department</FormLabel>
           <select
             id={id('department')}
             className="program-select"
@@ -74,7 +75,7 @@ export default function AcademicUnitFields({ units, form, onChange, errors = {},
 
       {showOffice && (
         <div className="program-field">
-          <label htmlFor={id('office')}>{officeLabel}</label>
+          <FormLabel htmlFor={id('office')} required>{officeLabel}</FormLabel>
           <input
             id={id('office')}
             className="program-input"

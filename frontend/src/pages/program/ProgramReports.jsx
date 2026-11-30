@@ -58,7 +58,7 @@ export default function ProgramReports() {
             </select>
           </div>
           <span className="spacer" />
-          <Link className="program-btn primary" to={downloadUrl}>
+          <Link className="program-btn" to={downloadUrl}>
             Download PDF<span className="pa-sr-only"> of the executive report</span>
           </Link>
         </div>

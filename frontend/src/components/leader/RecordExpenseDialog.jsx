@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import FileField from '../FileField';
+import { FormLabel } from '../FormField';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiWrite } from '../../api/http';
 import { errorText, fetchDocuments, fieldErrors } from '../../api/leader';
@@ -311,8 +312,8 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
             <div className="program-modal-title" id="ld-expense-title">{title}</div>
             <div className="program-card-sub">
               {assistant
-                ? 'Goes to the Project Leader for approval, then Finance/Admin for verification'
-                : 'Your expense goes straight to Finance/Admin for verification'}
+                ? 'Goes to the Project Leader for approval, then Finance/Admin for verification.'
+                : 'Your expense goes straight to Finance/Admin for verification.'}
             </div>
           </div>
           <button type="button" className="program-icon-btn" onClick={close} aria-label={discardable && !assistant ? 'Discard draft and close' : 'Close'} disabled={busy}>×</button>
@@ -333,7 +334,7 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
         <div className="program-form-grid">
           {assistant && (
             <div className="program-field full">
-              <label htmlFor="ld-exp-pr">Link to approved purchase request <span className="ld-muted">optional</span></label>
+              <FormLabel htmlFor="ld-exp-pr" optional>Link to approved purchase request</FormLabel>
               {alreadyLinked ? (
                 <p className="ld-muted" id="ld-exp-pr">
                   Linked to PR-{expense.edit.purchase_request_id}{expense.edit.purchase_request_items_text ? `: ${expense.edit.purchase_request_items_text}` : ''}. The line item and items stay the same.
@@ -383,7 +384,7 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
             </fieldset>
           )}
           <div className="program-field full">
-            <label htmlFor="ld-exp-line">Line item</label>
+            <FormLabel htmlFor="ld-exp-line" required>Line item</FormLabel>
             <select id="ld-exp-line" className="program-select" value={form.lib_category_id} onChange={set('lib_category_id')} disabled={locked || alreadyLinked || balancing.status !== 'ready'}>
               <option value="">{balancing.status === 'ready' ? 'Choose a line item' : 'Loading…'}</option>
               {groupLineItems(lineItems).map((group) => (
@@ -430,27 +431,27 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
             </fieldset>
           )}
           <div className="program-field full">
-            <label htmlFor="ld-exp-desc">Description</label>
+            <FormLabel htmlFor="ld-exp-desc" required>Description</FormLabel>
             <input id="ld-exp-desc" className="program-input" autoComplete="off" maxLength={500} value={form.description} onChange={set('description')} disabled={locked} />
             {err('description')}
           </div>
           <div className="program-field">
-            <label htmlFor="ld-exp-amount">Amount (₱)</label>
+            <FormLabel htmlFor="ld-exp-amount" required>Amount (₱)</FormLabel>
             <MoneyInput id="ld-exp-amount" value={form.amount} onChange={set('amount')} disabled={locked} />
             {itemsCap > 0 && <div className="ld-hint">At most {peso(itemsCap)}, the linked items&apos; total. A lower amount releases the difference.</div>}
             {err('amount')}
           </div>
           <div className="program-field">
-            <label htmlFor="ld-exp-date">Expense date</label>
+            <FormLabel htmlFor="ld-exp-date" required>Expense date</FormLabel>
             <input id="ld-exp-date" className="program-input" type="date" {...DATE_BOUNDS} value={form.expense_date} onChange={set('expense_date')} disabled={locked} />
             {err('expense_date')}
           </div>
           <div className="program-field">
-            <label htmlFor="ld-exp-payee">Payee <span className="ld-muted">optional</span></label>
+            <FormLabel htmlFor="ld-exp-payee" optional>Payee</FormLabel>
             <input id="ld-exp-payee" className="program-input" autoComplete="off" maxLength={255} value={form.payee} onChange={set('payee')} disabled={locked} />
           </div>
           <div className="program-field">
-            <label htmlFor="ld-exp-ref">Reference no. (OR / voucher) <span className="ld-muted">optional</span></label>
+            <FormLabel htmlFor="ld-exp-ref" optional>Reference no. (OR / voucher)</FormLabel>
             <input id="ld-exp-ref" className="program-input" autoComplete="off" maxLength={100} value={form.reference_no} onChange={set('reference_no')} disabled={locked} />
           </div>
 
@@ -495,12 +496,10 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
           <div className="program-field full">
             <FileField
               id="ld-exp-file"
-              label={<>
-                {editing ? 'Add or replace the receipt' : 'Receipt'}{' '}
-                {editing
-                  ? <span className="ld-muted">optional when a receipt is kept</span>
-                  : <span className="ld-required">{assistant ? 'required to submit' : 'required'}</span>}
-              </>}
+              label={editing ? 'Add or replace the receipt' : 'Receipt'}
+              required={!editing}
+              optional={editing}
+              note={editing ? 'Not needed when a receipt is kept.' : (assistant ? 'Needed to submit; a draft can be saved without it.' : null)}
               disabled={busy || saved?.uploaded}
               onPreparing={setPreparing}
               onChange={(prepared, problem) => {

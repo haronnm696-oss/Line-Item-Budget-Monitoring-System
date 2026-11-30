@@ -35,7 +35,7 @@ export default function ResearcherDashboard() {
     <div className="ld-page">
       <div className="pl-head">
         <div>
-          <PageTitle title="Budget information" readOnly />
+          <PageTitle title="Overview" readOnly />
           <ProjectLine picker={picker} project={data?.project ?? picker.project} />
         </div>
       </div>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FormLabel } from './FormField';
 import { changePassword } from '../api/profile';
 import { failureMessage } from '../lib/apiResult';
 import {
@@ -64,7 +65,7 @@ export default function ChangePasswordCard({ user, onChanged }) {
           const describedBy = [error ? `${id}-error` : null, hintId].filter(Boolean).join(' ') || undefined;
           return (
             <div className="program-field" key={key}>
-              <label htmlFor={id}>{label}</label>
+              <FormLabel htmlFor={id} required>{label}</FormLabel>
               <div className="profile-password-row">
                 <input
                   id={id}

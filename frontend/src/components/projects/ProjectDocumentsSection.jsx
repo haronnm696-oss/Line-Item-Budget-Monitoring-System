@@ -161,7 +161,7 @@ function UploadDialog({ projectId, onClose, onSaved }) {
       <form className="pu-form" onSubmit={submit} noValidate>
         {error && <div className="program-banner error" role="alert">{error}</div>}
         <div className="program-form-grid">
-          <Field id="pd-doc-type" label="Document type" error={errors.document_type}>
+          <Field id="pd-doc-type" label="Document type" required error={errors.document_type}>
             {(a11y) => (
               <select {...a11y} className="program-select" value={type} disabled={busy} onChange={(event) => { setType(event.target.value); setErrors({ ...errors, document_type: undefined }); }}>
                 <option value="">Choose a type</option>
@@ -173,6 +173,7 @@ function UploadDialog({ projectId, onClose, onSaved }) {
             <FileField
               id="pd-doc-file"
               label="File"
+              required
               disabled={busy}
               onPreparing={setPreparing}
               onChange={(prepared, problem) => { setFile(prepared); setErrors((current) => ({ ...current, file: problem ?? undefined })); }}

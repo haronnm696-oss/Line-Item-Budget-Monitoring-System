@@ -149,7 +149,7 @@ function SubmitLibDialog({ projectId, projectCode, lib, formB, onClose, onSaved 
         <p className="pu-hint lib-submit-counts">
           {lib.line_items} line {lib.line_items === 1 ? 'item' : 'items'} · PS {peso(sectionTotal(formB, 'PS'))} · MOOE {peso(sectionTotal(formB, 'MOOE'))}
         </p>
-        <Field id="lib-submit-note" label="Note to the Program Leader (optional)" error={errors.note}>
+        <Field id="lib-submit-note" label="Note to the Program Leader" optional error={errors.note}>
           {(a11y) => <textarea {...a11y} className="program-textarea" value={note} maxLength={2000} disabled={busy} placeholder="e.g. Based on the MOA signed on January 15, 2026." onChange={(event) => setNote(event.target.value)} />}
         </Field>
         <p className="pu-hint">You can't edit line items while the Program Leader reviews the LIB.</p>

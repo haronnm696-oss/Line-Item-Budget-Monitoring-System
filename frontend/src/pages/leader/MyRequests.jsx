@@ -97,7 +97,17 @@ export default function MyRequests() {
       {feedback && <div className={`program-banner ${feedback.tone}`} role="status" aria-live="polite">{feedback.text}</div>}
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
-        <LoadState state={list} loadingText="Loading requests…" emptyText="No budget requests yet." isEmpty={rows.length === 0}>
+        <LoadState
+          state={list}
+          loadingText="Loading requests…"
+          emptyText="No budget requests yet."
+          isEmpty={rows.length === 0}
+          emptyAction={picker.projectId && libApproved(picker.project) && (
+            <button type="button" className="program-btn primary" onClick={() => { setFeedback(null); setParams({ new: 'fund_release', tranche: '', edit: '' }); }}>
+              Submit budget request
+            </button>
+          )}
+        >
           <section className="program-card">
             <div className="program-scroll">
               <table className="program-table ld-table">

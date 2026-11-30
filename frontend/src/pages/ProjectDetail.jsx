@@ -64,8 +64,8 @@ function ProjectView({ data }) {
       </div>
 
       <div className="grid c2" style={{ marginBottom: 14 }}>
-        <LibTable title="Personnel Services (PS)" hint={`${peso(psAllocated)} allocated`} rows={ps} />
-        <LibTable title="Maintenance & Other Operating Expenses (MOOE)" hint={`${peso(mooeAllocated)} allocated`} rows={mooe} />
+        <LibTable title="Personal Services (PS)" hint={`${peso(psAllocated)} allocated`} rows={ps} />
+        <LibTable title="Maintenance and Other Operating Expenses (MOOE)" hint={`${peso(mooeAllocated)} allocated`} rows={mooe} />
       </div>
 
       <div className="panel">
@@ -75,14 +75,14 @@ function ProjectView({ data }) {
             <thead><tr><th></th><th className="r">Allocated</th><th className="r">Spent</th><th className="r">Remaining</th><th className="r">Utilization</th></tr></thead>
             <tbody>
               <tr>
-                <td className="mono-b">Personnel Services</td>
+                <td className="mono-b">Personal Services (PS)</td>
                 <td className="r num">{peso(psAllocated)}</td>
                 <td className="r num">{peso(psSpent)}</td>
                 <td className="r num">{peso(psAllocated - psSpent)}</td>
                 <td className="r num">{pct(psSpent, psAllocated)}</td>
               </tr>
               <tr>
-                <td className="mono-b">MOOE</td>
+                <td className="mono-b">Maintenance and Other Operating Expenses (MOOE)</td>
                 <td className="r num">{peso(mooeAllocated)}</td>
                 <td className="r num">{peso(mooeSpent)}</td>
                 <td className="r num">{peso(mooeAllocated - mooeSpent)}</td>

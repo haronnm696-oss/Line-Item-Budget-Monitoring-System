@@ -9,7 +9,7 @@ import ApprovalPanel from '../../components/program/ApprovalPanel';
 import MonthlyExpenseTrend from '../../components/program/MonthlyExpenseTrend';
 import PsMooeCard from '../../components/program/PsMooeCard';
 import Tip from '../../components/Tip';
-import { compactPeso, formatPct, peso } from '../../components/money';
+import { formatPct, peso } from '../../components/money';
 import { projectCardRows } from '../../lib/programOverview';
 
 function clampPct(value) {
@@ -146,8 +146,8 @@ export default function ProgramLeaderDashboard() {
   const oldestDays = Number(kpis.oldest_waiting_days) || 0;
   const monthlyExpenses = Array.isArray(data?.monthly_expenses) ? data.monthly_expenses : [];
 
-  const projectCount = data?.meta?.project_count ?? projects.length;
 
+  const projectCount = data?.meta?.project_count ?? projects.length;
   const projectRows = projectCardRows(projects);
   const isEmpty = Boolean(data) && projects.length === 0;
 
@@ -155,10 +155,9 @@ export default function ProgramLeaderDashboard() {
     <>
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Externally funded research</h1>
-          <p className="program-sub">
-            {projectCount} project{projectCount === 1 ? '' : 's'}
-          </p>
+          <h1 className="program-h1">Overview</h1>
+          <p className="program-sub">All projects</p>
+          <p className="program-sub pl-meta">{projectCount} project{projectCount === 1 ? '' : 's'}</p>
         </div>
 
         <div className="pl-head-actions">
@@ -379,7 +378,7 @@ export default function ProgramLeaderDashboard() {
                           Receipts <b>{formatPct(project.receipt_compliance_pct)}</b>
                         </span>
                       )}
-                      <span>{compactPeso(project.budget)}</span>
+                      <span>{peso(project.budget)}</span>
                     </div>
                   </li>
                 ))}
@@ -424,7 +423,7 @@ export default function ProgramLeaderDashboard() {
                       </div>
                       <div className="pl-fund-meta">
                         <span>{formatPct(source.released_pct)} released</span>
-                        <b><AnimatedNumber value={source.allocated} format={compactPeso} /></b>
+                        <b><AnimatedNumber value={source.allocated} format={peso} /></b>
                       </div>
                     </div>
                   ))}

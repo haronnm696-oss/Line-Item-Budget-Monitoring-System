@@ -5,7 +5,7 @@ import { peso } from '../money';
 /**
  * Verification queue rows: reference, description, amount, documents, who
  * approved it, and "Review" when this user may verify (otherwise the
- * reason). Verify / Reject live only in the side panel (FinanceRecordPanel),
+ * reason). Verify / Return live only in the side panel (FinanceRecordPanel),
  * so the receipts are seen first. `onOpen` opens the panel. `showStage` =
  * false hides the status pill (a tab that holds one status says it).
  */

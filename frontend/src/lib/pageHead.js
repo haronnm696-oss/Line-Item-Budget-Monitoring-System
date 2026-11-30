@@ -5,7 +5,7 @@ export function isReadOnlyRole(roleCode) {
   return roleCode === 'RES';
 }
 
-/** Finance/Admin calls the page "Transaction history" (its sidebar label); others keep "Transactions". */
-export function transactionsTitle(roleCode) {
-  return roleCode === 'FIN' ? 'Transaction history' : 'Transactions';
+/** One name for one page: "Transactions" for every role (Finance/Admin's old "Transaction history" too). */
+export function transactionsTitle() {
+  return 'Transactions';
 }
