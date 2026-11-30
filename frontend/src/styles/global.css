@@ -3460,6 +3460,32 @@ select.signin-input:disabled{
 .ps-formb{border:1px solid #E6DED3;border-radius:10px;padding:12px 14px 14px;margin:0;min-width:0}
 .ps-formb legend{padding:0 6px;font-weight:600;font-size:14px;color:#2A2222}
 .ps-formb legend .pu-hint{font-weight:400}
+/* New project / Edit project details (ProjectSetup.jsx ProjectFormDialog) */
+.ps-section{display:flex;flex-direction:column;gap:10px;min-width:0}
+.ps-section-head{display:flex;align-items:center;gap:10px;margin:0}
+.ps-step{
+  flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;
+  background:var(--pg-brand);color:#fff;font-size:12px;font-weight:700;line-height:1;
+}
+.ps-section-label{flex:none;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--pg-brand)}
+.ps-section-rule{flex:1;height:1px;background:var(--pg-border)}
+.ps-muted{color:var(--pg-muted);font-weight:400}
+.ps-counterpart{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:2px;
+  padding:10px 14px;border-radius:10px;background:#FBF7F2;border:1px solid var(--pg-border);font-size:13px;color:var(--pg-ink);
+}
+.ps-counterpart b{font-weight:700;font-variant-numeric:tabular-nums}
+.ps-over{margin:2px 0 0}
+.ps-more{border:1px solid var(--pg-border);border-radius:10px;min-width:0}
+.ps-more-toggle{
+  display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;width:100%;min-height:44px;padding:10px 14px;
+  background:none;border:0;border-radius:10px;text-align:left;cursor:pointer;font:inherit;font-size:13px;color:var(--pg-ink);
+}
+.ps-more-toggle:focus-visible{outline:2px solid var(--pg-brand);outline-offset:2px}
+.ps-more-chevron{width:12px;color:var(--pg-muted)}
+.ps-more-title{font-weight:600}
+.ps-more-toggle .ps-muted{font-size:12px}
+.ps-more-body{display:flex;flex-direction:column;gap:14px;padding:4px 14px 14px}
 .ps-check{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:400;cursor:pointer}
 .ps-check input{width:18px;height:18px}
 .pu-confirm{margin:0;font-size:14px;color:#2B2023}

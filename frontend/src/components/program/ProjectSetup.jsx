@@ -13,6 +13,7 @@ import {
 } from '../../lib/lineItemForm';
 import { leadingCountHint } from '../../lib/lineItemComputation';
 import { durationInWords, grantFieldError, periodErrors } from '../../lib/projectAgreement';
+import { counterpartPreview, moreDetailsFilled, visibleErrors } from '../../lib/projectForm';
 import { amountFromPercent, percentError, percentFromAmount } from '../../lib/releasePlan';
 import { moneyError, moneyNumber, moneyText } from '../../lib/moneyInput';
 import { DATE_BOUNDS, dateRangeError } from '../../lib/dateRange';
@@ -143,7 +144,7 @@ const FORM_B_SIGNATORIES = [
   ['approved_by', 'Approved'],
 ];
 const MOA_FIELDS = ['moa_number', 'moa_date', 'rd_committee_approved_date', 'fund_source'];
-const GRANT_LABEL = 'Grant from the funder (per MOA) (₱)';
+const GRANT_LABEL = 'Grant from the funder (₱)';
 const MOA_LIMITS = { moa_number: 100, fund_source: 255 };
 const FORM_B_FIELDS = ['implementing_agency_name', 'monitoring_agency', ...FORM_B_SIGNATORIES.flatMap(([prefix]) => [`${prefix}_name`, `${prefix}_position`])];
 /**
@@ -159,7 +160,18 @@ const PR_SIGNATORIES = [
 const PR_FIELDS = PR_SIGNATORIES.flatMap(([prefix, , named]) => [...(named ? [`${prefix}_name`] : []), `${prefix}_position`]);
 const PRINT_FIELDS = [...FORM_B_FIELDS, ...PR_FIELDS];
 
-const PROJECT_SAVE_ERROR = 'The project could not be saved. Please try again; if it keeps failing, tell the system administrator.';
+/** A numbered section heading: small numbered circle, uppercase label, divider line. */
+function SectionHead({ id, step, children }) {
+  return (
+    <h3 className="ps-section-head" id={id}>
+      <span className="ps-step" aria-hidden="true">{step}</span>
+      <span className="ps-section-label">{children}</span>
+      <span className="ps-section-rule" aria-hidden="true" />
+    </h3>
+  );
+}
+
+const PROJECT_SAVE_ERROR ='The project could not be saved. Please try again; if it keeps failing, tell the system administrator.';
 
 export function ProjectFormDialog({ mode, projectId = null, setup = null, onClose, onSaved }) {
   const creating = mode === 'create';
@@ -181,16 +193,30 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
     ...Object.fromEntries(FORM_B_FIELDS.map((key) => [key, setup?.form_b?.[key] ?? ''])),
     ...Object.fromEntries(PR_FIELDS.map((key) => [key, setup?.purchase_request?.[key] ?? ''])),
   });
-  const [local, setLocal] = useState({});
+  // Field errors show only after the first Create project / Save click, then live.
+  const [submitted, setSubmitted] = useState(false);
+  // Fields changed since the last save: their server error is hidden.
+  const [edited, setEdited] = useState({});
   const { busy, error, serverErrors, save } = useSave(onSaved, { failText: PROJECT_SAVE_ERROR });
-  const errors = { ...serverErrors, ...local };
   // The LIB was checked against these two: locked while Submitted / Approved (lib/libStatus.js).
   const moneyLock = moneyLockHint(setup?.lib);
+  const errors = visibleErrors({ submitted, local: submitted ? validate() : {}, server: serverErrors, edited });
   const duration = durationInWords(form.start_date, form.end_date);
-  const set = (key) => (event) => { setForm({ ...form, [key]: event.target.value }); setLocal({ ...local, [key]: undefined }); };
+  const counterpart = counterpartPreview(form.total_approved_budget, form.funding_agency_amount);
+  const moreKeys = ['funder_reference', ...MOA_FIELDS, ...(creating ? [] : PRINT_FIELDS)];
+  // "More details" starts open in Edit when a field inside is already filled.
+  const [moreOpen, setMoreOpen] = useState(() => moreDetailsFilled(form, {}, moreKeys));
+  const moreShown = moreOpen || moreDetailsFilled(form, errors, moreKeys);
+  const leaderRows = leaderChoices(leaders, {
+    projectId,
+    selectedId: form.project_leader_id,
+    projectActive: endDateActive(form.end_date, todayInManila()),
+  });
+  const someLeaderGreyed = leaderRows.some((leader) => leader.disabled);
+  const set = (key) => (event) => { setForm({ ...form, [key]: event.target.value }); setEdited({ ...edited, [key]: true }); };
 
-  function submit(event) {
-    event.preventDefault();
+  /** The dialog's own checks (the server checks again). */
+  function validate() {
     const next = {};
     if (creating && !form.title.trim()) next.title = 'Enter the project title.';
     if (creating && !form.code.trim()) next.code = 'Enter the project code.';
@@ -217,8 +243,14 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
     for (const key of PRINT_FIELDS) {
       if (String(form[key] ?? '').trim().length > 255) next[key] = 'Use 255 characters or fewer.';
     }
-    setLocal(next);
-    if (Object.keys(next).length) return;
+    return next;
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    setSubmitted(true);
+    if (Object.keys(validate()).length) return;
+    setEdited({});
 
     const body = {
       funding_agency_id: Number(form.funding_agency_id),
@@ -256,84 +288,125 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
       <form className="pu-form" onSubmit={submit} noValidate>
         {error && <div className="program-banner error" role="alert">{error}</div>}
         {options.status === 'error' && <div className="program-banner error" role="alert">Could not load funders and Project Leaders. Close and try again.</div>}
-        <div className="program-form-grid">
-          {creating && text('title', 'Project title', 'text', { full: true, required: true })}
-          {creating && text('code', 'Project code', 'text', { required: true, hint: 'For example RP-2026-010' })}
-          <Field id="ps-funding_agency_id" label="Funder" required error={errors.funding_agency_id}>
-            {(a11y) => (
-              <select {...a11y} className="program-select" value={form.funding_agency_id} disabled={busy || options.status !== 'ready'} onChange={set('funding_agency_id')}>
-                <option value="">{options.status === 'loading' ? 'Loading…' : 'Choose a funder'}</option>
-                {funders.map((funder) => <option key={funder.id} value={funder.id}>{funder.acronym ? `${funder.acronym} · ${funder.name}` : funder.name}</option>)}
-              </select>
-            )}
-          </Field>
-          {text('funder_reference', 'Funder reference', 'text', { optional: true })}
-          {text('start_date', 'Start date', 'date', { required: true })}
-          {text('end_date', 'End date', 'date', { required: true, hint: duration ? `Duration: ${duration}` : 'After the start date.' })}
-          {text('total_approved_budget', 'Total budget (₱)', 'money', moneyLock ? { locked: true, hint: moneyLock } : { required: true, hint: 'For example 3,178,376.00' })}
-          {text('funding_agency_amount', GRANT_LABEL, 'money', moneyLock ? { locked: true, hint: moneyLock } : {
-            required: true,
-            hint: 'For example 2,000,000.00. Releases are planned as parts of this amount.',
-          })}
-          <Field id="ps-project_leader_id" label="Project Leader" required error={errors.project_leader_id} hint="A Project Leader leads one active project at a time; people who already lead one are greyed.">
-            {(a11y) => (
-              <select {...a11y} className="program-select" value={form.project_leader_id} disabled={busy || options.status !== 'ready'} onChange={set('project_leader_id')}>
-                <option value="">{options.status === 'loading' ? 'Loading…' : 'Choose a Project Leader'}</option>
-                {/* One active project per Project Leader: people leading another active project are greyed, with it. */}
-                {leaderChoices(leaders, {
-                  projectId,
-                  selectedId: form.project_leader_id,
-                  projectActive: endDateActive(form.end_date, todayInManila()),
-                }).map((leader) => (
-                  <option key={leader.id} value={leader.id} disabled={leader.disabled}>{leader.label}</option>
-                ))}
-              </select>
-            )}
-          </Field>
-        </div>
-        <fieldset className="ps-formb">
-          <legend>Memorandum of Agreement <span className="pu-hint">(optional)</span></legend>
+        <section className="ps-section" aria-labelledby="ps-sec-project">
+          <SectionHead id="ps-sec-project" step={1}>Project</SectionHead>
           <div className="program-form-grid">
-            {text('moa_number', 'MOA number')}
-            {text('moa_date', 'MOA date', 'date')}
-            {text('rd_committee_approved_date', "Approved by the funder's R&D committee", 'date')}
-            {text('fund_source', 'Fund source', 'text', { full: true, hint: 'For example MOST-BARMM GAAB 2024 Program Funds. Printed on Form B as "Chargeable against …".' })}
+            {creating && text('title', 'Project title', 'text', { full: true, required: true })}
+            {creating && text('code', 'Project code', 'text', { required: true, hint: 'For example RP-2026-010' })}
+            <Field
+              id="ps-project_leader_id"
+              label="Project Leader"
+              required
+              full={!creating}
+              error={errors.project_leader_id}
+              hint={someLeaderGreyed ? 'A Project Leader leads one active project at a time; people who already lead one are greyed.' : undefined}
+            >
+              {(a11y) => (
+                <select {...a11y} className="program-select" value={form.project_leader_id} disabled={busy || options.status !== 'ready'} onChange={set('project_leader_id')}>
+                  <option value="">{options.status === 'loading' ? 'Loading…' : 'Choose a Project Leader'}</option>
+                  {/* One active project per Project Leader: people leading another active project are greyed, with it. */}
+                  {leaderRows.map((leader) => (
+                    <option key={leader.id} value={leader.id} disabled={leader.disabled}>{leader.label}</option>
+                  ))}
+                </select>
+              )}
+            </Field>
           </div>
-        </fieldset>
-        {!creating && (
-          <fieldset className="ps-formb">
-            <legend>Printed on Form B <span className="pu-hint">(optional)</span></legend>
-            <div className="program-form-grid">
-              {text('implementing_agency_name', 'Implementing Agency', 'text', {
-                full: true,
-                hint: `For example MSU-Main. Leave blank to print ${setup?.labels?.implementing_agency || 'the default implementing agency'}.`,
-              })}
-              {text('monitoring_agency', 'Monitoring agency', 'text', { full: true, hint: "Leave blank to print the funder's name." })}
-              {FORM_B_SIGNATORIES.map(([prefix, label]) => (
-                <Fragment key={prefix}>
-                  {text(`${prefix}_name`, `${label}: name`)}
-                  {text(`${prefix}_position`, `${label}: position`)}
-                </Fragment>
-              ))}
+        </section>
+
+        <section className="ps-section" aria-labelledby="ps-sec-funding">
+          <SectionHead id="ps-sec-funding" step={2}>Funding</SectionHead>
+          <div className="program-form-grid">
+            <Field id="ps-funding_agency_id" label="Funder" required full error={errors.funding_agency_id}>
+              {(a11y) => (
+                <select {...a11y} className="program-select" value={form.funding_agency_id} disabled={busy || options.status !== 'ready'} onChange={set('funding_agency_id')}>
+                  <option value="">{options.status === 'loading' ? 'Loading…' : 'Choose a funder'}</option>
+                  {funders.map((funder) => <option key={funder.id} value={funder.id}>{funder.acronym ? `${funder.acronym} · ${funder.name}` : funder.name}</option>)}
+                </select>
+              )}
+            </Field>
+            {text('total_approved_budget', 'Total budget (₱)', 'money', moneyLock ? { locked: true, hint: moneyLock } : { required: true })}
+            {text('funding_agency_amount', GRANT_LABEL, 'money', moneyLock ? { locked: true, hint: moneyLock } : { required: true, hint: 'Per the MOA.' })}
+          </div>
+          <div aria-live="polite">
+            {counterpart && !counterpart.over && (
+              <div className="ps-counterpart" role="status">
+                <span>MSU counterpart <span className="ps-muted">(computed)</span></span>
+                <b>{peso(counterpart.amount)}</b>
+              </div>
+            )}
+            {counterpart?.over && !errors.funding_agency_amount && (
+              <p className="program-error ps-over"><span aria-hidden="true">⚠ </span>Grant is more than the total budget</p>
+            )}
+          </div>
+        </section>
+
+        <section className="ps-section" aria-labelledby="ps-sec-schedule">
+          <SectionHead id="ps-sec-schedule" step={3}>Schedule</SectionHead>
+          <div className="program-form-grid">
+            {text('start_date', 'Start date', 'date', { required: true })}
+            {text('end_date', 'End date', 'date', { required: true, hint: duration ? `Duration: ${duration}` : 'After the start date.' })}
+          </div>
+        </section>
+
+        <section className="ps-more">
+          <button
+            type="button"
+            className="ps-more-toggle"
+            aria-expanded={moreShown}
+            aria-controls="ps-more-body"
+            onClick={() => setMoreOpen(!moreShown)}
+          >
+            <span className="ps-more-chevron" aria-hidden="true">{moreShown ? '▾' : '▸'}</span>
+            <span className="ps-more-title">More details</span>
+            <span className="ps-muted">Funder reference, MOA number and date, R&amp;D committee date, fund source — optional</span>
+          </button>
+          {moreShown && (
+            <div className="ps-more-body" id="ps-more-body">
+              <div className="program-form-grid">
+                {text('funder_reference', 'Funder reference', 'text', { full: true })}
+                {text('moa_number', 'MOA number')}
+                {text('moa_date', 'MOA date', 'date')}
+                {text('rd_committee_approved_date', "Approved by the funder's R&D committee", 'date')}
+                {text('fund_source', 'Fund source', 'text', { full: true, hint: 'For example MOST-BARMM GAAB 2024 Program Funds. Printed on Form B as "Chargeable against …".' })}
+              </div>
+              {!creating && (
+                <fieldset className="ps-formb">
+                  <legend>Printed on Form B <span className="pu-hint">(optional)</span></legend>
+                  <div className="program-form-grid">
+                    {text('implementing_agency_name', 'Implementing Agency', 'text', {
+                      full: true,
+                      hint: `For example MSU-Main. Leave blank to print ${setup?.labels?.implementing_agency || 'the default implementing agency'}.`,
+                    })}
+                    {text('monitoring_agency', 'Monitoring agency', 'text', { full: true, hint: "Leave blank to print the funder's name." })}
+                    {FORM_B_SIGNATORIES.map(([prefix, label]) => (
+                      <Fragment key={prefix}>
+                        {text(`${prefix}_name`, `${label}: name`)}
+                        {text(`${prefix}_position`, `${label}: position`)}
+                      </Fragment>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              {!creating && (
+                <fieldset className="ps-formb">
+                  <legend>Printed on purchase requests <span className="pu-hint">(optional)</span></legend>
+                  <p className="pu-hint">Requested by always prints the project's Project Leader. Names and positions print under blank signature lines; blank ones stay blank.</p>
+                  <div className="program-form-grid">
+                    {PR_SIGNATORIES.map(([prefix, label, named]) => (
+                      <Fragment key={prefix}>
+                        {named
+                          ? text(`${prefix}_name`, `${label}: name`)
+                          : <Field id={`ps-${prefix}_name`} label={`${label}: name`} hint="The Project Leader chosen above">{(a11y) => <input {...a11y} className="program-input" value={leaders.find((leader) => String(leader.id) === String(form.project_leader_id))?.name ?? ''} readOnly disabled />}</Field>}
+                        {text(`${prefix}_position`, `${label}: position`)}
+                      </Fragment>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
             </div>
-          </fieldset>
-        )}
-        {!creating && (
-          <fieldset className="ps-formb">
-            <legend>Printed on purchase requests <span className="pu-hint">(optional)</span></legend>
-            <p className="pu-hint">Requested by always prints the project's Project Leader. Names and positions print under blank signature lines; blank ones stay blank.</p>
-            <div className="program-form-grid">
-              {PR_SIGNATORIES.map(([prefix, label, named]) => (
-                <Fragment key={prefix}>
-                  {named
-                    ? text(`${prefix}_name`, `${label}: name`)
-                    : <Field id={`ps-${prefix}_name`} label={`${label}: name`} hint="The Project Leader chosen above">{(a11y) => <input {...a11y} className="program-input" value={leaders.find((leader) => String(leader.id) === String(form.project_leader_id))?.name ?? ''} readOnly disabled />}</Field>}
-                  {text(`${prefix}_position`, `${label}: position`)}
-                </Fragment>
-              ))}
-            </div>
-          </fieldset>
-        )}
+          )}
+        </section>
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : creating ? 'Create project' : 'Save details'}</button>
