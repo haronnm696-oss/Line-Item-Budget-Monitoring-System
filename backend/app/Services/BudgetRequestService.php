@@ -37,6 +37,8 @@ class BudgetRequestService
         'liquidation' => 'liquidation',
     ];
 
+    public const LIQUIDATION_RELEASE_REQUIRED = 'Choose the release this liquidation is for.';
+
     public function __construct(private ProjectFinancialService $financials)
     {
     }
@@ -274,6 +276,10 @@ class BudgetRequestService
         }
 
         $trancheId = $data['project_tranche_id'] ?? null;
+        // Once funds have been released, a liquidation names the release it liquidates.
+        if (! $trancheId && ProjectTranche::query()->where('project_id', $project->id)->where('status', 'released')->exists()) {
+            throw ValidationException::withMessages(['project_tranche_id' => [self::LIQUIDATION_RELEASE_REQUIRED]]);
+        }
         if ($trancheId && ! ProjectTranche::query()->where('project_id', $project->id)->whereKey($trancheId)->exists()) {
             throw ValidationException::withMessages(['project_tranche_id' => ['Choose a release of this project.']]);
         }

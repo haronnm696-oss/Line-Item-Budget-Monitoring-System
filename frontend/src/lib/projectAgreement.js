@@ -1,5 +1,6 @@
 import { DATE_RANGE_ERROR, inDateRange } from './dateRange.js';
 import { numberWords } from './lineItemComputation.js';
+import { moneyError, moneyNumber } from './moneyInput.js';
 
 /*
  * Project set-up from the Memorandum of Agreement (MOA): the project period
@@ -56,6 +57,23 @@ export function periodErrors(start, end) {
   else if (!inDateRange(end)) errors.end_date = DATE_RANGE_ERROR;
   else if (start && !errors.start_date && end <= start) errors.end_date = 'The end date must be after the start date.';
   return errors;
+}
+
+/** Shown on the project page when an older project has no grant (funder_grant null). */
+export const GRANT_NOT_ENTERED = 'MOA grant not entered';
+
+/**
+ * The required "Grant from the funder (per MOA)" field: '' when fine.
+ * `budget` (text) is the total budget to stay within, or null to skip that check.
+ */
+export function grantFieldError(value, budget = null) {
+  if (String(value ?? '').trim() === '') return 'Enter the grant from the funder (per MOA).';
+  const error = moneyError(value, { positive: true });
+  if (error) return error;
+  if (budget != null && !moneyError(budget) && moneyNumber(value) > moneyNumber(budget) + 0.001) {
+    return `The grant amount cannot be more than the total budget (₱${moneyNumber(budget).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`;
+  }
+  return '';
 }
 
 /**

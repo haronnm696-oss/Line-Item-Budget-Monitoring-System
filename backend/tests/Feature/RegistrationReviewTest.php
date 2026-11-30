@@ -232,8 +232,20 @@ class RegistrationReviewTest extends TestCase
         $this->assertSame(0, $other->notifications()->count());
 
         $row = $this->actingAs($leaderA)->getJson('/api/notifications')->assertOk()->json('notifications.0');
-        $this->assertSame('New account request: Nora Applicant, College of Natural Sciences and Mathematics', $row['message']);
+        // The body no longer repeats the title: "{name}, {college}".
+        $this->assertSame('New account request', $row['title']);
+        $this->assertSame('Nora Applicant, College of Natural Sciences and Mathematics', $row['message']);
+        $this->assertSame('Nora Applicant, College of Natural Sciences and Mathematics',
+            $leaderA->notifications()->where('type', NewRegistrationPendingNotification::class)->first()->data['message']);
         $this->assertSame(['type' => 'registration', 'id' => $applicant->id], $row['record']);
+
+        // An older stored one ("New account request: …") shows without the repeated title.
+        $leaderB->notifications()->update(['data' => json_encode([
+            'kind' => 'registration', 'event' => 'submitted', 'title' => 'New account request',
+            'message' => 'New account request: Old Applicant, CNSM', 'registration_user_id' => $applicant->id,
+        ])]);
+        $this->assertSame('Old Applicant, CNSM', $this->actingAs($leaderB)->getJson('/api/notifications')->json('notifications.0.message'));
+        $this->actingAs($leaderA);
 
         $this->actingAs($leaderA)->getJson('/api/program/registrations/count')->assertOk()->assertJsonPath('counts.pending', 1);
         $this->actingAs($leaderA)->getJson('/api/program/registrations')->assertOk()->assertJsonPath('counts.pending', 1);

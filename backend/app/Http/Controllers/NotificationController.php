@@ -57,7 +57,7 @@ class NotificationController extends Controller
             'kind' => $data['kind'] ?? null,
             'event' => $data['event'] ?? null,
             'title' => $data['title'] ?? 'Notification',
-            'message' => $data['message'] ?? '',
+            'message' => $this->message($data),
             'link' => $data['link'] ?? null,
             // The record it is about, so the bell can open it ({type, id} or null).
             'project_id' => isset($data['project_id']) ? (int) $data['project_id'] : null,
@@ -65,6 +65,22 @@ class NotificationController extends Controller
             'read' => $notification->read_at !== null,
             'created_at' => $notification->created_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * The body. Older "New account request" notifications were stored as
+     * "New account request: {name}, {college}"; the title already says it,
+     * so the prefix is dropped (stored data is unchanged).
+     */
+    private function message(array $data): string
+    {
+        $message = (string) ($data['message'] ?? '');
+        $prefix = 'New account request: ';
+        if (($data['kind'] ?? null) === 'registration' && str_starts_with($message, $prefix)) {
+            return substr($message, strlen($prefix));
+        }
+
+        return $message;
     }
 
     private function record(array $data): ?array

@@ -47,18 +47,18 @@ class FormInsertsTest extends TestCase
     {
         $this->actingAs($this->programLeader);
 
-        // New project (ProjectFormDialog): MOA fields and the grant left blank.
+        // New project (ProjectFormDialog): the optional MOA fields left blank; the grant is required.
         $projectId = $this->postJson('/api/program/projects', [
             'title' => 'Seaweed Value Chain', 'code' => 'RP-2026-030',
             'funding_agency_id' => $this->project->funding_agency_id, 'funder_reference' => null,
             'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
             'total_approved_budget' => '3,178,376.00', 'project_leader_id' => $this->freeLeader()->id,
             'moa_number' => null, 'moa_date' => null, 'rd_committee_approved_date' => null, 'fund_source' => null,
-            'funding_agency_amount' => null,
+            'funding_agency_amount' => '3,178,376.00',
         ])->assertCreated()->json('project.id');
         $project = Project::findOrFail($projectId);
         $this->assertSame('0.00', (string) $project->implementing_agency_counterpart);
-        $this->assertSame('0.00', (string) $project->funding_agency_amount);
+        $this->assertSame('3178376.00', (string) $project->funding_agency_amount);
         $this->assertSame('3178376.00', (string) $project->total_approved_budget);
 
         $this->assertSame(Project::LIB_DRAFT, $project->lib_status);

@@ -4,7 +4,9 @@ import { ENDPOINTS } from '../../api/endpoints';
 import { errorText, fetchDocuments, fieldErrors, resubmitBudgetRequest, submitBudgetRequest } from '../../api/leader';
 import { useAuth } from '../../context/AuthContext';
 import { useApiData } from '../../lib/useApiData';
-import { documentsAfter, initialForm, pendingTrancheIds, releaseBlocksSend, releaseField, requestFields } from '../../lib/budgetRequestForm';
+import {
+  LIQUIDATION_RELEASE_REQUIRED, documentsAfter, initialForm, liquidationNeedsRelease, pendingTrancheIds, releaseBlocksSend, releaseField, requestFields,
+} from '../../lib/budgetRequestForm';
 import { peso } from '../money';
 import { formatDate } from '../../lib/datetime';
 import { requestFormWarning } from '../../lib/releasePlan';
@@ -59,6 +61,8 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
   const { unreleased } = releases;
   // No releases scheduled: fund release and liquidation wait for the Program Leader.
   const blockedByReleases = releaseBlocksSend(type, releases);
+  // A liquidation names its release once anything has been released.
+  const releaseRequired = type === 'liquidation' && liquidationNeedsRelease(releases);
   // A reminder, not a block: an earlier released release has no approved liquidation.
   const liquidationWarning = requestFormWarning(type, tranches.data?.summary);
   const lineItems = balancing.data?.line_items ?? [];
@@ -85,6 +89,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
       if (parseMoney(amount).error) next.amount = parseMoney(amount).error;
       else if (!(moneyNumber(amount) > 0)) next.amount = 'Enter the amount liquidated.';
       if (documentCount === 0) next.files = 'Attach at least one supporting document.';
+      if (releaseRequired && !trancheId) next.project_tranche_id = LIQUIDATION_RELEASE_REQUIRED;
     }
     return next;
   }
@@ -276,11 +281,20 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
               {err('amount')}
             </div>
             <div className="program-field">
-              <label htmlFor="ld-liq-tranche">Release <span className="ld-muted">optional</span></label>
-              <select id="ld-liq-tranche" className="program-select" value={trancheId} onChange={set('trancheId')} disabled={busy || loadingOptions || releases.state === 'none'}>
-                <option value="">{releases.state === 'none' ? releases.placeholder : 'None'}</option>
+              <label htmlFor="ld-liq-tranche">Release {releaseRequired ? <span className="ld-required">required</span> : <span className="ld-muted">optional</span>}</label>
+              <select
+                id="ld-liq-tranche"
+                className="program-select"
+                value={trancheId}
+                onChange={set('trancheId')}
+                disabled={busy || loadingOptions || releases.state === 'none'}
+                aria-required={releaseRequired || undefined}
+                aria-invalid={Boolean(errors.project_tranche_id) || undefined}
+              >
+                <option value="">{releases.state === 'none' ? releases.placeholder : releaseRequired ? 'Choose a release' : 'None'}</option>
                 {releases.releases.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </select>
+              {err('project_tranche_id')}
             </div>
           </div>
         )}

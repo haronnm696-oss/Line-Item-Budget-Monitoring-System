@@ -163,7 +163,8 @@ class ProgramUserController extends Controller
     {
         $request->merge([
             'email' => strtolower(trim((string) $request->input('email'))),
-            'employee_id' => strtoupper(trim((string) $request->input('employee_id'))),
+            // Add user no longer asks for it; the column and older values stay.
+            'employee_id' => strtoupper(trim((string) $request->input('employee_id'))) ?: null,
         ]);
 
         $data = AcademicUnits::validateRequest($request, [
@@ -173,7 +174,7 @@ class ProgramUserController extends Controller
                 'required', 'email:rfc', 'max:255',
                 'unique:users,email',
             ],
-            'employee_id' => ['required', 'string', 'max:255', 'regex:/^MSU-\d{5}$/i', 'unique:users,employee_id'],
+            'employee_id' => ['nullable', 'string', 'max:255', 'regex:/^MSU-\d{5}$/i', 'unique:users,employee_id'],
             'position' => ['required', 'string', 'max:255'],
             'contact_number' => User::contactNumberRules(),
             'role' => ['bail', 'required', 'string', 'not_in:program-leader', Rule::in(ProgramUserService::ASSIGNABLE_ROLES)],

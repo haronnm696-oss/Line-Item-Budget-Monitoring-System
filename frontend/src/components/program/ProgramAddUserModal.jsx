@@ -14,7 +14,6 @@ export default function ProgramAddUserModal({ open, busy = false, error = '', on
     firstName: '',
     lastName: '',
     email: '',
-    empId: '',
     position: '',
     college: '',
     department: '',
@@ -35,16 +34,12 @@ export default function ProgramAddUserModal({ open, busy = false, error = '', on
     event.preventDefault();
     setLocalError('');
 
-    if (!form.firstName || !form.lastName || !form.email || !form.empId || !form.position || !form.role) {
-      setLocalError('First name, last name, email, employee ID, position and role are required.');
+    if (!form.firstName || !form.lastName || !form.email || !form.position || !form.role) {
+      setLocalError('First name, last name, email, position and role are required.');
       return;
     }
     if (!isEmailFormat(form.email.trim())) {
       setLocalError('Enter a valid email address.');
-      return;
-    }
-    if (!/^MSU-\d{5}$/i.test(form.empId.trim())) {
-      setLocalError('Employee ID must be in format MSU-XXXXX (e.g., MSU-09999).');
       return;
     }
     if (units.status !== 'ready') {
@@ -67,7 +62,6 @@ export default function ProgramAddUserModal({ open, busy = false, error = '', on
       first_name: form.firstName.trim(),
       last_name: form.lastName.trim(),
       email: form.email.trim().toLowerCase(),
-      employee_id: form.empId.trim().toUpperCase(),
       position: form.position.trim(),
       ...(units.status === 'ready' ? academicUnitPayload(form, units.data) : {}),
       contact_number: form.contactNumber || null,
@@ -99,10 +93,6 @@ export default function ProgramAddUserModal({ open, busy = false, error = '', on
             <div className="program-field">
               <label htmlFor="pu-email">Email address</label>
               <input id="pu-email" className="program-input" type="email" value={form.email} disabled={busy} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="name@example.com" autoComplete="email" />
-            </div>
-            <div className="program-field">
-              <label htmlFor="pu-emp">Employee ID</label>
-              <input id="pu-emp" className="program-input" value={form.empId} disabled={busy} onChange={(event) => setForm({ ...form, empId: event.target.value })} placeholder="MSU-09999" autoComplete="off" />
             </div>
             <div className="program-field">
               <label htmlFor="pu-position">Position</label>

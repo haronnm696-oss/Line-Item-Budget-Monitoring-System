@@ -227,6 +227,9 @@ export const ENDPOINTS = {
   logout: '/api/logout',
   me: '/api/me',
   profileAvatar: '/api/profile/avatar',
+  // POST { current_password, password, password_confirmation } -> 200 { message }
+  //   | 422 errors.current_password ("Your current password is incorrect.") / errors.password
+  profilePassword: '/api/profile/password',
   // Password reset by emailed 6-digit code:
   //   POST forgot-password        { email }                 -> 202 { message, code_expires_in, resend_in } (same for any address)
   //   POST forgot-password/verify { email, code }           -> { reset_token, expires_in } | 422 errors.code "Invalid or expired code"

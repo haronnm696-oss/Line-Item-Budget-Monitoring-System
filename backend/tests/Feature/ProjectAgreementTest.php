@@ -43,7 +43,7 @@ class ProjectAgreementTest extends TestCase
             'title' => 'Seaweed Value Chain', 'code' => 'RP-2026-010',
             'funding_agency_id' => $this->project->funding_agency_id,
             'start_date' => '2026-01-01', 'end_date' => '2026-12-31', 'total_approved_budget' => 750000,
-            'project_leader_id' => $this->freeLeader()->id,
+            'funding_agency_amount' => 750000, 'project_leader_id' => $this->freeLeader()->id,
         ], $overrides);
     }
 

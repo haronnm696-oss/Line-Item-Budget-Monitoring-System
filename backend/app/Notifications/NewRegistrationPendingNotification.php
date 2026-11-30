@@ -35,7 +35,8 @@ class NewRegistrationPendingNotification extends Notification
             'kind' => 'registration',
             'event' => 'submitted',
             'title' => 'New account request',
-            'message' => 'New account request: ' . $this->user->name . ', ' . $unit,
+            // The title already says "New account request": the body is "{name}, {college}".
+            'message' => $this->user->name . ', ' . $unit,
             'link' => '/program-users?review=' . $this->user->id,
             'registration_user_id' => (int) $this->user->id,
         ];

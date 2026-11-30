@@ -341,11 +341,18 @@ class DashboardService
 
         $monthsElapsed = max(0.1, $elapsedDays / 30.44);
 
+        // Same rule as the Program Leader's project health (one helper).
+        $awaitingRelease = ProgramDashboardService::awaitingRelease(
+            ProgramDashboardService::releasedAmount($project),
+            ProgramDashboardService::hasOverdueRelease($project, $today)
+        );
+
         [$status, $label, $tone, $message] = $this->burnStatus(
             $start,
             $budget,
             $spent,
-            $variance
+            $variance,
+            $awaitingRelease
         );
 
         return [
@@ -424,7 +431,8 @@ class DashboardService
         $start,
         float $budget,
         float $spent,
-        float $variance
+        float $variance,
+        bool $awaitingRelease = false
     ): array {
         if ($start->isFuture()) {
             return [
@@ -432,6 +440,16 @@ class DashboardService
                 'Not Started',
                 'neutral',
                 'The project has not started yet; burn rate will appear once implementation begins.',
+            ];
+        }
+
+        // Nothing released and no release overdue: neutral, never Under-spending.
+        if ($awaitingRelease) {
+            return [
+                'awaiting_release',
+                ProgramDashboardService::AWAITING_RELEASE,
+                'neutral',
+                ProgramDashboardService::AWAITING_RELEASE_REASON,
             ];
         }
 

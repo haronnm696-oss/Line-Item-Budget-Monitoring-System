@@ -39,6 +39,8 @@ class ProgramProjectSetupController extends Controller
             'funding_agency_id' => ['required', 'integer', 'exists:funding_agencies,id'],
             'funder_reference' => ['nullable', 'string', 'max:100'],
             'total_approved_budget' => array_merge(['required', 'gt:0'], self::MONEY),
+            // "Grant from the funder (per MOA)": required on a new project.
+            'funding_agency_amount' => array_merge(['required', 'gt:0'], self::MONEY),
             'start_date' => ['bail', 'required', new DateInRange(), 'date'],
             'end_date' => ['bail', 'required', new DateInRange(), 'date', 'after:start_date'],
             'project_leader_id' => ['required', 'integer'],
@@ -56,6 +58,9 @@ class ProgramProjectSetupController extends Controller
             'funding_agency_id' => ['sometimes', 'required', 'integer', 'exists:funding_agencies,id'],
             'funder_reference' => ['sometimes', 'nullable', 'string', 'max:100'],
             'total_approved_budget' => array_merge(['sometimes', 'required', 'gt:0'], self::MONEY),
+            // Required when sent (left out only while the LIB locks the money fields,
+            // or by a partial update); never cleared back to "not entered".
+            'funding_agency_amount' => array_merge(['sometimes', 'required', 'gt:0'], self::MONEY),
             'start_date' => ['bail', 'sometimes', 'required', new DateInRange(), 'date'],
             'end_date' => ['bail', 'sometimes', 'required', new DateInRange(), 'date', 'after:' . ($request->input('start_date') ?? $project->start_date?->toDateString())],
             'project_leader_id' => ['sometimes', 'required', 'integer'],
@@ -66,7 +71,7 @@ class ProgramProjectSetupController extends Controller
         return response()->json(['message' => 'Project details saved.']);
     }
 
-    /** Optional fields from the Memorandum of Agreement. */
+    /** Optional fields from the Memorandum of Agreement (the grant is required: see store/update). */
     private function moaRules(): array
     {
         return [
@@ -74,8 +79,6 @@ class ProgramProjectSetupController extends Controller
             'moa_date' => ['bail', 'sometimes', 'nullable', new DateInRange(), 'date_format:Y-m-d'],
             'rd_committee_approved_date' => ['bail', 'sometimes', 'nullable', new DateInRange(), 'date_format:Y-m-d'],
             'fund_source' => ['sometimes', 'nullable', 'string', 'max:255'],
-            // "Grant amount from the funder (per MOA)"; blank = not entered.
-            'funding_agency_amount' => array_merge(['sometimes', 'nullable'], self::MONEY),
         ];
     }
 
@@ -168,6 +171,8 @@ class ProgramProjectSetupController extends Controller
             'quantity.required_with' => 'Enter the quantity for the computation.',
             'rate.required_with' => 'Enter the rate for the computation.',
             'total_approved_budget.gt' => 'The total budget must be more than zero.',
+            'funding_agency_amount.required' => 'Enter the grant from the funder (per MOA).',
+            'funding_agency_amount.gt' => 'The grant from the funder must be more than zero.',
             'amount.gt' => 'The release amount must be more than zero.',
         ];
     }

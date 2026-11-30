@@ -10,6 +10,9 @@ const BURN_PILL = {
   neutral: ['neutral', '•'],
 };
 
+/** Same as ProgramPill's "Awaiting release". */
+const AWAITING_RELEASE_PILL = ['neutral', '◷'];
+
 /**
  * The "Spending against time" alert. With no line items there is no budget
  * to spend against, so it gives no verdict (no Under-spending / At risk):
@@ -22,7 +25,10 @@ export function spendingAlert(alerts) {
     return { setUp: false, message: NO_LINE_ITEMS_TEXT };
   }
   const burn = alerts?.burn_rate ?? {};
-  const [tone, icon] = BURN_PILL[burn.tone] ?? BURN_PILL.neutral;
+  // Nothing released yet: the same neutral pill as the Program Leader's health.
+  const [tone, icon] = burn.status === 'awaiting_release'
+    ? AWAITING_RELEASE_PILL
+    : (BURN_PILL[burn.tone] ?? BURN_PILL.neutral);
   return {
     setUp: true,
     label: burn.status_label,

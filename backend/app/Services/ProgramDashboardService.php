@@ -714,7 +714,7 @@ class ProgramDashboardService
         $terminalFiled = $project->reports->contains(
             fn (ProjectReport $row) => $row->type === 'terminal' && $row->submitted_at !== null
         );
-        $released = round((float) $project->tranches->where('status', 'released')->sum('amount'), 2);
+        $released = self::releasedAmount($project);
         [$health, $reason] = $this->health($tranche['overdue'], $spentPct, $gap, $receiptPct, $closed, $terminalFiled, $released);
         $buckets = $this->financials->bucketTotals($project);
         $leader = $project->projectUsers
@@ -866,13 +866,7 @@ class ProgramDashboardService
             return ['status' => 'Final pending', 'overdue' => false];
         }
 
-        $overdue = $tranches->contains(function (ProjectTranche $tranche) use ($today) {
-            return $tranche->status !== 'released'
-                && $tranche->planned_release_date
-                && $tranche->planned_release_date->lt($today);
-        });
-
-        if ($overdue) {
+        if (self::hasOverdueRelease($project, $today)) {
             return ['status' => 'Overdue', 'overdue' => true];
         }
 
@@ -913,6 +907,37 @@ class ProgramDashboardService
     /** Health of a project with no funds released yet (and no release overdue): neutral, not a risk. */
     public const AWAITING_RELEASE = 'Awaiting release';
 
+    /** The reason shown with AWAITING_RELEASE. */
+    public const AWAITING_RELEASE_REASON = 'No funds released yet';
+
+    /** Funds released so far: the released tranches. */
+    public static function releasedAmount(Project $project): float
+    {
+        $project->loadMissing('tranches');
+
+        return round((float) $project->tranches->where('status', 'released')->sum('amount'), 2);
+    }
+
+    /** A planned release not released by its date. */
+    public static function hasOverdueRelease(Project $project, Carbon $today): bool
+    {
+        $project->loadMissing('tranches');
+
+        return $project->tranches->contains(fn (ProjectTranche $tranche) => $tranche->status !== 'released'
+            && $tranche->planned_release_date
+            && $tranche->planned_release_date->lt($today));
+    }
+
+    /**
+     * Nothing released yet and no release overdue: the project cannot spend,
+     * so it is not scored for under-spending. Used by the Program Leader's
+     * project health and the Project Leader's "Spending against time" alert.
+     */
+    public static function awaitingRelease(float $released, bool $overdue): bool
+    {
+        return ! $overdue && $released <= 0;
+    }
+
     /** "Under-spending vs timeline by 12.5 pts": the one wording for the schedule gap. */
     public static function underSpendingText(float $gap): string
     {
@@ -951,8 +976,8 @@ class ProgramDashboardService
             return ['At risk', 'Release overdue'];
         }
 
-        if ($released <= 0) {
-            return [self::AWAITING_RELEASE, 'No funds released yet'];
+        if (self::awaitingRelease($released, $overdue)) {
+            return [self::AWAITING_RELEASE, self::AWAITING_RELEASE_REASON];
         }
 
         if ($spentPct >= 95) {

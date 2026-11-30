@@ -400,6 +400,25 @@ class ProgramUsersTest extends TestCase
             ->assertJsonValidationErrors('employee_id');
     }
 
+    public function test_add_user_no_longer_needs_an_employee_id_and_older_values_stay(): void
+    {
+        Notification::fake();
+        $leader = $this->userWithRole('program-leader');
+        $existing = $this->userWithRole('researcher');
+        $existing->update(['employee_id' => 'MSU-12345']);
+        $payload = array_diff_key($this->addUserPayload(), ['employee_id' => 1]);
+
+        $this->actingAs($leader)->postJson('/api/program/users', $payload)->assertCreated();
+        $this->assertNull(User::where('email', 'new.leader@msumain.edu.ph')->value('employee_id'));
+
+        // A blank one is the same as none; two accounts without one are fine.
+        $this->actingAs($leader)->postJson('/api/program/users', array_merge($payload, ['email' => 'second.leader@msumain.edu.ph', 'employee_id' => '']))
+            ->assertCreated();
+        $this->assertSame(2, User::whereNull('employee_id')->whereIn('email', ['new.leader@msumain.edu.ph', 'second.leader@msumain.edu.ph'])->count());
+        // The existing value is kept.
+        $this->assertSame('MSU-12345', $existing->fresh()->employee_id);
+    }
+
     public function test_demoting_a_user_from_program_leader_requires_another_active_leader(): void
     {
         $leader = $this->userWithRole('program-leader');

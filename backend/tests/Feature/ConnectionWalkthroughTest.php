@@ -71,7 +71,7 @@ class ConnectionWalkthroughTest extends TestCase
             'title' => 'Halal Goat Value Chain Development', 'code' => 'RP-2026-009',
             'funding_agency_id' => $options->json('funders.0.id'), 'funder_reference' => 'PCAARRD-GIA-2026-0457',
             'start_date' => '2026-01-01', 'end_date' => '2026-12-31', 'total_approved_budget' => 1000000,
-            'project_leader_id' => $this->pl->id,
+            'funding_agency_amount' => 1000000, 'project_leader_id' => $this->pl->id,
         ])->assertCreated()->json('project.id');
         $this->assertAudit($audit, 'created');
         $this->project = Project::findOrFail($p);
