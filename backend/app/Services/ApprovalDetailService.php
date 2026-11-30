@@ -188,7 +188,7 @@ class ApprovalDetailService
             'kind' => 'fund_release',
             'tranche' => $approval->tranche ? $this->trancheRow($approval->tranche) : null,
             'released' => [
-                'total' => round((float) $released->sum('amount'), 2),
+                'total' => ProjectFinancialService::releasedTotal($project),
                 'tranches' => $released->map(fn (ProjectTranche $t) => $this->trancheRow($t))->values()->all(),
             ],
             // Earlier released releases with no approved liquidation (a warning beside Approve).

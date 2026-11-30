@@ -14,6 +14,8 @@ import StagePill from '../../components/assistant/StagePill';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import BalancingCheck from '../../components/assistant/BalancingCheck';
 import { peso } from '../../components/money';
+import { ReleasedLine } from '../../components/ReleasedFunds';
+import { useReleases } from '../../lib/releasedFunds';
 import { formatDate } from '../../lib/datetime';
 
 const RECENT_LIMIT = 5;
@@ -33,7 +35,8 @@ export default function ResearchAssistantDashboard() {
   const { get, update } = useUrlQuery();
   const open = parseOpen(get('open'));
   const [refreshKey, setRefreshKey] = useState(0);
-  const reload = () => { overview.retry(); setRefreshKey((value) => value + 1); };
+  const funds = useReleases(picker.projectId);
+  const reload = () => { overview.retry(); funds.refresh(); setRefreshKey((value) => value + 1); };
   const actions = useRecordActions({ projectId: picker.projectId, onChanged: reload });
 
   const data = overview.data;
@@ -46,6 +49,7 @@ export default function ResearchAssistantDashboard() {
           <h1 className="program-h1">Overview</h1>
           <ProjectLine picker={picker} project={data?.project ?? picker.project} />
           {data?.project?.project_leader && <p className="program-sub pl-meta">Project Leader: {data.project.project_leader}</p>}
+          <ReleasedLine releases={funds.releases} />
         </div>
       </div>
 

@@ -257,6 +257,8 @@ class ProjectSetupTest extends TestCase
     public function test_an_expense_above_the_available_balance_cannot_be_submitted(): void
     {
         // Supplies: 500,000 allocated; 300,000 spent; 150,000 pending -> 50,000 available.
+        // (Funds released well above it, so the line item's balance is what refuses.)
+        $this->releaseFunds();
         $this->expenseIn('verified', null, true, ['amount' => 300000]);
         $this->expenseIn('submitted', null, true, ['amount' => 150000]);
         $tooMuch = $this->expenseIn('draft', null, true, ['amount' => 50000.01]);

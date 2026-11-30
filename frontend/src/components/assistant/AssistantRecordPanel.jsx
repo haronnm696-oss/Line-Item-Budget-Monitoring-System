@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchMyItem } from '../../api/assistant';
 import { returnedLine } from '../../lib/assistantStatus';
+import { submitBlockReason, useReleases } from '../../lib/releasedFunds';
 import { formatDate, formatDateTime } from '../../lib/datetime';
 import DocumentList from '../leader/DocumentList';
 import { peso } from '../money';
@@ -26,6 +27,8 @@ function fieldValue(field) {
 export default function AssistantRecordPanel({ projectId, target, refreshKey, actions, onClose }) {
   const key = target ? `${target.type}-${target.id}#${refreshKey}` : '';
   const [result, setResult] = useState(null); // { key, item } | { key, error }
+  // Loaded while the panel is open (reopening loads it again).
+  const funds = useReleases(target ? projectId : null);
 
   useEffect(() => {
     if (!key) return undefined;
@@ -45,6 +48,9 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
   const busy = Boolean(item && actions.busyKey === item.key);
   const returned = returnedLine(item);
   const editable = item && (item.can_edit || item.can_delete || item.can_submit || item.can_cancel || item.can_attach_receipt);
+  // A draft charged to the funder waits for a release and must fit what is
+  // left of it; counterpart drafts are never held back (the server decides).
+  const submitHeld = item ? submitBlockReason(item, funds.releases) : null;
 
   const footer = editable ? (
     <>
@@ -65,9 +71,12 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
         </button>
       )}
       {item.can_submit && item.workflow_status === 'draft' && (
-        <button type="button" className="program-btn primary" disabled={busy} onClick={() => actions.submit(item)}>
-          {busy ? 'Submitting…' : 'Submit'}
-        </button>
+        <>
+          <button type="button" className="program-btn primary" disabled={busy || Boolean(submitHeld)} onClick={() => actions.submit(item)}>
+            {busy ? 'Submitting…' : 'Submit'}
+          </button>
+          {submitHeld && <p className="program-help no-release-hint">{submitHeld}</p>}
+        </>
       )}
     </>
   ) : null;

@@ -28,6 +28,7 @@ class DocumentsTest extends TestCase
         config(['documents.disk' => 'local']);
         Storage::fake('local');
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
     }
 
     public function test_an_encoder_uploads_a_receipt_with_one_audit_entry(): void

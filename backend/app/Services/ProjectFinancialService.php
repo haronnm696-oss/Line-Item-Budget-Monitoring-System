@@ -12,6 +12,7 @@ use App\Models\ProjectPersonnel;
 use App\Models\PurchaseRequest;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Canonical financial calculations for a project.
@@ -588,6 +589,103 @@ class ProjectFinancialService
     public function funderTotal(Project $project): float
     {
         return $this->funderTotalBasis($project)['amount'];
+    }
+
+    // ---------------------------------------------------------------- releases
+
+    /** Refusal while nothing has been released (expenses, payroll, purchase requests). */
+    public const NO_RELEASE = 'No funds have been released for this project yet. Spending can start once the Program Leader approves the first fund release.';
+
+    /**
+     * Funds released so far: the sum of the project's released tranches.
+     * The one figure for "released" (dashboards, project health and the
+     * spending limit). Uses the loaded tranches when present.
+     */
+    public static function releasedTotal(Project $project): float
+    {
+        $total = $project->relationLoaded('tranches')
+            ? $project->tranches->where('status', 'released')->sum('amount')
+            : $project->tranches()->where('status', 'released')->sum('amount');
+
+        return round((float) $total, 2);
+    }
+
+    /**
+     * Funder money spent or waiting: the funder share of balancing()'s spent
+     * + pending (verified and pending expenses charged to the funder, open
+     * approved purchase requests on the funder, verified and pending
+     * payroll). The counterpart is not limited by releases: that money does
+     * not come from the funder.
+     */
+    public function funderCommitted(Project $project): float
+    {
+        $total = 0.0;
+        foreach ($this->balancing($project)['line_items'] as $row) {
+            $funder = $row['sources'][LibCategory::SOURCE_FUNDER];
+            $total += $funder['spent'] + $funder['pending'];
+        }
+
+        return round($total, 2);
+    }
+
+    /**
+     * "Released: ₱X · Spent and pending: ₱Y · Left to spend: ₱Z" (funder money).
+     *
+     * @return array{released: float, spent_pending: float, left: float, has_release: bool}
+     */
+    public function releaseSummary(Project $project): array
+    {
+        $released = self::releasedTotal($project);
+        $committed = $this->funderCommitted($project);
+
+        return [
+            'released' => $released,
+            'spent_pending' => $committed,
+            'left' => round(max(0, $released - $committed), 2),
+            'has_release' => $released > 0,
+        ];
+    }
+
+    /**
+     * Nothing can be charged to the funder before a release. Reads the
+     * stored project (locked when inside a transaction), never a stale copy.
+     */
+    public function requireReleased(Project $project, string $field = 'amount'): float
+    {
+        $released = self::releasedTotal($this->lockProject($project));
+        if ($released <= 0) {
+            throw ValidationException::withMessages([$field => [self::NO_RELEASE]]);
+        }
+
+        return $released;
+    }
+
+    /**
+     * Funder spending may not go over what has been released: refused before
+     * any release, and when funderCommitted() + $amount would pass the
+     * released total. $alreadyCounted is the part of $amount that
+     * funderCommitted() already holds (a pending record checked again, an
+     * expense that took over a purchase request's money). Run it inside the
+     * action's transaction so the project row lock keeps two requests from
+     * both passing.
+     */
+    public function requireWithinReleased(Project $project, float $amount, float $alreadyCounted = 0.0, string $field = 'amount'): void
+    {
+        $released = $this->requireReleased($project, $field);
+        $total = round($this->funderCommitted($project) - $alreadyCounted + $amount, 2);
+        if ($total > $released + 0.004) {
+            throw ValidationException::withMessages([$field => [sprintf(
+                'This would bring spending to ₱%s, more than the ₱%s released so far. Ask the Project Leader to request the next release.',
+                number_format($total, 2),
+                number_format($released, 2)
+            )]]);
+        }
+    }
+
+    /** The project row as stored, locked for the rest of the transaction (no loaded relations). */
+    private function lockProject(Project $project): Project
+    {
+        return Project::query()->whereKey($project->id)->lockForUpdate()->firstOrFail();
     }
 
     /**

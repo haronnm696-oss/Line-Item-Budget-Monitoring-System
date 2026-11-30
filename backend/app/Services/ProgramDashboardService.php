@@ -910,12 +910,12 @@ class ProgramDashboardService
     /** The reason shown with AWAITING_RELEASE. */
     public const AWAITING_RELEASE_REASON = 'No funds released yet';
 
-    /** Funds released so far: the released tranches. */
+    /** Funds released so far: ProjectFinancialService::releasedTotal() (tranches loaded once for lists). */
     public static function releasedAmount(Project $project): float
     {
         $project->loadMissing('tranches');
 
-        return round((float) $project->tranches->where('status', 'released')->sum('amount'), 2);
+        return ProjectFinancialService::releasedTotal($project);
     }
 
     /** A planned release not released by its date. */

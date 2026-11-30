@@ -329,8 +329,9 @@ class LibApprovalTest extends TestCase
             'special_order_no' => 'SO 1', 'effective_from' => '2026-01-01', 'effective_to' => '2026-12-31', 'monthly_honorarium' => 8800,
         ])->assertCreated();
 
-        // Approved: recording works.
+        // Approved (and funds released): recording works.
         $this->project->update(['lib_status' => Project::LIB_APPROVED]);
+        $this->releaseFunds(null, 100000);
         $this->actingAs($this->assistant)->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload())->assertCreated();
         $this->actingAs($this->projectLeader)->postJson("/api/projects/{$this->project->id}/budget-requests", ['type' => 'fund_release', 'project_tranche_id' => $tranche->id, 'justification' => 'Start of work.'])->assertCreated();
     }

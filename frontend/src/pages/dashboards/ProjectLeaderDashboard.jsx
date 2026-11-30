@@ -18,6 +18,8 @@ import { spendingAlert } from '../../lib/leaderOverview';
 import { NO_ACTIVE_PROJECT_TEXT, conflictWarning } from '../../lib/leaderRule';
 import { libApproved } from '../../lib/libStatus';
 import { LibStatusCard } from '../../components/projects/LibSection';
+import { ReleasedLine } from '../../components/ReleasedFunds';
+import { useReleases } from '../../lib/releasedFunds';
 
 function clampPct(value) {
   return Math.max(0, Math.min(100, Number(value) || 0));
@@ -31,6 +33,8 @@ export default function ProjectLeaderDashboard() {
   // LIB card: only while the LIB is not approved (Prepare LIB / Submit for approval / return reason).
   const libPending = Boolean(picker.projectId) && !libApproved(picker.project);
   const lib = useApiData(libPending ? ENDPOINTS.lib(picker.projectId) : null);
+  // Funder money released so far, spent and pending, left to spend.
+  const funds = useReleases(picker.projectId);
 
   const data = overview.data;
   const projectQuery = picker.projectId ? `?project=${picker.projectId}` : '';
@@ -42,6 +46,7 @@ export default function ProjectLeaderDashboard() {
           <h1 className="program-h1">Overview</h1>
           <ProjectLine picker={picker} project={data?.project ?? picker.project} />
           {data && <ProjectMeta project={data.project} />}
+          <ReleasedLine releases={funds.releases} />
         </div>
       </div>
 

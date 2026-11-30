@@ -13,6 +13,8 @@ import AssistantRecordPanel from '../../components/assistant/AssistantRecordPane
 import PurchaseRequestDialog from '../../components/assistant/PurchaseRequestDialog';
 import SubmissionTable from '../../components/assistant/SubmissionTable';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
+import { ReleasedLine } from '../../components/ReleasedFunds';
+import { useReleases } from '../../lib/releasedFunds';
 
 const STATUS = [
   ['all', 'All'],
@@ -36,7 +38,9 @@ export default function PurchaseRequests() {
 
   const projectId = picker.projectId;
   const list = useApiData(projectId ? `${ENDPOINTS.mySubmissions(projectId)}?tab=${status}&type=purchase_request` : null);
-  const reload = () => { list.retry(); setRefreshKey((value) => value + 1); };
+  // Drafts can be saved before a release; submitting waits for one (the dialog says so, the server decides).
+  const funds = useReleases(projectId);
+  const reload = () => { list.retry(); funds.refresh(); setRefreshKey((value) => value + 1); };
   const actions = useRecordActions({ projectId, onChanged: reload });
   const items = Array.isArray(list.data?.items) ? list.data.items : [];
 
@@ -46,6 +50,7 @@ export default function PurchaseRequests() {
         <div>
           <h1 className="program-h1">Purchase requests</h1>
           <ProjectLine picker={picker} />
+          <ReleasedLine releases={funds.releases} />
         </div>
         {projectId && (
           <div className="pl-head-actions">

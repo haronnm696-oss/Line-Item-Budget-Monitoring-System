@@ -27,6 +27,7 @@ class ProjectMembershipTest extends TestCase
     {
         parent::setUp();
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
         // Legacy data: the leader also holds an older Researcher row on the project.
         $this->leader = AuditLogger::muted(function () {
             $user = $this->makePerson('project-leader');
@@ -55,6 +56,8 @@ class ProjectMembershipTest extends TestCase
         }
         $this->postJson("/api/projects/{$p}/budget-requests", [
             'type' => 'liquidation', 'title' => 'First tranche', 'amount' => 100, 'justification' => 'Liquidation.',
+            // Funds are released (setUp), so a liquidation names its release.
+            'project_tranche_id' => \App\Models\ProjectTranche::where('project_id', $p)->where('status', 'released')->value('id'),
             'files' => [\Illuminate\Http\UploadedFile::fake()->create('l.pdf', 10, 'application/pdf')],
         ], ['Accept' => 'application/json'])->assertCreated();
 

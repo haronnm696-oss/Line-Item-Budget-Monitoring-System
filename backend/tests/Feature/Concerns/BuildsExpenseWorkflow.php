@@ -9,6 +9,7 @@ use App\Models\LibCategory;
 use App\Models\PayrollBatch;
 use App\Models\Project;
 use App\Models\ProjectPersonnel;
+use App\Models\ProjectTranche;
 use App\Models\ProjectUser;
 use App\Models\Role;
 use App\Models\User;
@@ -119,6 +120,23 @@ trait BuildsExpenseWorkflow
                 ]);
             }
         });
+    }
+
+    /**
+     * A released fund release (tranche): funder spending may only start
+     * after one, and may not go over the released total.
+     */
+    protected function releaseFunds(?Project $project = null, float $amount = 1000000): ProjectTranche
+    {
+        $project ??= $this->project;
+
+        return AuditLogger::muted(fn () => ProjectTranche::create([
+            'project_id' => $project->id,
+            // Far from the sequences tests give their own tranches (1, 2, ...).
+            'sequence' => max(900, (int) ProjectTranche::where('project_id', $project->id)->max('sequence')) + 1,
+            'name' => 'Released funds', 'amount' => $amount, 'status' => 'released',
+            'planned_release_date' => '2026-01-05', 'released_at' => '2026-01-05',
+        ]));
     }
 
     protected function makeProject(string $code, string $title): Project

@@ -31,6 +31,7 @@ class ProjectLeaderPagesTest extends TestCase
     {
         parent::setUp();
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
         config(['documents.disk' => 'local']);
         Storage::fake('local');
         $this->ps = AuditLogger::muted(fn () => LibCategory::create([
@@ -336,6 +337,8 @@ class ProjectLeaderPagesTest extends TestCase
         foreach (['Supplies top-up', 'Field travel'] as $title) {
             $ids[] = $this->postJson("/api/projects/{$this->project->id}/budget-requests", [
                 'type' => 'liquidation', 'title' => $title, 'amount' => 1000, 'justification' => 'Liquidate the first tranche.',
+                // Funds are released (setUp), so a liquidation names its release.
+                'project_tranche_id' => \App\Models\ProjectTranche::where('project_id', $this->project->id)->where('status', 'released')->value('id'),
                 'files' => [UploadedFile::fake()->create('l.pdf', 20, 'application/pdf')],
             ], ['Accept' => 'application/json'])->assertCreated()->json('budget_request.id');
         }

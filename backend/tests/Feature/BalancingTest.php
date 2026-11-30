@@ -25,6 +25,7 @@ class BalancingTest extends TestCase
     public function test_the_numbers_per_line_item(): void
     {
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
 
         $ps = AuditLogger::muted(function () {
             // Supplies (500,000 allocated).
@@ -96,6 +97,7 @@ class BalancingTest extends TestCase
     public function test_linking_an_expense_moves_the_money_from_the_request_without_double_counting(): void
     {
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
         $request = $this->approvedRequest(10000);
         $this->assertLine(0, 10000, 490000);
 
@@ -131,6 +133,7 @@ class BalancingTest extends TestCase
     public function test_cancelling_an_approved_request_releases_its_pending_amount(): void
     {
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
         $request = $this->approvedRequest(8000);
         $this->assertLine(0, 8000, 492000);
 
@@ -144,6 +147,7 @@ class BalancingTest extends TestCase
     public function test_deleting_a_linked_draft_reopens_the_request(): void
     {
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
         $request = $this->approvedRequest(6000);
         $id = $this->actingAs($this->assistant)
             ->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['amount' => 5000, 'purchase_request_id' => $request->id]))

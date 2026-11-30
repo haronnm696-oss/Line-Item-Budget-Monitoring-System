@@ -207,6 +207,8 @@ class PurchaseRequestService
         }
 
         $this->requireNotHonoraria((int) $request->project_id, $this->itemsAsInput($request));
+        // Release, then the release cap, then each line item's balance.
+        $this->requireReleasedFunds($request);
         $this->requireAvailable($request);
 
         // Made by the project's Project Leader: no Project Leader step.
@@ -252,13 +254,17 @@ class PurchaseRequestService
     {
         $this->checkLeader($request, $actor, 'approve');
         $this->requireState($request, ['submitted'], 'approved');
-        // The balance may have changed since the submit.
-        $this->requireAvailable($request);
+        $request = AuditLogger::transaction(function () use ($request, $actor) {
+            // The released total and the balance may have changed since the
+            // submit; the release cap is checked under the project lock.
+            $this->requireReleasedFunds($request);
+            $this->requireAvailable($request);
 
-        $request = $this->moveRecord($request, 'endorsed', $actor, 'endorsed', ['submitted'], 'approved', [
-            'pl_reviewed_by' => $actor->id,
-            'pl_reviewed_at' => now(),
-        ]);
+            return $this->moveRecord($request, 'endorsed', $actor, 'endorsed', ['submitted'], 'approved', [
+                'pl_reviewed_by' => $actor->id,
+                'pl_reviewed_at' => now(),
+            ]);
+        });
 
         WaitingNotifications::leaderStepDone('purchase_request', (int) $request->id, (int) $request->project_id, $actor);
         $this->notify($this->activeUser($request->requested_by), $request, 'endorsed', $actor);
@@ -576,6 +582,24 @@ class PurchaseRequestService
                 ]]);
             }
         }
+    }
+
+    /**
+     * The items charged to the funder: refused before any release and when
+     * they would bring funder spending over the released total
+     * (ProjectFinancialService::requireWithinReleased). A submitted request
+     * is not pending yet, so it is not counted against itself. Items on the
+     * counterpart are not limited by releases.
+     */
+    private function requireReleasedFunds(PurchaseRequest $request): void
+    {
+        $funder = round((float) collect($request->amountsByLine())
+            ->where('funding_source', LibCategory::SOURCE_FUNDER)
+            ->sum('amount'), 2);
+        if ($funder <= 0) {
+            return;
+        }
+        app(ProjectFinancialService::class)->requireWithinReleased($request->project, $funder, 0.0, 'items');
     }
 
     /**

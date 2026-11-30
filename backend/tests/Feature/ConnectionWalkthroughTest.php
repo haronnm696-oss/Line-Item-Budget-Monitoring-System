@@ -129,6 +129,31 @@ class ConnectionWalkthroughTest extends TestCase
             $this->getJson("/api/projects/{$p}/{$page}")->assertOk();
         }
 
+        // ------------------------------------------------ 0c. Fund release: PL requests, Program Leader approves
+        // (First: nothing can be spent before funds are released.)
+        $released = fn () => $this->actingAs($this->pl)->getJson("/api/projects/{$p}/tranches")->assertOk()->json('summary.released_amount');
+        $this->assertEquals(0, $released());
+        $this->actingAs($this->ra)->postJson("/api/projects/{$p}/expenses", [
+            'lib_category_id' => $this->supplies->id, 'description' => 'Too early', 'amount' => 100, 'expense_date' => '2026-11-10',
+        ])->assertStatus(422)->assertJsonPath('errors.amount.0', \App\Services\ProjectFinancialService::NO_RELEASE);
+        [$audit, $notes] = $this->mark();
+        $request = $this->actingAs($this->pl)->postJson("/api/projects/{$p}/budget-requests", [
+            'type' => 'fund_release', 'project_tranche_id' => $this->tranche->id, 'justification' => 'Fieldwork starts in December.',
+        ])->assertCreated()->json('budget_request.id');
+        $this->assertStep($audit, $notes, 'requested', $this->prg, 'budget_request');
+        $this->assertContains($request, collect($this->actingAs($this->prg)->getJson('/api/program/approvals?status=pending')->json('approvals'))->pluck('id')->all());
+
+        [$audit, $notes] = $this->mark();
+        $this->postJson("/api/program/approvals/{$request}/decision", ['decision' => 'approved'])->assertOk();
+        $this->assertSame($notes + 1, DB::table('notifications')->count());
+        $this->assertSame(1, $this->countNotes($this->pl, 'budget_request', 'approved'));
+        $this->assertSame($audit + 1, AuditTrail::count());
+        $mine = collect($this->actingAs($this->pl)->getJson("/api/projects/{$p}/budget-requests")->assertOk()->json('budget_requests'))->firstWhere('id', $request);
+        $this->assertSame('approved', $mine['status']);
+        $this->assertEquals(250000, $released());
+        // Released: the Program Leader can no longer change or remove that tranche.
+        $this->actingAs($this->prg)->patchJson("/api/program/tranches/{$this->tranche->id}", ['amount' => 1])->assertStatus(422);
+
         // ------------------------------------------------ 1. Expense: submit, return, resubmit, approve, verify
         $expense = $this->recordAndSubmit(2500.50);
         $this->assertHandOff($this->pl, 'expense', 'submitted');
@@ -216,27 +241,6 @@ class ConnectionWalkthroughTest extends TestCase
         $this->actingAs($this->fin)->postJson("/api/payroll-batches/{$escalated->id}/verify")->assertOk()->assertJsonPath('batch.workflow_status', 'verified');
         // + 20,000 + 30,000 + 45,000 (December, including the Project Leader's pay).
         $this->assertEquals(array_fill(0, 5, 147500.5), $this->spentEverywhere());
-
-        // ------------------------------------------------ 4. Fund release: PL requests, Program Leader approves
-        $released = fn () => $this->actingAs($this->pl)->getJson("/api/projects/{$p}/tranches")->assertOk()->json('summary.released_amount');
-        $this->assertEquals(0, $released());
-        [$audit, $notes] = $this->mark();
-        $request = $this->actingAs($this->pl)->postJson("/api/projects/{$p}/budget-requests", [
-            'type' => 'fund_release', 'project_tranche_id' => $this->tranche->id, 'justification' => 'Fieldwork starts in December.',
-        ])->assertCreated()->json('budget_request.id');
-        $this->assertStep($audit, $notes, 'requested', $this->prg, 'budget_request');
-        $this->assertContains($request, collect($this->actingAs($this->prg)->getJson('/api/program/approvals?status=pending')->json('approvals'))->pluck('id')->all());
-
-        [$audit, $notes] = $this->mark();
-        $this->postJson("/api/program/approvals/{$request}/decision", ['decision' => 'approved'])->assertOk();
-        $this->assertSame($notes + 1, DB::table('notifications')->count());
-        $this->assertSame(1, $this->countNotes($this->pl, 'budget_request', 'approved'));
-        $this->assertSame($audit + 1, AuditTrail::count());
-        $mine = collect($this->actingAs($this->pl)->getJson("/api/projects/{$p}/budget-requests")->assertOk()->json('budget_requests'))->firstWhere('id', $request);
-        $this->assertSame('approved', $mine['status']);
-        $this->assertEquals(250000, $released());
-        // Released: the Program Leader can no longer change or remove that tranche.
-        $this->actingAs($this->prg)->patchJson("/api/program/tranches/{$this->tranche->id}", ['amount' => 1])->assertStatus(422);
 
         // ------------------------------------------------ 5. Researcher: reads verified data, every write is 403
         $this->actingAs($this->res);

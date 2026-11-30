@@ -295,7 +295,7 @@ class DashboardService
 
         $released = collect($items)->where('is_released', true);
         $totalAmount = (float) collect($items)->sum('amount');
-        $releasedAmount = (float) $released->sum('amount');
+        $releasedAmount = ProjectFinancialService::releasedTotal($project);
 
         return [
             'items' => $items,

@@ -41,6 +41,7 @@ class FormInsertsTest extends TestCase
     {
         parent::setUp();
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
     }
 
     public function test_every_form_saves_with_only_the_fields_it_sends(): void
@@ -83,6 +84,8 @@ class FormInsertsTest extends TestCase
         $this->postJson("/api/program/projects/{$projectId}/tranches", ['name' => null, 'amount' => '400,000.00', 'planned_release_date' => '2026-02-01'])
             ->assertCreated();
         $this->assertSame(1, ProjectTranche::where('project_id', $projectId)->count());
+        // The funds are released (the Program Leader approves the fund release), so spending can start.
+        \App\Services\AuditLogger::muted(fn () => ProjectTranche::where('project_id', $projectId)->firstOrFail()->update(['status' => 'released', 'released_at' => '2026-02-01']));
 
         // The Research Assistant joins the project, then gets a personnel record (PersonnelSection).
         $this->postJson('/api/program/assignments', ['user_id' => $this->assistant->id, 'project_id' => $projectId, 'role' => 'research-assistant'])

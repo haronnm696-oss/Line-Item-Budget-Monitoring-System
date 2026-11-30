@@ -10,6 +10,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useApiData } from '../../lib/useApiData';
 import { peso } from '../money';
 import MoneyInput from '../MoneyInput';
+import { NoReleaseHint } from '../ReleasedFunds';
+import { noFundsReleased } from '../../lib/releasedFunds';
 import { expenseLineItems } from '../../lib/expenseForm';
 import { COUNTERPART, FUNDER, effectiveSource, hasCounterpart, sourceAvailable, sourceName } from '../../lib/fundingSource';
 import {
@@ -57,6 +59,8 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
   const balancing = useApiData(ENDPOINTS.balancing(projectId));
   const lineItems = expenseLineItems(balancing.data?.line_items ?? []);
   const labels = balancing.data?.labels;
+  // Nothing released yet: a draft can be saved, submitting waits for the first release (the server decides).
+  const noRelease = noFundsReleased(balancing.data?.releases);
   const [form, setForm] = useState(editing ? toForm(request.edit) : toForm(null));
   const [file, setFile] = useState(null);
   const [fileType, setFileType] = useState('quotation');
@@ -187,7 +191,7 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
         aria-modal="true"
         aria-labelledby="ra-pr-title"
         onClick={(event) => event.stopPropagation()}
-        onSubmit={(event) => { event.preventDefault(); run(true); }}
+        onSubmit={(event) => { event.preventDefault(); if (!noRelease) run(true); }}
         noValidate
       >
         <div className="program-modal-head">
@@ -379,10 +383,11 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
           <button type="button" className="program-btn" onClick={() => run(false)} disabled={busy || preparing || (editing && documents === null)}>
             {editing ? 'Save changes' : saved ? 'Save draft' : 'Save as draft'}
           </button>
-          <button type="submit" className="program-btn primary" disabled={busy || preparing || (editing && documents === null)}>
+          <button type="submit" className="program-btn primary" disabled={busy || preparing || noRelease || (editing && documents === null)}>
             {busy ? 'Saving…' : retrying ? 'Try again' : returned ? 'Resubmit' : 'Save, attach and submit'}
           </button>
         </div>
+        <NoReleaseHint show={noRelease} />
       </form>
     </div>
   );
