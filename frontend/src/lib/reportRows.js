@@ -31,6 +31,36 @@ export function filterReportRows(rows, { period, category }, today = new Date())
   return result.sort((a, b) => new Date(b.date) - new Date(a.date));
 }
 
+/**
+ * The Monthly financial summary covers one month ("YYYY-MM", a month
+ * picker), not the shared Period. Limits match the 2000–2100 date rule.
+ */
+export const MONTH_BOUNDS = { min: '2000-01', max: '2100-12' };
+
+/** "2026-11" from a "YYYY-MM-DD" day (todayInManila()). */
+export function monthKeyOf(day) {
+  return String(day ?? '').slice(0, 7);
+}
+
+/** A valid "YYYY-MM" within 2000–2100, else false. */
+export function isReportMonth(value) {
+  const text = String(value ?? '');
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(text) && text >= MONTH_BOUNDS.min && text <= MONTH_BOUNDS.max;
+}
+
+/** "November 2026". */
+export function reportMonthLabel(month) {
+  if (!isReportMonth(month)) return '';
+  const [year, number] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, number - 1, 1)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** Rows of one month ("YYYY-MM") and category, newest first. */
+export function filterReportMonth(rows, { month, category }) {
+  const inMonth = (rows ?? []).filter((row) => monthKeyOf(row.date) === month);
+  return filterReportRows(inMonth, { period: 'All dates', category });
+}
+
 /** Verified expenses and verified payroll only: what the ledger and "spent" count. */
 export function verifiedRows(rows) {
   return (rows ?? []).filter((row) => row.status === 'Verified');

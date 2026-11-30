@@ -11,7 +11,11 @@ import { ENDPOINTS } from '../api/endpoints';
 import DownloadMenu from '../components/DownloadMenu';
 import { useAuth } from '../context/AuthContext';
 import { normalizeRole, ROLE_MAP } from '../lib/roles';
-import { filterReportRows, isPsRow, ledgerPendingNote, REPORT_CATEGORIES, REPORT_PERIODS, verifiedRows } from '../lib/reportRows';
+import {
+  filterReportMonth, filterReportRows, isPsRow, isReportMonth, ledgerPendingNote, monthKeyOf, MONTH_BOUNDS, REPORT_CATEGORIES,
+  REPORT_PERIODS, reportMonthLabel, verifiedRows,
+} from '../lib/reportRows';
+import { todayInManila } from '../lib/datetime';
 import {
   projectInfo, projectSignatoriesFrom, reportDocumentHtml, reportGeneratedText, reportNoteHtml, reportTableHtml,
 } from '../lib/reportTemplate';
@@ -103,6 +107,9 @@ export default function Reports({ programMode = false, initialCode = '' }) {
   const [chosenCode, setChosenCode] = useState('');
   const [selectedPeriod, setSelectedPeriod] = useState(PERIODS[0]);
   const [selectedCategory, setSelectedCategory] = useState(CATEGORIES[0]);
+  // Monthly financial summary: one month (default: the current month, Philippine time).
+  const [summaryMonth, setSummaryMonth] = useState(() => monthKeyOf(todayInManila()));
+  const monthValid = isReportMonth(summaryMonth);
   const [toast, setToast] = useState(null); // { msg, type }
 
   // ---------- Project list (real data only, never sample projects) ----------
@@ -200,6 +207,7 @@ export default function Reports({ programMode = false, initialCode = '' }) {
 
   function reportAvailable(key) {
     if (key === 'form-b' && formBReason) return false;
+    if (key === 'monthly-summary' && !monthValid) return false;
     return reportsReady && (key !== 'payroll-register' || register !== null);
   }
 
@@ -267,8 +275,9 @@ export default function Reports({ programMode = false, initialCode = '' }) {
 
   function buildMonthlySummaryRows() {
     const data = {};
-    // Spent only (verified expenses and verified payroll), like every other screen.
-    verifiedRows(expensesForPreview).forEach((e) => {
+    // Spent only (verified expenses and verified payroll), like every other screen,
+    // in the chosen month (not the shared Period).
+    verifiedRows(filterReportMonth(expenseRows, { month: summaryMonth, category: selectedCategory })).forEach((e) => {
       const key = (e.date || '').slice(0, 7);
       if (!key) return;
       if (!data[key]) data[key] = { ps: 0, mooe: 0 };
@@ -426,14 +435,16 @@ export default function Reports({ programMode = false, initialCode = '' }) {
           ...rows.map((r) => ({ cells: [r.month, r.ps, r.mooe, r.total] })),
           ...(rows.length ? [{ kind: 'total', cells: ['TOTAL', sum('ps'), sum('mooe'), sum('total')] }] : []),
         ],
-        empty: 'No verified expenses or payroll for these filters.',
+        empty: 'No verified expenses or payroll in this month.',
       }, escapeHtml);
     }
 
+    // The Monthly summary covers its one month; the other reports the shared Period.
+    const periodText = key === 'monthly-summary' ? `Month: ${reportMonthLabel(summaryMonth)}` : `Period: ${selectedPeriod}`;
     return reportDocumentHtml({
       title,
       docTitle: `${title} · ${selectedProject.code ?? ''}`,
-      filters: `Period: ${selectedPeriod} · Category: ${selectedCategory}`,
+      filters: `${periodText} · Category: ${selectedCategory}`,
       info: projectInfo(selectedProject, reportGeneratedText(generatedAt)),
       body,
       signatories: projectSignatoriesFrom(detail?.signatories, preparedBy),
@@ -507,6 +518,28 @@ export default function Reports({ programMode = false, initialCode = '' }) {
           </select>
         </div>
       </>
+    );
+  }
+
+  // The Monthly financial summary's own period: one month (a month picker).
+  function monthField(program) {
+    const errorId = 'report-param-month-error';
+    return (
+      <div className={program ? 'program-field rp-month' : 'field rp-month'}>
+        <label htmlFor="report-param-month">Month</label>
+        <input
+          id="report-param-month"
+          type="month"
+          className={program ? 'program-input' : undefined}
+          value={summaryMonth}
+          min={MONTH_BOUNDS.min}
+          max={MONTH_BOUNDS.max}
+          onChange={(e) => setSummaryMonth(e.target.value)}
+          aria-invalid={!monthValid || undefined}
+          aria-describedby={monthValid ? undefined : errorId}
+        />
+        {!monthValid && <p className="program-error" id={errorId}>Choose a month from January 2000 to December 2100.</p>}
+      </div>
     );
   }
 
@@ -606,6 +639,7 @@ export default function Reports({ programMode = false, initialCode = '' }) {
                   <p>{r.desc}</p>
                   {r.key === 'payroll-register' && reportsReady && payrollNote}
                   {r.key === 'form-b' && formBNote}
+                  {r.key === 'monthly-summary' && monthField(true)}
                 </div>
                 <div className="prr-actions">{downloadMenu(r, `program-btn${r.key === 'form-b' ? ' primary' : ''}`, 'end')}</div>
               </li>
@@ -645,6 +679,7 @@ export default function Reports({ programMode = false, initialCode = '' }) {
                   <p>{r.desc}</p>
                   {r.key === 'payroll-register' && reportsReady && payrollNote}
                   {r.key === 'form-b' && formBNote}
+                  {r.key === 'monthly-summary' && monthField(false)}
                   <div className="report-card-actions">{downloadMenu(r, 'btn', 'start')}</div>
                 </div>
               </div>

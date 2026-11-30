@@ -57,6 +57,42 @@ class ProjectSetupTest extends TestCase
             ->assertJsonPath('leaders.0.id', $this->projectLeader->id);
     }
 
+    public function test_the_moa_grant_is_required_and_the_moa_number_and_date_stay_optional(): void
+    {
+        $this->actingAs($this->programLeader);
+        $url = '/api/program/projects';
+
+        $this->postJson($url, array_diff_key($this->newProject(), ['funding_agency_amount' => 1]))->assertStatus(422)
+            ->assertJsonPath('errors.funding_agency_amount.0', 'Enter the grant from the funder (per MOA).');
+        $this->postJson($url, $this->newProject(['funding_agency_amount' => null]))->assertStatus(422)
+            ->assertJsonValidationErrors(['funding_agency_amount']);
+        $this->postJson($url, $this->newProject(['funding_agency_amount' => 0]))->assertStatus(422)
+            ->assertJsonPath('errors.funding_agency_amount.0', 'The grant from the funder must be more than zero.');
+        $this->assertSame(0, Project::where('code', 'RP-2026-010')->count());
+
+        // With the grant ("₱" and commas accepted); no MOA number or date.
+        $id = $this->postJson($url, $this->newProject(['funding_agency_amount' => '₱600,000.00', 'moa_number' => null, 'moa_date' => null]))
+            ->assertCreated()->json('project.id');
+        $this->assertSame('600000.00', (string) Project::findOrFail($id)->funding_agency_amount);
+    }
+
+    public function test_an_existing_project_without_a_grant_shows_it_as_not_entered_and_is_not_blocked(): void
+    {
+        // Older data: no grant (stored as 0).
+        AuditLogger::muted(fn () => $this->project->update(['funding_agency_amount' => 0, 'lib_status' => Project::LIB_DRAFT]));
+        $this->actingAs($this->programLeader);
+        $url = "/api/program/projects/{$this->project->id}";
+
+        $this->getJson($url)->assertOk()->assertJsonPath('setup.funder_grant', null);
+        // Saving other details without the grant still works.
+        $this->patchJson($url, ['funder_reference' => 'MOST-2026-88'])->assertOk();
+        $this->patchJson($url, ['monitoring_agency' => 'MOST-BARMM'])->assertOk();
+        // Sending it blank does not: the edit form requires it.
+        $this->patchJson($url, ['funding_agency_amount' => null])->assertStatus(422)->assertJsonValidationErrors(['funding_agency_amount']);
+        $this->patchJson($url, ['funding_agency_amount' => 900000])->assertOk();
+        $this->getJson($url)->assertJsonPath('setup.funder_grant', 900000);
+    }
+
     public function test_new_project_with_its_leader_in_one_audit_entry(): void
     {
         $audit = AuditTrail::count();
@@ -256,7 +292,7 @@ class ProjectSetupTest extends TestCase
             'title' => 'Seaweed Value Chain', 'code' => 'RP-2026-010',
             'funding_agency_id' => $this->project->funding_agency_id, 'funder_reference' => 'MOST-2026-77',
             'start_date' => '2026-01-01', 'end_date' => '2026-12-31', 'total_approved_budget' => 750000,
-            'project_leader_id' => $this->freeLeader()->id,
+            'funding_agency_amount' => 750000, 'project_leader_id' => $this->freeLeader()->id,
         ], $overrides);
     }
 

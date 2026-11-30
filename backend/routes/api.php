@@ -256,6 +256,8 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
 Route::middleware(['auth:sanctum', 'active.account'])->group(function () {
     Route::post('/profile/avatar', [ProfileAvatarController::class, 'store'])->middleware('throttle:20,1');
     Route::delete('/profile/avatar', [ProfileAvatarController::class, 'destroy']);
+    // Change password (every role): the other sessions are signed out.
+    Route::post('/profile/password', [\App\Http\Controllers\ProfilePasswordController::class, 'update'])->middleware('throttle:5,1');
     Route::get('/users/{user}/avatar', [ProfileAvatarController::class, 'show']);
 });
 

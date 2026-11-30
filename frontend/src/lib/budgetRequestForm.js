@@ -98,6 +98,16 @@ export function releaseField(items, { loading = false, failed = false } = {}) {
   return { state: 'some', placeholder: 'Choose a release', releases, unreleased };
 }
 
+export const LIQUIDATION_RELEASE_REQUIRED = 'Choose the release this liquidation is for.';
+
+/**
+ * Once at least one release has been released, a liquidation must name its
+ * release (the server checks the same). Before that it stays optional.
+ */
+export function liquidationNeedsRelease(field) {
+  return (field?.releases ?? []).some((release) => release.is_released);
+}
+
 /** With no releases scheduled, a fund release or a liquidation cannot be sent (a realignment can). */
 export function releaseBlocksSend(type, field) {
   return field.state === 'none' && (type === 'fund_release' || type === 'liquidation');

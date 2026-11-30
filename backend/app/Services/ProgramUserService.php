@@ -257,7 +257,8 @@ class ProgramUserService
 
         $role = Role::where('slug', $data['role'])->firstOrFail();
         $email = strtolower(trim($data['email']));
-        $employeeId = strtoupper(trim($data['employee_id']));
+        // Optional (Add user no longer asks for it): null when not sent.
+        $employeeId = strtoupper(trim((string) ($data['employee_id'] ?? ''))) ?: null;
 
         $user = AuditLogger::transaction(function () use ($data, $role, $email, $employeeId, $actor) {
             $user = User::create([

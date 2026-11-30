@@ -171,6 +171,27 @@ test('the Researcher Budget reuses the Form B table read-only, with Remaining', 
   assert.match(source('components/projects/LibSection.jsx'), /<FormBTable formB=\{formB\} setup=\{canEdit \? setup : null\} onOpen=\{openDialog\} duplicate=\{canAdd\} \/>/);
 });
 
+test('the approved Line-item budget page reuses the same Form B table, with Spent / Pending / Available', () => {
+  const page = source('pages/leader/LineItemBudget.jsx');
+  assert.match(page, /import FormBTable from '\.\.\/\.\.\/components\/projects\/FormBTable';/);
+  assert.match(page, /<FormBTable formB=\{formB\} balances=\{rows\} \/>/);
+  // No second table of its own any more.
+  assert.doesNotMatch(page, /<table|ld-budget-table|function Cells/);
+  assert.doesNotMatch(page, /setup=|RowMenu/);
+  // The Researcher's page uses the same component.
+  assert.match(source('pages/researcher/ResearcherBudget.jsx'), /import FormBTable from '\.\.\/\.\.\/components\/projects\/FormBTable';/);
+
+  // The shared table: Pending and Available instead of Remaining when it gets balances.
+  const table = source('components/projects/FormBTable.jsx');
+  assert.match(table, /export default function FormBTable\(\{ formB, setup = null, onOpen, remaining = false, duplicate = false, balances = null \}\)/);
+  assert.match(table, /<th scope="col" className="num">Pending<\/th>/);
+  assert.match(table, /<Tip text="Available = allocated − spent − pending">Available<\/Tip>/);
+  assert.match(table, /const span = 5 \+ \(opts\.balances \? 2 : opts\.remaining \? 1 : 0\) \+ \(opts\.setup \? 1 : 0\);/);
+  // The computation line and the sub-totals stay (same rows for every page).
+  assert.match(table, /className="fb-computation"/);
+  assert.match(table, /label=\{`Sub-total, \$\{group\.name\}`\}/);
+});
+
 test('the Project Leader cancels a purchase request from the review panel only, with a reason', () => {
   const panel = source('components/leader/RecordPanel.jsx');
   // Shown for a purchase request the server marks cancellable (approved or partly fulfilled).

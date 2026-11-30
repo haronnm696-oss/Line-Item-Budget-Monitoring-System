@@ -49,7 +49,7 @@ class OneActiveProjectPerLeaderTest extends TestCase
         return array_merge([
             'title' => 'Seaweed Value Chain', 'code' => 'RP-2026-010',
             'funding_agency_id' => $this->project->funding_agency_id,
-            'total_approved_budget' => 750000, 'project_leader_id' => $this->projectLeader->id,
+            'total_approved_budget' => 750000, 'funding_agency_amount' => 750000, 'project_leader_id' => $this->projectLeader->id,
         ], $this->future(), $overrides);
     }
 

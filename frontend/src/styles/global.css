@@ -1112,6 +1112,9 @@ select.signin-input:disabled{
 
 /* ---------- Reports ---------- */
 .report-opts{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+/* Monthly financial summary: its one-month picker inside the report card */
+.rp-month{margin:8px 0 0;max-width:220px}
+.rp-month input[type="month"]{min-height:44px;width:100%}
 .report-card{padding:16px;display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
 .report-card .rc-ic{width:36px;height:36px;border-radius:8px;background:var(--gold-soft);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
 .report-card b{display:block;font-size:13.5px}
@@ -1408,6 +1411,15 @@ select.signin-input:disabled{
 .profile-actions .program-btn{min-height:44px}
 .profile-alert{margin:0 0 12px;padding:10px 12px;border-radius:8px;background:#FDECEC;color:#8E1B1B;font-size:13px;font-weight:600}
 .profile-alert::before{content:"⚠ ";}
+/* Profile: Change password card (under the photo card) */
+.profile-password{margin-top:16px}
+.profile-password .program-card-title{margin:0 0 12px}
+.profile-password-form{display:grid;gap:14px}
+.profile-password-row{display:flex;gap:8px}
+.profile-password-row .program-input{flex:1;min-width:0;min-height:44px}
+.profile-password-row .program-btn{min-height:44px;min-width:72px}
+.profile-password-rules{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:#6b625b}
+.profile-password-rules li.is-met{color:#1E6B3A}
 /* Success toast, top-right; Profile.jsx hides it after ~3 s. */
 .profile-toast-region{position:fixed;top:80px;right:16px;z-index:60;pointer-events:none}
 .profile-toast{padding:8px 14px;border-radius:8px;background:#DDF0E4;color:#1E5A37;font-size:13px;font-weight:600;box-shadow:0 4px 12px rgba(34,29,26,.18);animation:slideIn .25s ease}
@@ -3351,6 +3363,8 @@ select.signin-input:disabled{
 .au-link:hover{text-decoration:underline;text-underline-offset:2px}
 .au-link:focus-visible{outline:3px solid rgba(111,29,42,.4);outline-offset:2px;border-radius:3px}
 .au-strong{font-weight:650;color:#2B2023}
+/* Audit log record: one line, cut with an ellipsis (full name in the title tooltip). */
+.au-record-line{display:block;max-width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal}
 .au-sub{margin-top:2px;font-size:12px;color:#6B5F5F}
 .au-muted{color:#6B5F5F}
 .au-pill{
@@ -3380,6 +3394,7 @@ select.signin-input:disabled{
 .pu-filters .pu-search{min-width:220px;flex:1 1 220px;max-width:340px}
 .pu-table{min-width:1040px}
 .pu-table td{vertical-align:top}
+.pu-table .pu-email{overflow-wrap:anywhere}
 .pu-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pu-you{display:inline-flex;padding:1px 8px;border-radius:999px;background:#ECE7DD;color:#4A4040;font-size:11px;font-weight:700}
 /* Role labels: different lightness per role, always with text. */

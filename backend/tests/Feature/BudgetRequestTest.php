@@ -151,6 +151,36 @@ class BudgetRequestTest extends TestCase
         ], ['Accept' => 'application/json'])->assertStatus(422)->assertJsonValidationErrors(['files.0']);
     }
 
+    public function test_a_liquidation_needs_its_release_once_funds_have_been_released(): void
+    {
+        $this->actingAs($this->projectLeader);
+        $url = "/api/projects/{$this->project->id}/budget-requests";
+        $send = fn (array $extra = []) => $this->post($url, array_merge([
+            'type' => 'liquidation', 'title' => 'Liquidation, release 1', 'amount' => 1000,
+            'justification' => 'Receipts for the first release.', 'files' => [$this->uniqueUpload('l.pdf', 40)],
+        ], $extra), ['Accept' => 'application/json']);
+
+        // Nothing released yet: the release stays optional (as before).
+        $send()->assertCreated();
+
+        // A release has been released: the liquidation must name a release.
+        $released = AuditLogger::muted(fn () => ProjectTranche::create([
+            'project_id' => $this->project->id, 'sequence' => 1, 'name' => 'First tranche',
+            'amount' => 250000, 'status' => 'released', 'planned_release_date' => '2026-02-01', 'released_at' => '2026-02-05',
+        ]));
+        $send()->assertStatus(422)
+            ->assertJsonPath('errors.project_tranche_id.0', 'Choose the release this liquidation is for.');
+        $send(['project_tranche_id' => ''])->assertStatus(422)->assertJsonValidationErrors(['project_tranche_id']);
+        $id = $send(['project_tranche_id' => $released->id])->assertCreated()->json('budget_request.id');
+        $this->assertSame((int) $released->id, (int) \App\Models\ApprovalRequest::findOrFail($id)->project_tranche_id);
+
+        // A fund release still needs no change; a realignment never needs a release.
+        $this->postJson($url, [
+            'type' => 'realignment', 'from_lib_category_id' => $this->lineItem->id, 'to_lib_category_id' => $this->equipment->id,
+            'amount' => 100, 'justification' => 'Move savings.',
+        ])->assertCreated();
+    }
+
     public function test_only_the_project_leader_of_the_project_creates_budget_requests(): void
     {
         $payload = ['type' => 'fund_release', 'project_tranche_id' => $this->tranche->id, 'justification' => 'Needed.'];

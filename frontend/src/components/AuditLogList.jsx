@@ -67,7 +67,10 @@ export default function AuditLogList({ rows, label = 'Audit entries' }) {
                     <span className="au-pill-text">{row.action.label}</span>
                   </span>
                 </td>
-                <td className="au-c-record" title={row.recordText}>{row.record}</td>
+                {/* One line with an ellipsis; the full name (e.g. a long file name) in the tooltip. */}
+                <td className="au-c-record">
+                  <div className="au-record-line" title={row.recordText}>{row.record}</div>
+                </td>
                 <td className="au-c-project">
                   {row.project && (row.project.href ? (
                     <Link className="au-link" to={row.project.href} title={row.project.title}>{row.project.code || row.project.title}</Link>

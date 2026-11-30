@@ -24,6 +24,15 @@ test('with line items: the burn-rate verdict and bars', () => {
   assert.equal(alert.message, 'Spending is behind schedule.');
 });
 
+test('nothing released yet: a neutral "Awaiting release" alert, never Under-spending', () => {
+  const alert = spendingAlert({
+    line_item_count: 3,
+    burn_rate: { status: 'awaiting_release', status_label: 'Awaiting release', tone: 'neutral', spent_pct: 0, elapsed_pct: 80, message: 'No funds released yet' },
+  });
+  assert.equal(alert.setUp, true);
+  assert.deepEqual([alert.label, alert.tone, alert.icon, alert.message], ['Awaiting release', 'neutral', '◷', 'No funds released yet']);
+});
+
 test('an older payload without line_item_count keeps the verdict; an unknown tone is neutral', () => {
   const alert = spendingAlert({ burn_rate: { ...burn, tone: 'odd' } });
   assert.equal(alert.setUp, true);

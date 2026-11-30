@@ -193,6 +193,10 @@ class ProgramDashboardTest extends TestCase
         $project = $this->project($this->funder(), [
             'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
         ]);
+        ProjectTranche::create([
+            'project_id' => $project->id, 'sequence' => 1, 'name' => 'Tranche 1', 'amount' => 500000,
+            'status' => 'released', 'planned_release_date' => '2026-01-15', 'released_at' => '2026-01-20',
+        ]);
 
         $burn = app(\App\Services\DashboardService::class)->burnRate($project, 1000000, 100000);
 
@@ -203,6 +207,38 @@ class ProgramDashboardTest extends TestCase
         );
         $this->assertMatchesRegularExpression('/^Under-spending vs timeline by [\d.]+ pts$/', $burn['message']);
         $this->assertStringNotContainsString('behind', $burn['message']);
+    }
+
+    public function test_project_leader_spending_alert_is_awaiting_release_like_the_program_health(): void
+    {
+        $service = app(\App\Services\DashboardService::class);
+        $make = fn () => $this->project($this->funder(), ['start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
+
+        // Nothing released, the only release planned later: neutral "Awaiting release".
+        $waiting = $make();
+        ProjectTranche::create([
+            'project_id' => $waiting->id, 'sequence' => 1, 'name' => 'Tranche 1', 'amount' => 500000,
+            'status' => 'due', 'planned_release_date' => '2026-12-15',
+        ]);
+        $burn = $service->burnRate($waiting, 1000000, 0);
+        $this->assertSame(['awaiting_release', 'Awaiting release', 'neutral', 'No funds released yet'],
+            [$burn['status'], $burn['status_label'], $burn['tone'], $burn['message']]);
+
+        // No releases at all: the same.
+        $this->assertSame('awaiting_release', $service->burnRate($make(), 1000000, 0)['status']);
+
+        // A release overdue: the usual rule (here far behind the timeline).
+        $overdue = $make();
+        ProjectTranche::create([
+            'project_id' => $overdue->id, 'sequence' => 1, 'name' => 'Tranche 1', 'amount' => 500000,
+            'status' => 'due', 'planned_release_date' => '2026-02-01',
+        ]);
+        $this->assertSame('under_spending', $service->burnRate($overdue, 1000000, 0)['status']);
+
+        // The Program Leader's health agrees for the same projects.
+        $rows = collect($this->actingAs($this->userWithRole('program-leader'))->getJson('/api/program/overview')->json('projects'))->keyBy('id');
+        $this->assertSame('Awaiting release', $rows[$waiting->id]['health']);
+        $this->assertSame('At risk', $rows[$overdue->id]['health']);
     }
 
     public function test_decision_is_forbidden_for_non_program_leaders(): void

@@ -549,7 +549,6 @@ export default function ProgramUsers() {
                 <thead>
                   <tr>
                     <th scope="col">Name</th>
-                    <th scope="col">Employee ID</th>
                     <th scope="col">Account role</th>
                     <th scope="col">Project assignments</th>
                     <th scope="col">Last login</th>
@@ -572,12 +571,12 @@ export default function ProgramUsers() {
                             <span className="au-strong">{user.name}</span>
                             {user.is_self && <span className="pu-you">You</span>}
                           </div>
-                          {user.position && <div className="au-sub">{user.position}</div>}
+                          {/* The email under the name for every user; the position only when there is no email. */}
+                          {(user.email || user.position) && <div className="au-sub pu-email">{user.email || user.position}</div>}
                           {conflictFor(leaderConflicts, user.id) && (
                             <div className="pu-conflict"><span aria-hidden="true">⚠ </span>{conflictFor(leaderConflicts, user.id).message}</div>
                           )}
                         </td>
-                        <td className="num">{user.employee_id}</td>
                         <td><RoleLabel slug={user.role_slug} label={user.role_label} /></td>
                         <td><Assignments user={user} onFix={handleFix} fixing={fixingKey} /></td>
                         <td className="num">{formatDate(user.last_login_at)}</td>

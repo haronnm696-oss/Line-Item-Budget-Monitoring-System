@@ -6,16 +6,32 @@ import { lineItemActions, menuOptions } from '../../lib/projectRowActions';
 import { sourceLabels } from '../../lib/fundingSource';
 import Tip from '../Tip';
 
-/** Verified spending under one Form B node (a group, cost type, section…). */
-function spentOf(node) {
+/** The sum of valueOf(item) over every line item under one Form B node (a group, cost type, section…). */
+function sumOf(node, valueOf) {
   const items = [
     ...(node.items ?? []),
     ...(node.subgroups ?? []).flatMap((sub) => sub.items ?? []),
   ];
   const nested = [...(node.groups ?? []), ...(node.cost_types ?? []), ...(node.sections ?? [])];
-  const cents = items.reduce((sum, item) => sum + Math.round((Number(item.spent) || 0) * 100), 0)
-    + nested.reduce((sum, child) => sum + Math.round(spentOf(child) * 100), 0);
+  const cents = items.reduce((sum, item) => sum + Math.round((Number(valueOf(item)) || 0) * 100), 0)
+    + nested.reduce((sum, child) => sum + Math.round(sumOf(child, valueOf) * 100), 0);
   return cents / 100;
+}
+
+/** Verified spending under one Form B node. */
+function spentOf(node) {
+  return sumOf(node, (item) => item.spent);
+}
+
+/**
+ * Pending and available of one line item from the balancing rows
+ * (ProjectFinancialService::balancing, by line item id). A line item the
+ * balancing rows do not have: nothing pending, all of the rest available.
+ */
+function balanceOf(item, balances) {
+  const row = balances.get(item.id);
+  if (row) return { pending: Number(row.pending) || 0, available: Number(row.available) || 0 };
+  return { pending: 0, available: Math.round((Number(item.allocated) - Number(item.spent)) * 100) / 100 };
 }
 
 function RemainingCell({ value }) {
@@ -28,18 +44,26 @@ function RemainingCell({ value }) {
 }
 
 /**
- * A sub-total row: counterpart, funder and total. With `remaining`, also the
- * verified spending and the balance under it; otherwise Spent stays blank.
+ * A sub-total row: counterpart, funder and total. With `balances`, also the
+ * spent, pending and available under it; with `remaining`, the spent and
+ * the balance; otherwise Spent stays blank.
  */
 function TotalRow({ className, label, totals, node, opts }) {
-  const spent = opts.remaining ? spentOf(node) : null;
+  const { balances } = opts;
+  const spent = balances || opts.remaining ? spentOf(node) : null;
   return (
     <tr className={className}>
       <th scope="row">{label}</th>
       <td className="num">{peso(totals.implementing_agency)}</td>
       <td className="num">{peso(totals.funder)}</td>
       <td className="num">{peso(totals.total)}</td>
-      {opts.remaining ? (
+      {balances ? (
+        <>
+          <td className="num">{peso(spent)}</td>
+          <td className="num">{peso(sumOf(node, (item) => balanceOf(item, balances).pending))}</td>
+          <RemainingCell value={sumOf(node, (item) => balanceOf(item, balances).available)} />
+        </>
+      ) : opts.remaining ? (
         <>
           <td className="num">{peso(spent)}</td>
           <RemainingCell value={Math.round((Number(totals.total) - spent) * 100) / 100} />
@@ -50,11 +74,12 @@ function TotalRow({ className, label, totals, node, opts }) {
   );
 }
 
-/** One line item: name, Form B computation, the two amounts, spent (and remaining), actions. */
+/** One line item: name, Form B computation, the two amounts, spent (and pending / available, or remaining), actions. */
 function ItemRow({ item, inSub, opts }) {
-  const { setup, onOpen, duplicate } = opts;
+  const { setup, onOpen, duplicate, balances } = opts;
   const used = setup?.used_line_items.includes(item.id);
   const over = item.spent > item.allocated;
+  const balance = balances ? balanceOf(item, balances) : null;
   return (
     <tr className={`fb-item${inSub ? ' in-sub' : ''}`}>
       <td>
@@ -68,7 +93,12 @@ function ItemRow({ item, inSub, opts }) {
         {peso(item.spent)}
         {over && <div><ProgramPill value="Over budget" tone="risk" icon="✕" /></div>}
       </td>
-      {opts.remaining && <RemainingCell value={Math.round((Number(item.allocated) - Number(item.spent)) * 100) / 100} />}
+      {balance ? (
+        <>
+          <td className="num">{peso(balance.pending)}</td>
+          <RemainingCell value={balance.available} />
+        </>
+      ) : opts.remaining && <RemainingCell value={Math.round((Number(item.allocated) - Number(item.spent)) * 100) / 100} />}
       {setup && (
         <td className="pd-actions">
           {used && <span className="project-code" title="It has expenses, payroll or purchase requests">🔒 In use </span>}
@@ -85,7 +115,7 @@ function ItemRow({ item, inSub, opts }) {
  * level.
  */
 function FormBSection({ section, opts }) {
-  const span = 5 + (opts.remaining ? 1 : 0) + (opts.setup ? 1 : 0);
+  const span = 5 + (opts.balances ? 2 : opts.remaining ? 1 : 0) + (opts.setup ? 1 : 0);
   return (
     <>
       <tr className="fb-section">
@@ -118,19 +148,24 @@ function FormBSection({ section, opts }) {
 
 /**
  * The line-item budget in R&D Form B layout (form_b from
- * ProjectFinancialService::formB): the Program Leader's project page and the
- * Researcher's Budget page.
+ * ProjectFinancialService::formB): the Program Leader's project page, the
+ * Researcher's Budget page and the Project Leader's approved Line-item
+ * budget page. One component for all of them.
  *
  * - `setup` (Program Leader only): adds the row menus. Without it the table
  *   is read-only.
  * - `remaining`: adds a Remaining column (allocated − verified spent) and
  *   fills Spent and Remaining on every sub-total row.
+ * - `balances`: the balancing rows (ProjectFinancialService::balancing
+ *   line_items). Adds Pending and Available (allocated − spent − pending)
+ *   instead of Remaining, on every row and sub-total.
  * - `duplicate`: adds "Duplicate" to the row menus (LIB Draft or Returned).
  */
-export default function FormBTable({ formB, setup = null, onOpen, remaining = false, duplicate = false }) {
+export default function FormBTable({ formB, setup = null, onOpen, remaining = false, duplicate = false, balances = null }) {
   const sections = formB?.sections ?? [];
   const labels = sourceLabels(formB?.labels);
-  const opts = { setup, onOpen, remaining, duplicate };
+  const balanceMap = Array.isArray(balances) ? new Map(balances.map((row) => [row.id, row])) : null;
+  const opts = { setup, onOpen, remaining, duplicate, balances: balanceMap };
   return (
     <div className="program-scroll">
       <table className="program-table fb-table">
@@ -142,7 +177,12 @@ export default function FormBTable({ formB, setup = null, onOpen, remaining = fa
             <th scope="col" className="num">{labels.funder}</th>
             <th scope="col" className="num">Total</th>
             <th scope="col" className="num"><Tip>Spent</Tip></th>
-            {remaining && <th scope="col" className="num">Remaining</th>}
+            {balanceMap ? (
+              <>
+                <th scope="col" className="num">Pending</th>
+                <th scope="col" className="num"><Tip text="Available = allocated − spent − pending">Available</Tip></th>
+              </>
+            ) : remaining && <th scope="col" className="num">Remaining</th>}
             {setup && <th scope="col"><span className="pa-sr-only">Actions</span></th>}
           </tr>
         </thead>

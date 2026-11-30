@@ -14,7 +14,7 @@ import FormBTable from '../../components/projects/FormBTable';
 import PersonnelSection from '../../components/personnel/PersonnelSection';
 import ProjectDocumentsSection from '../../components/projects/ProjectDocumentsSection';
 import PurchaseRequestsSection from '../../components/projects/PurchaseRequestsSection';
-import { agreementLines } from '../../lib/projectAgreement';
+import { GRANT_NOT_ENTERED, agreementLines } from '../../lib/projectAgreement';
 import { formBBlocker } from '../../lib/formBPrint';
 import { formatShare, releaseShare, releaseSummary, splitAmounts } from '../../lib/releasePlan';
 import { apiWrite } from '../../api/http';
@@ -180,6 +180,10 @@ export default function ProgramProjectDetail() {
             <ul className="pd-agreement" aria-label="Memorandum of Agreement">
               {agreementLines(project.agreement, formatDate).map((line) => <li key={line}>{line}</li>)}
             </ul>
+          )}
+          {/* Older projects may have no grant: noted here only, nothing else is blocked. */}
+          {setup && !setup.funder_grant && (
+            <p className="pu-hint pd-grant-missing" role="note"><span aria-hidden="true">⚠ </span>{GRANT_NOT_ENTERED}</p>
           )}
           <div className="pd-pills">
             <ProgramPill value={project.status} />

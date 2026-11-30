@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { agreementLines, durationInWords, periodErrors } from './projectAgreement.js';
+import { GRANT_NOT_ENTERED, agreementLines, durationInWords, grantFieldError, periodErrors } from './projectAgreement.js';
+
+test('the MOA grant is required, more than zero and within the total budget', () => {
+  assert.equal(grantFieldError(''), 'Enter the grant from the funder (per MOA).');
+  assert.equal(grantFieldError('   '), 'Enter the grant from the funder (per MOA).');
+  assert.equal(grantFieldError('0'), 'The amount must be more than zero.');
+  assert.ok(grantFieldError('abc'));
+  assert.equal(grantFieldError('₱2,000,000.00', '3,178,376.00'), '');
+  assert.equal(grantFieldError('3,500,000', '3,178,376.00'), 'The grant amount cannot be more than the total budget (₱3,178,376.00).');
+  // No budget check when the budget itself is not valid yet.
+  assert.equal(grantFieldError('3,500,000', null), '');
+  assert.equal(GRANT_NOT_ENTERED, 'MOA grant not entered');
+});
 
 test('the duration reads like Form B', () => {
   // The same cases as ProjectAgreementTest::test_the_duration_is_in_words_like_form_b (server).

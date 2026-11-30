@@ -98,10 +98,12 @@ class ReleasePlanTest extends TestCase
         // Lowering the budget under the grant is refused too.
         $this->patchJson($project, ['total_approved_budget' => 700000])->assertStatus(422)->assertJsonValidationErrors(['funding_agency_amount']);
 
-        // Blank clears it: back to the fixture's funder line items (500,000).
-        $this->patchJson($project, ['funding_agency_amount' => null])->assertOk();
-        $this->getJson($project)->assertJsonPath('setup.funder_grant', null)
-            ->assertJsonPath('setup.funder_total_source', 'line_items')->assertJsonPath('setup.funder_total', 500000);
+        // The grant is required: it cannot be cleared or set to zero.
+        $this->patchJson($project, ['funding_agency_amount' => null])->assertStatus(422)
+            ->assertJsonPath('errors.funding_agency_amount.0', 'Enter the grant from the funder (per MOA).');
+        $this->patchJson($project, ['funding_agency_amount' => 0])->assertStatus(422)
+            ->assertJsonPath('errors.funding_agency_amount.0', 'The grant from the funder must be more than zero.');
+        $this->getJson($project)->assertJsonPath('setup.funder_grant', 800000);
 
         // New project with the grant.
         $id = $this->postJson('/api/program/projects', [

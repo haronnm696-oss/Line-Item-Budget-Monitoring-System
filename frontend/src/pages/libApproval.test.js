@@ -211,12 +211,29 @@ test('Edit details makes the grant and total budget read-only, with a hint, once
   assert.match(setup, /if \(moneyLock\) \{\s*delete body\.total_approved_budget;\s*delete body\.funding_agency_amount;/);
 });
 
+test('the MOA grant is required, next to Total budget and out of the optional MOA box', () => {
+  const setup = source('../components/program/ProjectSetup.jsx');
+  assert.match(setup, /const GRANT_LABEL = 'Grant from the funder \(per MOA\) \(₱\)';/);
+  const budget = setup.indexOf("text('total_approved_budget'");
+  const grant = setup.indexOf("text('funding_agency_amount'");
+  const moaBox = setup.indexOf('<legend>Memorandum of Agreement');
+  assert.ok(budget > 0 && grant > budget && grant < moaBox, 'grant right after Total budget, before the MOA box');
+  assert.doesNotMatch(setup, /Grant amount from the funder \(per MOA\)/);
+  assert.match(setup, /grantFieldError\(form\.funding_agency_amount/);
+  // MOA number and date stay optional.
+  assert.match(setup, /<legend>Memorandum of Agreement <span className="pu-hint">\(optional\)<\/span><\/legend>/);
+  const detail = source('./program/ProgramProjectDetail.jsx');
+  assert.match(detail, /\{setup && !setup\.funder_grant && \(/);
+  assert.match(detail, /\{GRANT_NOT_ENTERED\}/);
+});
+
 test('the LIB summary replaces the old totals block, and shows read-only once approved', () => {
   assert.match(lib, /const summary = libSummary\(lib, words\.funder, peso\);/);
   for (const gone of [/lib-totals/, /left to allocate/, /Against the total budget/, /Funder total against the grant/, /FundingWarnings/, /lib-submit-blocker/]) {
     assert.doesNotMatch(lib, gone);
   }
-  assert.match(leaderPage, /<LibSummary lib=\{lib\.data\.lib\} labels=\{lib\.data\.form_b\?\.labels\} \/>/);
+  assert.match(leaderPage, /<LibSummary lib=\{lib\.data\.lib\} labels=\{formB\?\.labels\} \/>/);
+  assert.match(leaderPage, /const formB = lib\.data\?\.form_b \?\? null;/);
 });
 
 test('the Approvals list labels LIB approval requests', () => {

@@ -368,6 +368,7 @@ class LibApprovalTest extends TestCase
         $id = $this->actingAs($this->programLeader)->postJson('/api/program/projects', [
             'title' => 'Seaweed Biorefinery', 'code' => 'RP-2026-101', 'funding_agency_id' => $this->project->funding_agency_id,
             'start_date' => '2026-01-01', 'end_date' => '2026-12-31', 'total_approved_budget' => 1000000, 'project_leader_id' => $leader->id,
+            'funding_agency_amount' => 1000000,
         ])->assertCreated()->json('project.id');
         $this->assertSame(0, LibCategory::where('project_id', $id)->count());
         $this->assertSame('draft', DB::table('projects')->where('id', $id)->value('lib_status'));

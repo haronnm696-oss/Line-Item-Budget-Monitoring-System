@@ -12,7 +12,7 @@ import {
   subgroupOptions, withCategory, withGroupChoice, withRatePeriod,
 } from '../../lib/lineItemForm';
 import { leadingCountHint } from '../../lib/lineItemComputation';
-import { durationInWords, periodErrors } from '../../lib/projectAgreement';
+import { durationInWords, grantFieldError, periodErrors } from '../../lib/projectAgreement';
 import { amountFromPercent, percentError, percentFromAmount } from '../../lib/releasePlan';
 import { moneyError, moneyNumber, moneyText } from '../../lib/moneyInput';
 import { DATE_BOUNDS, dateRangeError } from '../../lib/dateRange';
@@ -149,6 +149,7 @@ const FORM_B_SIGNATORIES = [
   ['approved_by', 'Approved'],
 ];
 const MOA_FIELDS = ['moa_number', 'moa_date', 'rd_committee_approved_date', 'fund_source'];
+const GRANT_LABEL = 'Grant from the funder (per MOA) (₱)';
 const MOA_LIMITS = { moa_number: 100, fund_source: 255 };
 const FORM_B_FIELDS = ['implementing_agency_name', 'monitoring_agency', ...FORM_B_SIGNATORIES.flatMap(([prefix]) => [`${prefix}_name`, `${prefix}_position`])];
 /**
@@ -213,12 +214,10 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
     else if (setup && moneyNumber(form.total_approved_budget) < Number(setup.allocated)) {
       next.total_approved_budget = `The total budget cannot be less than the line items already allocated (${peso(setup.allocated)}).`;
     }
-    if (String(form.funding_agency_amount).trim() !== '') {
-      const grantError = moneyError(form.funding_agency_amount);
+    // The grant from the funder (per MOA) is required (not checked while the LIB locks it).
+    if (!moneyLock) {
+      const grantError = grantFieldError(form.funding_agency_amount, budgetError ? null : form.total_approved_budget);
       if (grantError) next.funding_agency_amount = grantError;
-      else if (!budgetError && moneyNumber(form.funding_agency_amount) > moneyNumber(form.total_approved_budget) + 0.001) {
-        next.funding_agency_amount = `The grant amount cannot be more than the total budget (${peso(moneyNumber(form.total_approved_budget))}).`;
-      }
     }
     if (!form.project_leader_id) next.project_leader_id = 'Choose the Project Leader.';
     for (const key of PRINT_FIELDS) {
@@ -235,7 +234,7 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
       total_approved_budget: moneyNumber(form.total_approved_budget),
       project_leader_id: Number(form.project_leader_id),
       ...Object.fromEntries(MOA_FIELDS.map((key) => [key, String(form[key] ?? '').trim() || null])),
-      funding_agency_amount: String(form.funding_agency_amount).trim() === '' ? null : moneyNumber(form.funding_agency_amount),
+      funding_agency_amount: moneyNumber(form.funding_agency_amount),
     };
     // Locked: not sent, so they never change (the server refuses a change too).
     if (moneyLock) {
@@ -278,6 +277,9 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
           {text('start_date', 'Start date', 'date')}
           {text('end_date', 'End date', 'date', { hint: duration ? `Duration: ${duration}` : 'After the start date' })}
           {text('total_approved_budget', 'Total budget (₱)', 'money', moneyLock ? { locked: true, hint: moneyLock } : { hint: 'For example 3,178,376.00' })}
+          {text('funding_agency_amount', GRANT_LABEL, 'money', moneyLock ? { locked: true, hint: moneyLock } : {
+            hint: 'Required. For example 2,000,000.00. Releases are planned as parts of this amount.',
+          })}
           <Field id="ps-project_leader_id" label="Project Leader" error={errors.project_leader_id} hint="A Project Leader leads one active project at a time; people who already lead one are greyed.">
             {(a11y) => (
               <select {...a11y} className="program-select" value={form.project_leader_id} disabled={busy || options.status !== 'ready'} onChange={set('project_leader_id')}>
@@ -300,9 +302,6 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
             {text('moa_number', 'MOA number')}
             {text('moa_date', 'MOA date', 'date')}
             {text('rd_committee_approved_date', "Approved by the funder's R&D committee", 'date')}
-            {text('funding_agency_amount', 'Grant amount from the funder (per MOA) (₱)', 'money', moneyLock ? { locked: true, hint: moneyLock } : {
-              hint: 'For example 2,000,000.00. Releases are planned as parts of this amount.',
-            })}
             {text('fund_source', 'Fund source', 'text', { full: true, hint: 'For example MOST-BARMM GAAB 2024 Program Funds. Printed on Form B as "Chargeable against …".' })}
           </div>
         </fieldset>
@@ -860,8 +859,8 @@ export function FundersDialog({ onClose }) {
         </ul>
       )}
       {editing === 'new' ? fields : (
+        // Closed with the ✕ in the header, like the other dialogs.
         <div className="program-modal-actions">
-          <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Close</button>
           <button type="button" className="program-btn primary" onClick={() => start(null)} disabled={busy}>Add funder</button>
         </div>
       )}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import UserAvatar from '../components/UserAvatar';
 import FileField from '../components/FileField';
+import ChangePasswordCard from '../components/ChangePasswordCard';
 import { removeAvatar, uploadAvatar } from '../api/profile';
 import { failureMessage } from '../lib/apiResult';
 import {
@@ -329,6 +330,8 @@ export default function Profile() {
           </div>
         )}
       </section>
+
+      <ChangePasswordCard user={user} onChanged={setNotice} />
     </>
   );
 }

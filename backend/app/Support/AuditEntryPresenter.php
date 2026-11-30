@@ -85,6 +85,7 @@ class AuditEntryPresenter
         'program_leader_transferred' => 'Program Leader role transferred',
         'rerouted' => 'Routed past the Project Leader step',
         'Password reset' => 'Password reset',
+        'Password changed' => 'Password changed',
         'registration_resubmitted' => 'Registration resubmitted',
     ];
 

@@ -538,7 +538,8 @@ export default function ProgramProjects() {
                   {sortHeader('period', 'Period')}
                   <th>Status</th>
                   <th>Health</th>
-                  <th className="pp-num">Approvals</th>
+                  {/* Pending approvals link and the row's actions menu. */}
+                  <th className="pp-num">Actions</th>
                 </tr>
               </thead>
               <tbody>

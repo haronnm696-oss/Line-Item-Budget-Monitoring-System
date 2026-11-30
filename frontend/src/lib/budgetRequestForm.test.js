@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NO_RELEASES_TEXT, documentsAfter, initialForm, pendingTrancheIds, releaseBlocksSend, releaseField, requestFields, statusLabel } from './budgetRequestForm.js';
+import { readFileSync } from 'node:fs';
+import {
+  LIQUIDATION_RELEASE_REQUIRED, NO_RELEASES_TEXT, documentsAfter, initialForm, liquidationNeedsRelease, pendingTrancheIds,
+  releaseBlocksSend, releaseField, requestFields, statusLabel,
+} from './budgetRequestForm.js';
 
 test('statuses read Returned / Withdrawn; a legacy rejected row reads Returned', () => {
   assert.equal(statusLabel('returned'), 'Returned');
@@ -55,6 +59,20 @@ test('documents left after removals and new files', () => {
   assert.equal(documentsAfter(docs, [1, 2], []), 0);
   assert.equal(documentsAfter(docs, [1], [{}]), 2);
   assert.equal(documentsAfter(null, [], [{}]), 1);
+});
+
+test('a liquidation needs its release once a release has been released (as on the server)', () => {
+  const field = (items) => releaseField(items);
+  assert.equal(liquidationNeedsRelease(field([])), false);
+  assert.equal(liquidationNeedsRelease(field([{ id: 1, is_released: false }])), false, 'none released: optional');
+  assert.equal(liquidationNeedsRelease(field([{ id: 1, is_released: true }, { id: 2, is_released: false }])), true);
+  assert.equal(LIQUIDATION_RELEASE_REQUIRED, 'Choose the release this liquidation is for.');
+
+  const dialog = readFileSync(new URL('../components/leader/BudgetRequestDialog.jsx', import.meta.url), 'utf8');
+  assert.match(dialog, /if \(releaseRequired && !trancheId\) next\.project_tranche_id = LIQUIDATION_RELEASE_REQUIRED;/);
+  assert.match(dialog, /\{releaseRequired \? <span className="ld-required">required<\/span> : <span className="ld-muted">optional<\/span>\}/);
+  // With nothing scheduled the current message stays.
+  assert.match(dialog, /releases\.state === 'none' \? releases\.placeholder : releaseRequired \? 'Choose a release' : 'None'/);
 });
 
 test('release field: no releases scheduled asks for the Program Leader and blocks fund release and liquidation', () => {
