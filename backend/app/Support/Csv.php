@@ -49,7 +49,17 @@ class Csv
             return $text;
         }
 
-        return preg_match('/^[\s]*[=+\-@]|^[\t\r]/', $text) ? "'" . $text : $text;
+        return self::startsLikeFormula($text) ? "'" . $text : $text;
+    }
+
+    /**
+     * True when a spreadsheet would run $text as a formula: it starts with
+     * = + - @ (after spaces) or a tab / carriage return. Used by the export
+     * guard above and by the Form B import (FormBImportService).
+     */
+    public static function startsLikeFormula(string $text): bool
+    {
+        return preg_match('/^[\s]*[=+\-@]|^[\t\r]/', $text) === 1;
     }
 
     /** Headers for a CSV download. */

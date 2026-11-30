@@ -7,7 +7,6 @@ import { SEARCH_DEBOUNCE_MS, recordLine, searchParam } from '../lib/auditLogList
 import { ENDPOINTS } from '../api/endpoints';
 import { useApiData } from '../lib/useApiData';
 import { useAuth } from '../context/AuthContext';
-import { fetchProgramLeaderName } from '../api/reports';
 import { printHtmlDocument } from '../lib/download';
 import { csvRows } from '../lib/csv';
 import { auditReportHtml } from '../lib/programReports';
@@ -145,20 +144,18 @@ export default function AuditTrail() {
 
   // The printed log: the official report layout (lib/programReports.js),
   // the entries shown with the current filters.
-  async function handlePrintPDF() {
+  function handlePrintPDF() {
     const filters = [
       `Action: ${action === 'All' ? 'All actions' : ACTION_LABEL[action] || action}`,
       `Record type: ${recordType === 'All' ? 'All record types' : recordType}`,
       `Date: ${dateFilter || 'All dates'}`,
       ...(search ? [`Search: "${search}"`] : []),
     ].join(' · ');
-    const programLeader = await fetchProgramLeaderName();
     printHtmlDocument(auditReportHtml({
       entries: filtered,
       actionLabel: (value) => ACTION_LABEL[value] || value,
       filters,
       preparedBy: { name: user?.name, role: ROLE_MAP[normalizeRole(user)]?.label },
-      programLeader,
     }), { title: 'Audit log' });
   }
 

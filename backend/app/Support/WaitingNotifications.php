@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\ApprovalRequest;
+use App\Models\ProjectUser;
+use App\Models\User;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Collection;
+use Throwable;
+
+/**
+ * "Waiting for you" notifications become read once the record has been
+ * decided, so nobody is left with a notification for something that no
+ * longer waits for them:
+ *  - the Program Leader decides an approval (any type, LIB included): every
+ *    Program Leader's unread notification pointing to that approval;
+ *  - the Project Leader approves or returns an expense, payroll batch or
+ *    purchase request: the project's Project Leaders' "submitted"
+ *    notification for that record.
+ * Matching happens in PHP (no JSON SQL), like ProjectLeaderService. A
+ * failure is reported and never undoes the decision.
+ */
+class WaitingNotifications
+{
+    /** Decision events tell someone the outcome; they are never "waiting". */
+    private const DECISION_EVENTS = ['approved', 'returned', 'rejected', 'verified', 'withdrawn'];
+
+    /** The record id key in the notification data, per record kind. */
+    private const RECORD_KEYS = [
+        'expense' => 'expense_id',
+        'payroll' => 'payroll_batch_id',
+        'purchase_request' => 'purchase_request_id',
+    ];
+
+    /** The Program Leader decided $approval: clear every Program Leader's notifications about it. */
+    public static function approvalDecided(ApprovalRequest $approval): void
+    {
+        $payload = $approval->payload ?? [];
+        // An escalated payroll or expense step: its "waiting" notifications
+        // name the batch or expense (older ones carry no approval_id).
+        $record = match (true) {
+            $approval->type === 'payroll' && ! empty($payload['payroll_batch_id']) => ['payroll', (int) $payload['payroll_batch_id']],
+            $approval->type === 'expense' && ! empty($payload['expense_id']) => ['expense', (int) $payload['expense_id']],
+            default => null,
+        };
+
+        $leaderIds = User::query()
+            ->whereHas('primaryRole', fn ($q) => $q->where('slug', 'program-leader'))
+            ->pluck('id');
+
+        self::markRead($leaderIds, function (array $data) use ($approval, $record) {
+            if (in_array($data['event'] ?? null, self::DECISION_EVENTS, true)) {
+                return false;
+            }
+            if ((int) ($data['approval_id'] ?? 0) === (int) $approval->id) {
+                return true;
+            }
+
+            return $record !== null && self::pointsTo($data, ...$record);
+        });
+    }
+
+    /**
+     * The Project Leader approved or returned a record ('expense', 'payroll'
+     * with the batch id, 'purchase_request'): their "waiting for your
+     * approval" notification for it becomes read.
+     */
+    public static function leaderStepDone(string $kind, int $recordId, int $projectId, User $actor): void
+    {
+        $leaderIds = ProjectUser::query()
+            ->where('project_id', $projectId)
+            ->whereHas('role', fn ($q) => $q->where('slug', 'project-leader'))
+            ->pluck('user_id')
+            ->push($actor->id)
+            ->unique();
+
+        self::markRead($leaderIds, fn (array $data) => ($data['event'] ?? null) === 'submitted'
+            && self::pointsTo($data, $kind, $recordId));
+    }
+
+    private static function pointsTo(array $data, string $kind, int $recordId): bool
+    {
+        $key = self::RECORD_KEYS[$kind] ?? null;
+
+        return $key !== null
+            && ($data['kind'] ?? null) === $kind
+            && (int) ($data[$key] ?? 0) === $recordId;
+    }
+
+    /** Mark as read the unread notifications of these users that $matches accepts. */
+    private static function markRead(Collection $userIds, callable $matches): void
+    {
+        if ($userIds->isEmpty()) {
+            return;
+        }
+
+        try {
+            $ids = DatabaseNotification::query()
+                ->whereNull('read_at')
+                ->where('notifiable_type', (new User())->getMorphClass())
+                ->whereIn('notifiable_id', $userIds->all())
+                ->get(['id', 'data'])
+                ->filter(fn (DatabaseNotification $n) => $matches(is_array($n->data) ? $n->data : []))
+                ->pluck('id');
+
+            if ($ids->isNotEmpty()) {
+                DatabaseNotification::query()->whereIn('id', $ids->all())->update(['read_at' => now()]);
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+}

@@ -69,6 +69,7 @@ class AuditEntryPresenter
         'linked' => 'Expense linked',
         'unlinked' => 'Expense unlinked',
         'renumbered' => 'Planned releases renumbered',
+        'imported' => 'Form B imported',
         'pay_rate_changed' => 'Pay rate changed',
         'requested' => 'Submitted',
         'resubmitted' => 'Resubmitted',

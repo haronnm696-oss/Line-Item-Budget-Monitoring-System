@@ -58,25 +58,71 @@ export function projectInfo(project, generatedText) {
   ];
 }
 
-/**
- * Project reports: Prepared by (the signed-in user), Certified correct (the
- * project's Finance/Admin), Noted by (the Project Leader). A missing name
- * prints as a blank line with the role under it.
- */
-export function projectSignatories({ preparedBy, financeAdmin, projectLeader } = {}) {
-  return [
-    { label: 'Prepared by:', name: preparedBy?.name, role: preparedBy?.role },
-    { label: 'Certified correct:', name: financeAdmin, role: 'Finance/Admin Staff' },
-    { label: 'Noted by:', name: projectLeader, role: 'Project Leader' },
-  ];
+/** The approver of program-wide reports: above the Program Leader, printed as a blank line. */
+export const PROGRAM_APPROVER_TITLE = 'Vice Chancellor for Research and Extension';
+
+function personKey(name) {
+  return typeof name === 'string' ? name.trim().replace(/\s+/g, ' ').toLowerCase() : '';
 }
 
-/** Program-wide reports: Prepared by (the signed-in user), Approved by (the Program Leader). */
-export function programSignatories({ preparedBy, programLeader } = {}) {
-  return [
+/**
+ * The same person never signs twice on one report: a name already used by an
+ * earlier block prints as a blank line with the role under it.
+ */
+export function withoutRepeatedNames(signatories) {
+  const seen = new Set();
+  return signatories.map((s) => {
+    const key = personKey(s.name);
+    if (!key || seen.has(key)) return { ...s, name: null };
+    seen.add(key);
+    return s;
+  });
+}
+
+/**
+ * Project reports: Prepared by (the signed-in user, { id, name, role }),
+ * Certified correct (the project's Finance/Admin), Noted by (the Project
+ * Leader). When the signed-in user is the Project Leader (preparedBy.id ===
+ * projectLeaderId), Noted by is the Program Leader instead. A missing or
+ * repeated name prints as a blank line with the role under it.
+ */
+export function projectSignatories({ preparedBy, financeAdmin, projectLeader, projectLeaderId, programLeader } = {}) {
+  const preparerIsLeader = preparedBy?.id != null && projectLeaderId != null
+    && String(preparedBy.id) === String(projectLeaderId);
+  const notedBy = preparerIsLeader
+    ? { label: 'Noted by:', name: programLeader, role: 'Program Leader' }
+    : { label: 'Noted by:', name: projectLeader, role: 'Project Leader' };
+  return withoutRepeatedNames([
     { label: 'Prepared by:', name: preparedBy?.name, role: preparedBy?.role },
-    { label: 'Approved by:', name: programLeader, role: 'Program Leader' },
-  ];
+    { label: 'Certified correct:', name: financeAdmin, role: 'Finance/Admin Staff' },
+    notedBy,
+  ]);
+}
+
+/**
+ * The project detail's `signatories` ({ project_leader, project_leader_id,
+ * finance_admin, program_leader }) as projectSignatories blocks.
+ */
+export function projectSignatoriesFrom(signatories, preparedBy) {
+  return projectSignatories({
+    preparedBy,
+    financeAdmin: signatories?.finance_admin,
+    projectLeader: signatories?.project_leader,
+    projectLeaderId: signatories?.project_leader_id,
+    programLeader: signatories?.program_leader,
+  });
+}
+
+/**
+ * Program-wide reports (Executive report, Audit log): Prepared by (the
+ * signed-in user), Approved by a blank line for the Vice Chancellor for
+ * Research and Extension (the approver is above the Program Leader).
+ */
+export function programSignatories({ preparedBy } = {}) {
+  return withoutRepeatedNames([
+    { label: 'Prepared by:', name: preparedBy?.name, role: preparedBy?.role },
+    { label: 'Approved by:', name: null, role: PROGRAM_APPROVER_TITLE },
+  ]);
 }
 
 /** A CSS string literal (the page footer text in @page margin boxes). */

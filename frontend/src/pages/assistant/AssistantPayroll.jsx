@@ -124,7 +124,7 @@ export default function AssistantPayroll() {
     ]);
     printHtmlDocument(registerDocumentHtml(register, {
       project: detail?.project, signatories: detail?.signatories,
-      preparedBy: { name: user?.name, role: ROLE_MAP.RA.label }, escape: escapeHtml,
+      preparedBy: { id: user?.id, name: user?.name, role: ROLE_MAP.RA.label }, escape: escapeHtml,
     }));
   }, `Payroll register for ${label} opened for printing. Choose "Save as PDF" to keep a copy.`);
   const registerCsv = () => download('register-csv', async () => {

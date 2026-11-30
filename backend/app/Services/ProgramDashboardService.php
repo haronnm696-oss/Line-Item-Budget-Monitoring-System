@@ -15,6 +15,7 @@ use App\Models\Project;
 use App\Models\ProjectReport;
 use App\Models\ProjectTranche;
 use App\Support\ReleaseWording;
+use App\Support\WaitingNotifications;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
@@ -62,6 +63,7 @@ class ProgramDashboardService
                     'healthy' => $rows->where('health', 'Healthy')->count(),
                     'watch' => $rows->where('health', 'Watch')->count(),
                     'at_risk' => $rows->where('health', 'At risk')->count(),
+                    'awaiting_release' => $rows->where('health', self::AWAITING_RELEASE)->count(),
                     'closed' => $rows->where('health', 'Closed')->count(),
                 ],
                 // Verified expenses with a receipt document, all projects.
@@ -634,6 +636,10 @@ class ProgramDashboardService
             return null;
         });
 
+        // The approval no longer waits for any Program Leader: their
+        // notifications about it become read (before the decision notices below).
+        WaitingNotifications::approvalDecided($approval->fresh());
+
         // Tell the people concerned once the decision is committed (a failed
         // notification never undoes it).
         if ($moved instanceof PayrollBatch) {
@@ -708,7 +714,8 @@ class ProgramDashboardService
         $terminalFiled = $project->reports->contains(
             fn (ProjectReport $row) => $row->type === 'terminal' && $row->submitted_at !== null
         );
-        [$health, $reason] = $this->health($tranche['overdue'], $spentPct, $gap, $receiptPct, $closed, $terminalFiled);
+        $released = round((float) $project->tranches->where('status', 'released')->sum('amount'), 2);
+        [$health, $reason] = $this->health($tranche['overdue'], $spentPct, $gap, $receiptPct, $closed, $terminalFiled, $released);
         $buckets = $this->financials->bucketTotals($project);
         $leader = $project->projectUsers
             ->first(fn ($assignment) => $assignment->role?->slug === 'project-leader');
@@ -727,9 +734,7 @@ class ProgramDashboardService
             'spent' => round($spent, 2),
             'remaining' => round($budget - $spent, 2),
             'spent_pct' => $spentPct,
-            'released' => round((float) $project->tranches
-                ->where('status', 'released')
-                ->sum('amount'), 2),
+            'released' => $released,
             'time_pct' => $time['time_pct'],
             'gap' => $gap,
             'elapsed_days' => $time['elapsed_days'],
@@ -767,20 +772,18 @@ class ProgramDashboardService
             return 'Not tracked after completion';
         }
 
-        $schedule = function () use ($gap) {
-            $points = rtrim(rtrim(number_format(abs($gap), 1, '.', ''), '0'), '.');
-
-            return $gap < 0
-                ? 'Spending ' . $points . ' pts behind schedule'
-                : 'Spending ' . $points . ' pts ahead of schedule';
-        };
-
+        // One wording for the under-spending gap everywhere (health_reason,
+        // this note, the Project Leader's budget alerts).
         if (str_starts_with($reason, 'Under-spending')) {
-            return $schedule();
+            return $reason;
         }
 
-        if ($health === 'Healthy' && abs($gap) > 0) {
-            return $schedule();
+        if ($health === 'Healthy' && $gap < 0) {
+            return self::underSpendingText($gap);
+        }
+
+        if ($health === 'Healthy' && $gap > 0) {
+            return 'Spending ' . self::points($gap) . ' pts ahead of schedule';
         }
 
         return $reason;
@@ -907,7 +910,26 @@ class ProgramDashboardService
         ];
     }
 
+    /** Health of a project with no funds released yet (and no release overdue): neutral, not a risk. */
+    public const AWAITING_RELEASE = 'Awaiting release';
+
+    /** "Under-spending vs timeline by 12.5 pts": the one wording for the schedule gap. */
+    public static function underSpendingText(float $gap): string
+    {
+        return 'Under-spending vs timeline by ' . self::points($gap) . ' pts';
+    }
+
+    /** abs(gap) with at most one decimal and no trailing zeros ("12.5", "40"). */
+    protected static function points(float $gap): string
+    {
+        return rtrim(rtrim(number_format(abs($gap), 1, '.', ''), '0'), '.');
+    }
+
     /**
+     * $released: funds released so far (released tranches). Until something
+     * is released the project cannot spend, so it is not scored for
+     * under-spending.
+     *
      * @return array{0: string, 1: string}
      */
     protected function health(
@@ -916,7 +938,8 @@ class ProgramDashboardService
         float $gap,
         ?float $receiptPct,
         bool $closed,
-        bool $terminalFiled = false
+        bool $terminalFiled = false,
+        float $released = 0.0
     ): array {
         // Closed projects are never scored for under-spending. They keep a
         // neutral status instead of a health risk.
@@ -928,16 +951,20 @@ class ProgramDashboardService
             return ['At risk', 'Release overdue'];
         }
 
+        if ($released <= 0) {
+            return [self::AWAITING_RELEASE, 'No funds released yet'];
+        }
+
         if ($spentPct >= 95) {
             return ['At risk', 'Budget nearly depleted'];
         }
 
         if ($gap <= -40) {
-            return ['At risk', 'Under-spending vs timeline by ' . abs($gap) . ' pts'];
+            return ['At risk', self::underSpendingText($gap)];
         }
 
         if ($gap <= -20) {
-            return ['Watch', 'Under-spending vs timeline by ' . abs($gap) . ' pts'];
+            return ['Watch', self::underSpendingText($gap)];
         }
 
         if ($receiptPct !== null && $receiptPct < 80) {

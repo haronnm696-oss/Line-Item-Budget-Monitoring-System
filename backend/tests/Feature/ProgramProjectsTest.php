@@ -341,8 +341,13 @@ class ProgramProjectsTest extends TestCase
             if ($row['health'] === 'Closed') {
                 $this->assertSame('Not tracked after completion', $row['health_note'], $row['code']);
             }
+            // One wording for the gap: the note repeats the reason as is.
             if (str_starts_with($row['health_reason'], 'Under-spending')) {
-                $this->assertMatchesRegularExpression('/^Spending [\d.]+ pts behind schedule$/', $row['health_note'], $row['code']);
+                $this->assertMatchesRegularExpression('/^Under-spending vs timeline by [\d.]+ pts$/', $row['health_note'], $row['code']);
+            }
+            $this->assertStringNotContainsString('behind schedule', $row['health_note'], $row['code']);
+            if ($row['health'] === 'Awaiting release') {
+                $this->assertSame('No funds released yet', $row['health_note'], $row['code']);
             }
             $this->assertArrayHasKey('utilization_pct', $row['ps']);
             $this->assertArrayHasKey('utilization_pct', $row['mooe']);

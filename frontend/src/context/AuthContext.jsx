@@ -46,8 +46,8 @@ export function AuthProvider({ children }) {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
   }
 
-  const signIn = useCallback(async (email, password) => {
-    const u = await loginApi(email, password);
+  const signIn = useCallback(async (email, password, remember = false) => {
+    const u = await loginApi(email, password, remember);
     persistUser(u);
     return withNormalizedRole(u);
   }, []);

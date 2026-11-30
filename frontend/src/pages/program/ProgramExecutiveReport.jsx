@@ -5,9 +5,8 @@ import { fetchProgramOverview } from '../../api/program';
 import { formatPct, peso } from '../../components/money';
 import { formatInManila } from '../../lib/datetime';
 import ProgramPill from '../../components/program/ProgramPill';
-import { fetchProgramLeaderName } from '../../api/reports';
 import { printHtmlDocument } from '../../lib/download';
-import { executiveReportHtml } from '../../lib/programReports';
+import { executiveReportHtml, healthSummaryText } from '../../lib/programReports';
 import { ROLE_MAP } from '../../lib/roles';
 
 function messageFor(error, fallback) {
@@ -60,16 +59,15 @@ export default function ProgramExecutiveReport() {
     ? (funders.find((agency) => String(agency.id) === String(funder))?.label ?? `Funder #${funder}`)
     : 'All funders';
 
-  // The printed report: the official layout (lib/programReports.js), with
-  // the Program Leader as "Approved by" (a blank line if it cannot load).
-  async function printReport() {
+  // The printed report: the official layout (lib/programReports.js),
+  // prepared by the Program Leader; "Approved by" is a blank line for the
+  // Vice Chancellor for Research and Extension.
+  function printReport() {
     if (!payload) return;
-    const programLeader = await fetchProgramLeaderName();
     printHtmlDocument(executiveReportHtml({
       payload,
       funderLabel,
       preparedBy: { name: user?.name, role: ROLE_MAP.PRG.label },
-      programLeader,
     }), { title: `Executive report · ${funderLabel}` });
   }
 
@@ -90,14 +88,13 @@ export default function ProgramExecutiveReport() {
   const spent = Number(kpis.total_spent ?? kpis.total_disbursed) || 0;
   const remaining = kpis.remaining != null ? Number(kpis.remaining) : budget - spent;
   const pending = Number(kpis.pending_approvals_total ?? kpis.pending_approvals ?? 0) || 0;
-  const health = kpis.health ?? {};
 
   const summary = [
     ['Total budget', peso(budget)],
     [`Total spent (${formatPct(kpis.utilization_pct ?? 0)})`, peso(spent)],
     ['Remaining balance', peso(remaining)],
     ['Pending approvals', String(pending)],
-    ['Project health', `${health.healthy ?? 0} healthy · ${health.watch ?? 0} watch · ${health.at_risk ?? 0} at risk · ${health.closed ?? 0} closed`],
+    ['Project health', healthSummaryText(kpis.health)],
     ['Average receipt compliance', kpis.avg_receipt_compliance != null ? formatPct(kpis.avg_receipt_compliance) : '—'],
   ];
 

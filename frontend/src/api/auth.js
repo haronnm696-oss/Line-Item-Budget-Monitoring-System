@@ -49,7 +49,7 @@ function toMockUser(code, email) {
   return { id: 0, name, email, role: code, role_slug: role.slug, roleLabel: role.label, avatar_initials: initials };
 }
 
-export async function login(email, password) {
+export async function login(email, password, remember = false) {
   const cleanEmail = normalizeEmail(email);
   if (!cleanEmail || !isValidEmail(cleanEmail)) {
     throw new Error('Enter a valid email address.');
@@ -68,7 +68,11 @@ export async function login(email, password) {
 
   try {
     await client.get(ENDPOINTS.csrf); // prime the XSRF cookie for Sanctum SPA auth
-    const res = await client.post(ENDPOINTS.login, { email: cleanEmail, password });
+    const res = await client.post(ENDPOINTS.login, {
+      email: cleanEmail,
+      password,
+      remember: Boolean(remember),
+    });
     const user = res.data.user;
     const code = normalizeRole(user);
     if (!code) throw new Error('Your account has no role assigned. Contact your administrator.');

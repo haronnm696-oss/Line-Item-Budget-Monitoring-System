@@ -69,9 +69,13 @@ class AuthController extends Controller
         $data = $request->validate([
             'email' => ['required', 'email:rfc', 'max:255'],
             'password' => ['required', 'string', 'min:8'],
+            // "Keep me signed in": checked sets Laravel's remember-me cookie;
+            // missing or false keeps the plain session login.
+            'remember' => ['nullable', 'boolean'],
         ]);
 
         $email = strtolower(trim($data['email']));
+        $remember = (bool) ($data['remember'] ?? false);
 
         $user = User::where('email', $email)->first();
         if ($user && $user->registration_rejected_at !== null) {
@@ -90,7 +94,7 @@ class AuthController extends Controller
             ], 403);
         }
 
-        if (! Auth::guard('web')->attempt(['email' => $email, 'password' => $data['password']])) {
+        if (! Auth::guard('web')->attempt(['email' => $email, 'password' => $data['password']], $remember)) {
             throw ValidationException::withMessages([
                 'email' => ['Invalid email or password.'],
             ]);

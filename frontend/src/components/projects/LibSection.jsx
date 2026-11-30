@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { errorText, fieldErrors, submitLib } from '../../api/leader';
-import { libCard, libStatusPill, libSummary } from '../../lib/libStatus';
+import { canAddLineItems, libCard, libStatusPill, libSummary } from '../../lib/libStatus';
 import { libCheckTiles, sectionTotal } from '../../lib/libChecks';
 import { CheckTile, CheckTiles } from './LibChecks';
 import { lineItemLabels } from '../../lib/lineItemForm';
@@ -9,6 +9,7 @@ import { formatDateTime } from '../../lib/datetime';
 import { peso } from '../money';
 import ProgramPill from '../program/ProgramPill';
 import FormBTable from './FormBTable';
+import FormBImportDialog from './FormBImport';
 import LoadState from '../LoadState';
 import { Dialog, Field, LineItemDialog, RemoveDialog } from '../program/ProjectSetup';
 
@@ -170,18 +171,29 @@ function SubmitLibDialog({ projectId, projectCode, lib, formB, onClose, onSaved 
  * `onChanged` runs after a submit (the page reloads the project's status).
  */
 export function LibEditor({ projectId, projectCode = '', state, onChanged }) {
-  const [dialog, setDialog] = useState(null); // { kind: 'line' | 'removeLine' | 'submit', item?, url? }
+  const [dialog, setDialog] = useState(null); // { kind: 'line' | 'removeLine' | 'submit' | 'import', item?, copyOf?, url? }
   const [notice, setNotice] = useState('');
   const lib = state.data?.lib ?? null;
   const formB = state.data?.form_b ?? null;
   const setup = state.data?.setup ?? null;
   const sections = formB?.sections ?? [];
   const canEdit = Boolean(lib?.can_edit);
+  // Duplicate and Import from file: Draft or Returned only.
+  const canAdd = canAddLineItems(lib);
 
+  // A quiet reload (the page's LoadState would otherwise unmount this
+  // editor and its notice while Form B and the summary reload).
   function saved(message) {
     setDialog(null);
     setNotice(message);
-    state.retry();
+    (state.refresh ?? state.retry)();
+  }
+
+  // "Save and add another": the dialog stays open; Form B and the totals
+  // reload quietly (the dialog is not unmounted) so its budget bar updates.
+  function savedAnother() {
+    setNotice('');
+    (state.refresh ?? state.retry)();
   }
 
   function submitted(message) {
@@ -216,6 +228,9 @@ export function LibEditor({ projectId, projectCode = '', state, onChanged }) {
               {canEdit && (
                 <div className="program-head-actions">
                   <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'line' })}>Add line item</button>
+                  {canAdd && (
+                    <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'import' })}>Import from file</button>
+                  )}
                 </div>
               )}
             </div>
@@ -223,12 +238,30 @@ export function LibEditor({ projectId, projectCode = '', state, onChanged }) {
             {sections.length === 0 ? (
               <p className="pl-inbox-empty">{canEdit ? 'No line items yet. Add the first one.' : 'No line items yet.'}</p>
             ) : (
-              <FormBTable formB={formB} setup={canEdit ? setup : null} onOpen={openDialog} />
+              <FormBTable formB={formB} setup={canEdit ? setup : null} onOpen={openDialog} duplicate={canAdd} />
             )}
           </section>
 
           {canEdit && setup && dialog?.kind === 'line' && (
-            <LineItemDialog projectId={projectId} item={dialog.item ?? null} setup={setup} onClose={() => setDialog(null)} onSaved={saved} />
+            <LineItemDialog
+              projectId={projectId}
+              item={dialog.item ?? null}
+              copyOf={canAdd ? dialog.copyOf ?? null : null}
+              setup={setup}
+              onClose={() => setDialog(null)}
+              onSaved={saved}
+              onSavedAnother={savedAnother}
+            />
+          )}
+          {canAdd && setup && dialog?.kind === 'import' && (
+            <FormBImportDialog
+              projectId={projectId}
+              projectCode={projectCode}
+              setup={setup}
+              labels={formB?.labels}
+              onClose={() => setDialog(null)}
+              onImported={saved}
+            />
           )}
           {canEdit && dialog?.kind === 'removeLine' && (
             <RemoveDialog

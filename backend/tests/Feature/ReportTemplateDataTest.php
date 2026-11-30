@@ -94,7 +94,11 @@ class ReportTemplateDataTest extends TestCase
         $url = "/api/projects/{$this->project->id}";
         $this->actingAs($this->assistant)->getJson($url)->assertOk()
             ->assertJsonPath('signatories.finance_admin', $this->finance->name)
-            ->assertJsonPath('signatories.project_leader', $this->projectLeader->name);
+            ->assertJsonPath('signatories.project_leader', $this->projectLeader->name)
+            // Who the Project Leader is (the print swaps "Noted by" to the
+            // Program Leader when they print it themselves).
+            ->assertJsonPath('signatories.project_leader_id', $this->projectLeader->id)
+            ->assertJsonPath('signatories.program_leader', $this->programLeader->name);
 
         // The first Finance/Admin deactivated: the next active one.
         AuditLogger::muted(fn () => $this->finance->update(['is_active' => false]));

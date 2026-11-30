@@ -111,6 +111,50 @@ class FormBLineItemBudgetTest extends TestCase
         $this->assertSame('one hundred five thousand six hundred', LineItemComputation::words(105600));
     }
 
+    /** Same cases as frontend src/lib/lineItemComputation.test.js (the two are kept in sync). */
+    public function test_a_name_that_already_starts_with_the_matching_count_is_not_counted_twice(): void
+    {
+        $row = ['quantity' => 1, 'unit_description' => 'One (1) Project Leader', 'rate' => 8800, 'rate_period' => 'month', 'periods' => 12];
+        $this->assertSame('One (1) Project Leader @ ₱8,800.00/mo. x 12 mos.', LineItemComputation::describe($row));
+        $this->assertSame('Twenty-one (21) enumerators @ ₱8,800.00/mo. x 12 mos.',
+            LineItemComputation::describe(['quantity' => 21, 'unit_description' => 'Twenty-one (21) enumerators'] + $row));
+        $this->assertSame('One hundred (100) chairs @ ₱8,800.00/mo. x 12 mos.',
+            LineItemComputation::describe(['quantity' => 100, 'unit_description' => 'One hundred (100) chairs'] + $row));
+        $this->assertSame('Two (2) M&E Staff @ ₱8,800.00/mo. x 12 mos.',
+            LineItemComputation::describe(['quantity' => 2, 'unit_description' => '  two (2)   M&E Staff '] + $row));
+
+        // Not a matching leading count: the name stays as typed.
+        $other = ['quantity' => 2, 'rate' => 100, 'periods' => 1];
+        $this->assertSame('Two (2) One (1) Project Leader @ ₱100.00 x 1', LineItemComputation::describe(['unit_description' => 'One (1) Project Leader'] + $other));
+        $this->assertSame('Two (2) Laptop (2) units @ ₱100.00 x 1', LineItemComputation::describe(['unit_description' => 'Laptop (2) units'] + $other));
+        $this->assertSame('Two (2) Three (2) chairs @ ₱100.00 x 1', LineItemComputation::describe(['unit_description' => 'Three (2) chairs'] + $other));
+        $this->assertSame('One (1) One (1) @ ₱100.00 x 1', LineItemComputation::describe(['quantity' => 1, 'unit_description' => 'One (1)'] + $other));
+        $this->assertSame('One (1) One (1)x @ ₱100.00 x 1', LineItemComputation::describe(['quantity' => 1, 'unit_description' => 'One (1)x'] + $other));
+        $this->assertSame('One (1) Bond paper (1) ream @ ₱100.00 x 1', LineItemComputation::describe(['quantity' => 1, 'unit_description' => 'Bond paper (1) ream'] + $other));
+
+        $this->assertSame(['text' => 'One (1)', 'count' => 1, 'rest' => 'Project Leader'], LineItemComputation::leadingCount('One (1) Project Leader'));
+        $this->assertSame(['text' => 'One (1)', 'count' => 1, 'rest' => ''], LineItemComputation::leadingCount('One (1)'));
+        $this->assertNull(LineItemComputation::leadingCount('One(1) Project Leader'));
+        $this->assertNull(LineItemComputation::leadingCount('Laptop (2) units'));
+        $this->assertSame('Project Leader', LineItemComputation::unitAfterCount('One (1) Project Leader', 1));
+        $this->assertSame('One (1) Project Leader', LineItemComputation::unitAfterCount('One (1) Project Leader', 3));
+    }
+
+    public function test_the_stored_line_item_name_is_not_changed_by_the_wording(): void
+    {
+        $item = AuditLogger::muted(fn () => LibCategory::create([
+            'project_id' => $this->project->id, 'category_type' => 'PS',
+            'line_item_name' => 'One (1) Project Leader', 'unit_description' => 'One (1) Project Leader',
+            'quantity' => 1, 'rate' => 8800, 'rate_period' => 'month', 'periods' => 12,
+            'allocated_amount' => 105600,
+        ]));
+
+        $this->assertSame('One (1) Project Leader @ ₱8,800.00/mo. x 12 mos.', $item->fresh()->computationText());
+        $this->assertDatabaseHas('lib_categories', [
+            'id' => $item->id, 'line_item_name' => 'One (1) Project Leader', 'unit_description' => 'One (1) Project Leader',
+        ]);
+    }
+
     // ---------------------------------------------------------------- set-up API
 
     /**

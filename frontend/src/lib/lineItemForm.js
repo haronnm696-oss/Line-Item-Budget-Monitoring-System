@@ -341,6 +341,100 @@ function savedBody(item) {
 
 export const AMOUNT_FIELDS = ['quantity', 'rate', 'rate_period', 'periods', 'implementing_agency_amount'];
 
+// ------------------------------------------------------------- faster entry
+
+/** The CLASSIFICATION section's fields, kept by "Save and add another". */
+export const CLASSIFICATION_FIELDS = ['category_type', 'cost_type', 'group_choice', 'group_other', 'subgroup_choice', 'subgroup_other'];
+
+/**
+ * The form for the next item after "Save and add another": the
+ * classification (PS / MOOE, cost type, expense group and sub-group) is
+ * kept; the item, quantity, rate, Paid, periods and counterpart are cleared.
+ */
+export function formForNextItem(form) {
+  return {
+    ...Object.fromEntries(CLASSIFICATION_FIELDS.map((key) => [key, form[key]])),
+    line_item_name: '',
+    quantity: '',
+    rate: '',
+    rate_period: '',
+    periods: '',
+    implementing_agency_amount: '',
+  };
+}
+
+/** True when two forms have the same classification (the "(kept)" mark). */
+export function sameClassification(a, b) {
+  return Boolean(a && b) && CLASSIFICATION_FIELDS.every((key) => a[key] === b[key]);
+}
+
+/** The green line at the top of the dialog after "Save and add another". */
+export function savedNextText(name) {
+  return `✓ Saved: ${String(name ?? '').trim()} — add the next one`;
+}
+
+/**
+ * What the dialog does after a save. A failed save keeps every typed value
+ * (the same form) and stays open. "Add" closes. "Save and add another"
+ * stays open with formForNextItem and the saved line.
+ */
+export function afterLineItemSave(form, { ok, another = false, name = '' }) {
+  if (!ok) return { form, close: false, flash: null };
+  if (!another) return { form, close: true, flash: null };
+  return { form: formForNextItem(form), close: false, flash: savedNextText(name) };
+}
+
+const COPY_SUFFIX = ' (copy)';
+
+/**
+ * The Add dialog's starting form for "Duplicate": the item's values with
+ * " (copy)" added to its name (kept within the 150-character limit).
+ * Nothing is saved until the user confirms Add.
+ */
+export function duplicateLineItemForm(item, lists) {
+  const { form } = initialLineItemForm(item, lists);
+  const name = form.line_item_name.trim().slice(0, LIMITS.name - COPY_SUFFIX.length).trimEnd();
+  return { form: { ...form, line_item_name: `${name}${COPY_SUFFIX}` }, notice: null };
+}
+
+/**
+ * The first required field that is empty, in the dialog's order (its
+ * input id is `ps-li-<field>`); the item name when all are filled.
+ */
+export function firstEmptyField(form) {
+  const blank = (value) => text(value).trim() === '';
+  if (blank(form.group_choice)) return 'expense_group';
+  if (form.group_choice === OTHER && blank(form.group_other)) return 'group_other';
+  if (form.subgroup_choice === OTHER && blank(form.subgroup_other)) return 'subgroup_other';
+  if (blank(form.line_item_name)) return 'line_item_name';
+  if (blank(form.quantity)) return 'quantity';
+  if (blank(form.rate)) return 'rate';
+  if (periodsField(form.rate_period) && blank(form.periods)) return 'periods';
+  return 'line_item_name';
+}
+
+const SINGLE_LINE_TYPES = ['', 'text', 'number', 'search', 'tel', 'email', 'url', 'radio'];
+
+/**
+ * The dialog's keys: Enter in a single-line field = 'save' ("Add" / "Save
+ * line item"); Ctrl+Enter (Cmd+Enter on Mac) = 'another' ("Save and add
+ * another") when adding, 'save' when editing. Null for anything else
+ * (Enter in a select or on a button keeps its own meaning).
+ */
+export function lineItemKeyAction(event, { adding }) {
+  if (event?.key !== 'Enter' || event.isComposing || event.altKey || event.shiftKey) return null;
+  if (event.ctrlKey || event.metaKey) return adding ? 'another' : 'save';
+  const target = event.target ?? {};
+  const tag = String(target.tagName ?? '').toUpperCase();
+  const type = String(target.type ?? '').toLowerCase();
+  return tag === 'INPUT' && SINGLE_LINE_TYPES.includes(type) ? 'save' : null;
+}
+
+/** The muted hint beside the buttons ("Ctrl+Enter = add another", ⌘ on a Mac). */
+export function anotherShortcutHint(platform = '') {
+  return /mac|iphone|ipad/i.test(String(platform)) ? '⌘+Enter = add another' : 'Ctrl+Enter = add another';
+}
+
 /**
  * True when an amount field differs from the form the dialog opened with.
  * An edit that leaves them alone neither checks nor sends them, so an older

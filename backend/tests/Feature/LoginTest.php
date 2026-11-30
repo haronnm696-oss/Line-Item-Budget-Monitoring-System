@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -74,6 +75,70 @@ class LoginTest extends TestCase
 
             $this->postJson('/api/logout')->assertNoContent();
         }
+    }
+
+    private function makeResearcher(string $email): User
+    {
+        return User::create([
+            'name' => 'Remember Test User',
+            'email' => $email,
+            'password' => Hash::make('password123'),
+            'role_id' => Role::where('slug', 'researcher')->firstOrFail()->id,
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_keep_me_signed_in_sets_the_remember_cookie(): void
+    {
+        $user = $this->makeResearcher('remember.me@msumain.edu.ph');
+        $cookie = Auth::guard('web')->getRecallerName();
+
+        $this->postJson('/api/login', [
+            'email' => 'remember.me@msumain.edu.ph',
+            'password' => 'password123',
+            'remember' => true,
+        ])
+            ->assertOk()
+            ->assertCookie($cookie);
+
+        $this->assertNotNull($user->fresh()->remember_token);
+    }
+
+    public function test_unchecked_keep_me_signed_in_sets_no_remember_cookie(): void
+    {
+        $this->makeResearcher('no.remember@msumain.edu.ph');
+        $cookie = Auth::guard('web')->getRecallerName();
+
+        $this->postJson('/api/login', [
+            'email' => 'no.remember@msumain.edu.ph',
+            'password' => 'password123',
+            'remember' => false,
+        ])
+            ->assertOk()
+            ->assertCookieMissing($cookie);
+
+        $this->postJson('/api/logout')->assertNoContent();
+
+        // Leaving the field out keeps the plain session login too.
+        $this->postJson('/api/login', [
+            'email' => 'no.remember@msumain.edu.ph',
+            'password' => 'password123',
+        ])
+            ->assertOk()
+            ->assertCookieMissing($cookie);
+    }
+
+    public function test_remember_must_be_a_boolean(): void
+    {
+        $this->makeResearcher('bad.remember@msumain.edu.ph');
+
+        $this->postJson('/api/login', [
+            'email' => 'bad.remember@msumain.edu.ph',
+            'password' => 'password123',
+            'remember' => 'forever',
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('remember');
     }
 
     public function test_deactivated_account_cannot_sign_in(): void
