@@ -264,6 +264,15 @@ export const ENDPOINTS = {
   libSubmit: (projectId) => `/api/projects/${projectId}/lib/submit`,
   lineItems: (projectId) => `/api/projects/${projectId}/line-items`,
   lineItem: (id) => `/api/line-items/${id}`,
+  // Form B from a CSV file (Project Leader, Draft / Returned; rate-limited per user):
+  //   GET  projects/:id/line-items/import-template -> lib-form-b-template.csv
+  //   POST projects/:id/line-items/import multipart { file } -> preview, nothing saved:
+  //        { file: { name, rows }, rows: [{ row, status: ok|error, errors: [{ column, message }],
+  //          suggestions, values, funder_amount, implementing_agency_amount, allocated, computation }],
+  //          counts: { rows, ready, errors }, totals: { existing, ready, after, grant, total_budget, … } }
+  //   POST the same with confirm=1 -> 201 { imported, skipped, message } (the file is checked again)
+  lineItemsImport: (projectId) => `/api/projects/${projectId}/line-items/import`,
+  lineItemsImportTemplate: (projectId) => `/api/projects/${projectId}/line-items/import-template`,
   programTranches: (projectId) => `/api/program/projects/${projectId}/tranches`,
   // The first two releases (70% and 30% of the funder total); only while the project has no releases.
   programTranchesSplit: (projectId) => `/api/program/projects/${projectId}/tranches/split`,

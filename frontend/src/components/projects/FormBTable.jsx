@@ -52,7 +52,7 @@ function TotalRow({ className, label, totals, node, opts }) {
 
 /** One line item: name, Form B computation, the two amounts, spent (and remaining), actions. */
 function ItemRow({ item, inSub, opts }) {
-  const { setup, onOpen } = opts;
+  const { setup, onOpen, duplicate } = opts;
   const used = setup?.used_line_items.includes(item.id);
   const over = item.spent > item.allocated;
   return (
@@ -72,7 +72,7 @@ function ItemRow({ item, inSub, opts }) {
       {setup && (
         <td className="pd-actions">
           {used && <span className="project-code" title="It has expenses, payroll or purchase requests">🔒 In use </span>}
-          <RowMenu name={item.name} options={menuOptions(lineItemActions(item, { used }), onOpen)} />
+          <RowMenu name={item.name} options={menuOptions(lineItemActions(item, { used, duplicate }), onOpen)} />
         </td>
       )}
     </tr>
@@ -125,11 +125,12 @@ function FormBSection({ section, opts }) {
  *   is read-only.
  * - `remaining`: adds a Remaining column (allocated − verified spent) and
  *   fills Spent and Remaining on every sub-total row.
+ * - `duplicate`: adds "Duplicate" to the row menus (LIB Draft or Returned).
  */
-export default function FormBTable({ formB, setup = null, onOpen, remaining = false }) {
+export default function FormBTable({ formB, setup = null, onOpen, remaining = false, duplicate = false }) {
   const sections = formB?.sections ?? [];
   const labels = sourceLabels(formB?.labels);
-  const opts = { setup, onOpen, remaining };
+  const opts = { setup, onOpen, remaining, duplicate };
   return (
     <div className="program-scroll">
       <table className="program-table fb-table">

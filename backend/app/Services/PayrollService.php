@@ -11,6 +11,7 @@ use App\Models\ProjectPersonnel;
 use App\Models\User;
 use App\Notifications\WorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
+use App\Support\WaitingNotifications;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -441,6 +442,7 @@ class PayrollService
             return $this->escalateVerifyIfNeeded($moved, $actor);
         });
 
+        WaitingNotifications::leaderStepDone('payroll', (int) $batch->id, (int) $batch->project_id, $actor);
         $this->notifyVerifiers($batch, $actor);
 
         return $batch;
@@ -458,6 +460,7 @@ class PayrollService
             'pl_reviewed_at' => now(),
         ], $reason);
 
+        WaitingNotifications::leaderStepDone('payroll', (int) $batch->id, (int) $batch->project_id, $actor);
         $this->notify($this->activeUser($batch->submitted_by), $batch, 'returned', $actor, $reason);
 
         return $batch;

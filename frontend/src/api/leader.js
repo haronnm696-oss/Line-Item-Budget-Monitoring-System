@@ -70,6 +70,25 @@ export function submitLib(projectId, note) {
   return performWrite(() => client.post(ENDPOINTS.libSubmit(projectId), { note: note || null }));
 }
 
+/**
+ * Form B import: the preview (dry run, nothing saved) or, with `confirm`,
+ * the import. The file is sent both times: the server reads and checks it
+ * again and never takes rows from the browser.
+ */
+export function sendFormBImport(projectId, file, { confirm = false } = {}) {
+  const form = new FormData();
+  form.append('file', file);
+  if (confirm) form.append('confirm', '1');
+  return performWrite(() => client.post(ENDPOINTS.lineItemsImport(projectId), form));
+}
+
+/** The Form B import template (lib-form-b-template.csv): { blob, filename }. */
+export async function downloadFormBTemplate(projectId) {
+  const response = await client.get(ENDPOINTS.lineItemsImportTemplate(projectId), { responseType: 'blob' });
+  const match = /filename="?([^";]+)"?/i.exec(response.headers?.['content-disposition'] ?? '');
+  return { blob: response.data, filename: match?.[1] ?? 'lib-form-b-template.csv' };
+}
+
 /** JSON without files; multipart (arrays as key[]) with files[]. */
 function postWithFiles(url, fields, files) {
   if (files.length === 0) return performWrite(() => client.post(url, fields));

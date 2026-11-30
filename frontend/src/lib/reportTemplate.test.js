@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  programSignatories, projectInfo, projectSignatories, reportAmount, reportDocumentHtml, reportTableHtml,
+  PROGRAM_APPROVER_TITLE, programSignatories, projectInfo, projectSignatories, projectSignatoriesFrom,
+  reportAmount, reportDocumentHtml, reportTableHtml, withoutRepeatedNames,
 } from './reportTemplate.js';
 
 const generatedAt = new Date('2026-11-26T07:04:00Z'); // 3:04 PM in Manila
@@ -75,8 +76,69 @@ test('signature blocks: names in bold uppercase over a line, kept on one page; b
   ]);
   assert.match(doc({ signatories: blank }), /<div class="rt-sig-name">&nbsp;<\/div>\s*<div class="rt-sig-role">Finance\/Admin Staff<\/div>/);
 
-  assert.deepEqual(programSignatories({ preparedBy: { name: 'P', role: 'Program Leader' }, programLeader: 'Dr. Prog' }).map((s) => s.label), ['Prepared by:', 'Approved by:']);
+  assert.deepEqual(programSignatories({ preparedBy: { name: 'P', role: 'Program Leader' } }).map((s) => s.label), ['Prepared by:', 'Approved by:']);
 });
+
+const names = (blocks) => blocks.map((s) => [s.label, s.name ?? null, s.role]);
+
+test('project report printed by someone else: Noted by is the Project Leader', () => {
+  const blocks = projectSignaturesFor({ id: 7, name: 'Ana Cruz', role: 'Research Assistant' });
+  assert.deepEqual(names(blocks), [
+    ['Prepared by:', 'Ana Cruz', 'Research Assistant'],
+    ['Certified correct:', 'Fe Admin', 'Finance/Admin Staff'],
+    ['Noted by:', 'Dr. Lead', 'Project Leader'],
+  ]);
+});
+
+test('project report printed by the Project Leader: Noted by is the Program Leader', () => {
+  const blocks = projectSignaturesFor({ id: 3, name: 'Dr. Lead', role: 'Project Leader' });
+  assert.deepEqual(names(blocks), [
+    ['Prepared by:', 'Dr. Lead', 'Project Leader'],
+    ['Certified correct:', 'Fe Admin', 'Finance/Admin Staff'],
+    ['Noted by:', 'Dr. Prog', 'Program Leader'],
+  ]);
+  // Ids may come as strings from storage.
+  assert.equal(projectSignaturesFor({ id: '3', name: 'Dr. Lead', role: 'Project Leader' })[2].name, 'Dr. Prog');
+});
+
+test('project report printed by the Finance/Admin: their name is not repeated under Certified correct', () => {
+  const blocks = projectSignaturesFor({ id: 9, name: 'Fe Admin', role: 'Finance/Admin Staff' });
+  assert.deepEqual(names(blocks), [
+    ['Prepared by:', 'Fe Admin', 'Finance/Admin Staff'],
+    ['Certified correct:', null, 'Finance/Admin Staff'],
+    ['Noted by:', 'Dr. Lead', 'Project Leader'],
+  ]);
+});
+
+test('a name never repeats on one report (case and spacing ignored): the later block is a blank line', () => {
+  // The Project Leader is also the Program Leader and prints the report.
+  const blocks = projectSignatoriesFrom(
+    { project_leader: 'Dr. Lead', project_leader_id: 3, finance_admin: 'Fe Admin', program_leader: 'dr.  lead' },
+    { id: 3, name: 'Dr. Lead', role: 'Project Leader' },
+  );
+  assert.deepEqual(names(blocks)[2], ['Noted by:', null, 'Program Leader']);
+  // Without an id, a matching name still never prints twice.
+  const noId = projectSignatories({ preparedBy: { name: 'Dr. Lead', role: 'Project Leader' }, financeAdmin: 'Fe Admin', projectLeader: 'Dr. Lead' });
+  assert.deepEqual(names(noId)[2], ['Noted by:', null, 'Project Leader']);
+  assert.deepEqual(withoutRepeatedNames([{ name: 'A' }, { name: ' a ' }, { name: 'B' }]).map((s) => s.name), ['A', null, 'B']);
+});
+
+test('program-wide reports: Prepared by the Program Leader, Approved by a blank line for the VCRE', () => {
+  const blocks = programSignatories({ preparedBy: { name: 'Dr. Prog', role: 'Program Leader' } });
+  assert.deepEqual(names(blocks), [
+    ['Prepared by:', 'Dr. Prog', 'Program Leader'],
+    ['Approved by:', null, 'Vice Chancellor for Research and Extension'],
+  ]);
+  assert.equal(PROGRAM_APPROVER_TITLE, 'Vice Chancellor for Research and Extension');
+  assert.match(doc({ signatories: blocks }), /Approved by:<\/div>\s*<div class="rt-sig-name">&nbsp;<\/div>\s*<div class="rt-sig-role">Vice Chancellor for Research and Extension<\/div>/);
+});
+
+function projectSignaturesFor(preparedBy) {
+  return projectSignatoriesFrom(
+    { project_leader: 'Dr. Lead', project_leader_id: 3, finance_admin: 'Fe Admin', program_leader: 'Dr. Prog' },
+    preparedBy,
+  );
+}
 
 test('tables: "(₱)" in amount headers, plain right-aligned amounts, spans and a bold TOTAL row', () => {
   const html = reportTableHtml({

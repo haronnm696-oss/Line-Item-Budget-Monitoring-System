@@ -2,6 +2,8 @@ const PILL = {
   Healthy: ['healthy', '✓'],
   Watch: ['watch', '⚠'],
   'At risk': ['risk', '✕'],
+  // No funds released yet (and none overdue): not a risk, so not red.
+  'Awaiting release': ['neutral', '◷'],
   Closed: ['neutral', '✓'],
   Completed: ['neutral', '✓'],
   Ongoing: ['healthy', '✓'],

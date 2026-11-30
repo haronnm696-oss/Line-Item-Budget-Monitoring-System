@@ -117,7 +117,7 @@ class LineItemComputation
             return null;
         }
         $quantity = (int) $row['quantity'];
-        $unit = trim((string) ($row['unit_description'] ?? ''));
+        $unit = self::unitAfterCount((string) ($row['unit_description'] ?? ''), $quantity);
         $period = $row['rate_period'] ?? null;
         $words = self::PERIOD_WORDS[$period] ?? ['', '', ''];
         $text = ucfirst(self::words($quantity)) . " ({$quantity})" . ($unit !== '' ? " {$unit}" : '')
@@ -130,6 +130,46 @@ class LineItemComputation
         }
 
         return $text;
+    }
+
+    /**
+     * The count an item name starts with ("One (1) Project Leader" =>
+     * ['text' => 'One (1)', 'count' => 1, 'rest' => 'Project Leader']), or
+     * null. The word must be the number in words (any case), so "Laptop (2)
+     * units" is not a count. Mirrors leadingCount() in frontend
+     * src/lib/lineItemComputation.js.
+     *
+     * @return array{text: string, count: int, rest: string}|null
+     */
+    public static function leadingCount(string $name): ?array
+    {
+        $name = trim($name);
+        // A count is followed by the rest of the name (after a space) or nothing.
+        if (! preg_match('/^([A-Za-z]+(?:[ -][A-Za-z]+)*) \((\d{1,9})\)(?=\s|$)/', $name, $match)) {
+            return null;
+        }
+        $count = (int) $match[2];
+        if (strtolower($match[1]) !== self::words($count)) {
+            return null;
+        }
+
+        return [
+            'text' => $match[0],
+            'count' => $count,
+            'rest' => trim(substr($name, strlen($match[0]))),
+        ];
+    }
+
+    /**
+     * The item name as printed after the computed count: a leading "<Word>
+     * (<n>) " that matches the quantity is dropped so Form B never says "One
+     * (1) One (1) Project Leader". Stored names are not changed.
+     */
+    public static function unitAfterCount(string $unit, int $quantity): string
+    {
+        $lead = self::leadingCount($unit);
+
+        return $lead && $lead['rest'] !== '' && $lead['count'] === $quantity ? $lead['rest'] : trim($unit);
     }
 
     /** English words for a whole number (0 – 999,999,999). */

@@ -13,7 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { normalizeRole, ROLE_MAP } from '../lib/roles';
 import { filterReportRows, isPsRow, ledgerPendingNote, REPORT_CATEGORIES, REPORT_PERIODS, verifiedRows } from '../lib/reportRows';
 import {
-  projectInfo, projectSignatories, reportDocumentHtml, reportGeneratedText, reportNoteHtml, reportTableHtml,
+  projectInfo, projectSignatoriesFrom, reportDocumentHtml, reportGeneratedText, reportNoteHtml, reportTableHtml,
 } from '../lib/reportTemplate';
 import { canSeePayrollRegister, reportDownloadOptions, reportTypesFor, showReportProjectField } from '../lib/reportDownloads';
 import { isReadOnlyRole } from '../lib/pageHead';
@@ -379,7 +379,7 @@ export default function Reports({ programMode = false, initialCode = '' }) {
   // ---------- Print-ready HTML (lib/reportTemplate.js: the official layout) ----------
   function buildPrintHTML(key, title) {
     const generatedAt = new Date();
-    const preparedBy = { name: user?.name, role: ROLE_MAP[roleCode]?.label };
+    const preparedBy = { id: user?.id, name: user?.name, role: ROLE_MAP[roleCode]?.label };
 
     if (key === 'payroll-register') {
       return registerDocumentHtml(register, {
@@ -436,11 +436,7 @@ export default function Reports({ programMode = false, initialCode = '' }) {
       filters: `Period: ${selectedPeriod} · Category: ${selectedCategory}`,
       info: projectInfo(selectedProject, reportGeneratedText(generatedAt)),
       body,
-      signatories: projectSignatories({
-        preparedBy,
-        financeAdmin: detail?.signatories?.finance_admin,
-        projectLeader: detail?.signatories?.project_leader,
-      }),
+      signatories: projectSignatoriesFrom(detail?.signatories, preparedBy),
       generatedAt,
     }, escapeHtml);
   }

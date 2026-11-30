@@ -123,6 +123,7 @@ class DashboardService
         $compliance = $this->financials->compliance($project);
         $funding = $this->financials->fundingTotals($project);
         $burnRate = $this->burnRate($project, $budget, $totalSpent);
+        $leader = $this->projectLeader($project);
 
         return [
             'project' => [
@@ -135,7 +136,7 @@ class DashboardService
                 'funding_agency' => $this->fundingAgencyName($project),
                 // Why "Export Form B" is disabled (no funder / no line items), else null.
                 'form_b_blocker' => app(FormBReportService::class)->blocker($project),
-                'project_leader' => $this->projectLeaderName($project) ?? 'Unassigned',
+                'project_leader' => $leader?->name ?? 'Unassigned',
                 'period' => $this->period($project),
                 'status' => ucfirst($status),
                 'status_key' => $status,
@@ -174,9 +175,13 @@ class DashboardService
             // the records it leaves out (its "still pending" note).
             'ledger_pending' => ProjectFinancialService::pendingLedgerEntries((int) $project->id)->all(),
             // Signature blocks of the printed reports (null: a blank line).
+            // When the person printing is the Project Leader (project_leader_id),
+            // "Noted by" goes to the Program Leader (reportTemplate.js).
             'signatories' => [
-                'project_leader' => $this->projectLeaderName($project),
+                'project_leader' => $leader?->name,
+                'project_leader_id' => $leader?->id,
                 'finance_admin' => ReportSignatories::financeAdmin($project),
+                'program_leader' => ReportSignatories::programLeader(),
             ],
             'tranches' => $tranches,
             'burn_rate' => $burnRate,
@@ -445,7 +450,8 @@ class DashboardService
                 'under_spending',
                 'Under-spending',
                 'warn',
-                'Budget consumption is behind the elapsed project timeline; review work plan acceleration.',
+                // The same wording as the Program Leader's project health.
+                ProgramDashboardService::underSpendingText($variance),
             ];
         }
 
@@ -486,16 +492,16 @@ class DashboardService
         return 'External Funding Agency';
     }
 
-    protected function projectLeaderName(Project $project): ?string
+    protected function projectLeader(Project $project): ?\App\Models\User
     {
         $leader = $project->usersWithRole('project-leader')->first();
         if ($leader) {
-            return $leader->name;
+            return $leader;
         }
 
         return $project->users()
             ->whereHas('primaryRole', fn ($q) => $q->where('slug', 'project-leader'))
-            ->first()?->name;
+            ->first();
     }
 
     protected function period(Project $project): string

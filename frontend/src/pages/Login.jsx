@@ -60,7 +60,7 @@ export default function Login() {
     setError('');
 
     try {
-      const user = await signIn(email.trim(), password);
+      const user = await signIn(email.trim(), password, keepSignedIn);
       setFailedAttempts(0);
       setLockoutUntil(null);
       navigate(getDashboardPath(user?.role), { replace: true });

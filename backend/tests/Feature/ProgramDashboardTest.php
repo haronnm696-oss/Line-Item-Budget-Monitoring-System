@@ -93,6 +93,15 @@ class ProgramDashboardTest extends TestCase
             'end_date' => '2027-02-28',
         ]);
         $this->verifiedExpense($healthy, 1514700);
+        ProjectTranche::create([
+            'project_id' => $healthy->id,
+            'sequence' => 1,
+            'name' => 'Tranche 1',
+            'amount' => 1870000,
+            'status' => 'released',
+            'planned_release_date' => '2026-03-15',
+            'released_at' => '2026-03-20',
+        ]);
 
         $response = $this->actingAs($programLeader)
             ->getJson('/api/program/overview')
@@ -104,6 +113,7 @@ class ProgramDashboardTest extends TestCase
         $this->assertSame('Healthy', $rows['RP-2026-009']['health']);
         $this->assertSame(1, $response->json('kpis.health.at_risk'));
         $this->assertSame(1, $response->json('kpis.health.healthy'));
+        $this->assertSame(0, $response->json('kpis.health.awaiting_release'));
 
         $filtered = $this->actingAs($programLeader)
             ->getJson('/api/program/overview?funder=' . $dost->id)
@@ -112,6 +122,87 @@ class ProgramDashboardTest extends TestCase
         $this->assertCount(1, $filtered->json('projects'));
         $this->assertSame('RP-2026-009', $filtered->json('projects.0.code'));
         $this->assertCount(1, $filtered->json('funding_sources'));
+    }
+
+    public function test_a_project_with_nothing_released_is_awaiting_release_not_under_spending(): void
+    {
+        $programLeader = $this->userWithRole('program-leader');
+        $dost = FundingAgency::create(['name' => 'DOST', 'acronym' => 'DOST']);
+
+        // 10 months into a 12-month project with nothing spent: under-spending
+        // would score "At risk", but no funds have been released yet.
+        $waiting = $this->project($dost, [
+            'code' => 'WAIT-1', 'total_approved_budget' => 1000000,
+            'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
+        ]);
+        // The only release is planned for later: not overdue.
+        ProjectTranche::create([
+            'project_id' => $waiting->id, 'sequence' => 1, 'name' => 'Tranche 1',
+            'amount' => 1000000, 'status' => 'due', 'planned_release_date' => '2026-12-15',
+        ]);
+
+        // No releases scheduled at all: also awaiting release.
+        $this->project($dost, [
+            'code' => 'WAIT-2', 'total_approved_budget' => 500000,
+            'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
+        ]);
+
+        // A planned release already past its date: still "Release overdue".
+        $overdue = $this->project($dost, [
+            'code' => 'LATE-1', 'total_approved_budget' => 500000,
+            'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
+        ]);
+        ProjectTranche::create([
+            'project_id' => $overdue->id, 'sequence' => 1, 'name' => 'Tranche 1',
+            'amount' => 500000, 'status' => 'due', 'planned_release_date' => '2026-02-01',
+        ]);
+
+        // Released, but spending far behind the timeline: the usual rule, one wording.
+        $behind = $this->project($dost, [
+            'code' => 'SLOW-1', 'total_approved_budget' => 1000000,
+            'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
+        ]);
+        ProjectTranche::create([
+            'project_id' => $behind->id, 'sequence' => 1, 'name' => 'Tranche 1',
+            'amount' => 1000000, 'status' => 'released',
+            'planned_release_date' => '2026-01-15', 'released_at' => '2026-01-20',
+        ]);
+        $this->verifiedExpense($behind, 100000);
+
+        $response = $this->actingAs($programLeader)->getJson('/api/program/overview')->assertOk();
+        $rows = collect($response->json('projects'))->keyBy('code');
+
+        foreach (['WAIT-1', 'WAIT-2'] as $code) {
+            $this->assertSame('Awaiting release', $rows[$code]['health'], $code);
+            $this->assertSame('No funds released yet', $rows[$code]['health_reason'], $code);
+            $this->assertSame('No funds released yet', $rows[$code]['health_note'], $code);
+        }
+        $this->assertSame('At risk', $rows['LATE-1']['health']);
+        $this->assertSame('Release overdue', $rows['LATE-1']['health_reason']);
+
+        $this->assertSame('At risk', $rows['SLOW-1']['health']);
+        $this->assertMatchesRegularExpression('/^Under-spending vs timeline by [\d.]+ pts$/', $rows['SLOW-1']['health_reason']);
+        $this->assertSame($rows['SLOW-1']['health_reason'], $rows['SLOW-1']['health_note']);
+
+        $this->assertSame(2, $response->json('kpis.health.awaiting_release'));
+        $this->assertSame(2, $response->json('kpis.health.at_risk'));
+    }
+
+    public function test_project_leader_budget_alert_uses_the_same_under_spending_wording(): void
+    {
+        $project = $this->project($this->funder(), [
+            'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
+        ]);
+
+        $burn = app(\App\Services\DashboardService::class)->burnRate($project, 1000000, 100000);
+
+        $this->assertSame('under_spending', $burn['status']);
+        $this->assertSame(
+            \App\Services\ProgramDashboardService::underSpendingText($burn['variance_pct']),
+            $burn['message']
+        );
+        $this->assertMatchesRegularExpression('/^Under-spending vs timeline by [\d.]+ pts$/', $burn['message']);
+        $this->assertStringNotContainsString('behind', $burn['message']);
     }
 
     public function test_decision_is_forbidden_for_non_program_leaders(): void

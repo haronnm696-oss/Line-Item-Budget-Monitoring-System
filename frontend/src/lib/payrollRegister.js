@@ -9,7 +9,7 @@
 
 import { escapeHtml } from './printForm.js';
 import {
-  projectInfo, projectSignatories, reportAmount, reportDocumentHtml, reportGeneratedText, reportNoteHtml,
+  projectInfo, projectSignatoriesFrom, reportAmount, reportDocumentHtml, reportGeneratedText, reportNoteHtml,
 } from './reportTemplate.js';
 
 /** Reports page period -> API ?period=. */
@@ -83,7 +83,7 @@ export const REGISTER_NOTE = 'Verified payroll batches only. Monthly honorarium 
  * The printed register in the official report layout (Reports page and the
  * Research Assistant's Payroll page). `project`: the project detail
  * (title, code, leader, agencies; falls back to the register's project);
- * `signatories`: the project detail's signatories; `preparedBy`: { name, role }.
+ * `signatories`: the project detail's signatories; `preparedBy`: { id, name, role }.
  */
 export function registerDocumentHtml(register, { project, signatories, preparedBy, generatedAt = new Date(), escape = escapeHtml, assetBase } = {}) {
   const periodLabel = register?.period_label ?? '';
@@ -94,7 +94,7 @@ export function registerDocumentHtml(register, { project, signatories, preparedB
     filters: `Period: ${periodLabel}`,
     info: projectInfo(info, reportGeneratedText(generatedAt)),
     body: registerTableHtml(register, escape, reportAmount) + reportNoteHtml(REGISTER_NOTE, escape),
-    signatories: projectSignatories({ preparedBy, financeAdmin: signatories?.finance_admin, projectLeader: signatories?.project_leader }),
+    signatories: projectSignatoriesFrom(signatories, preparedBy),
     landscape: true,
     generatedAt,
     ...(assetBase !== undefined ? { assetBase } : {}),

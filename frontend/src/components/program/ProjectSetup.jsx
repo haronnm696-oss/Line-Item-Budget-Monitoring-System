@@ -6,10 +6,12 @@ import { errorText, fieldErrors } from '../../api/leader';
 import { useApiData } from '../../lib/useApiData';
 import { peso } from '../money';
 import {
-  AMOUNT_FIELDS, CATEGORY_OPTIONS, amountsEdited, COST_TYPE_OPTIONS, LIMITS, OTHER, PAID_OPTIONS, chosenGroups, computeLineItem,
-  groupLists, groupOptions, initialLineItemForm, lineItemBody, lineItemChanges, lineItemErrors, lineItemLabels,
-  lineItemSummary, periodsField, rateUnit, subgroupOptions, withCategory, withGroupChoice, withRatePeriod,
+  AMOUNT_FIELDS, CATEGORY_OPTIONS, amountsEdited, COST_TYPE_OPTIONS, LIMITS, OTHER, PAID_OPTIONS, afterLineItemSave, anotherShortcutHint,
+  chosenGroups, computeLineItem, duplicateLineItemForm, firstEmptyField, groupLists, groupOptions, initialLineItemForm, lineItemBody,
+  lineItemChanges, lineItemErrors, lineItemKeyAction, lineItemLabels, lineItemSummary, periodsField, rateUnit, sameClassification,
+  subgroupOptions, withCategory, withGroupChoice, withRatePeriod,
 } from '../../lib/lineItemForm';
+import { leadingCountHint } from '../../lib/lineItemComputation';
 import { durationInWords, periodErrors } from '../../lib/projectAgreement';
 import { amountFromPercent, percentError, percentFromAmount } from '../../lib/releasePlan';
 import { moneyError, moneyNumber, moneyText } from '../../lib/moneyInput';
@@ -18,6 +20,7 @@ import MoneyInput from '../MoneyInput';
 import { moneyLockHint } from '../../lib/libStatus';
 import { endDateActive, leaderChoices } from '../../lib/leaderRule';
 import { todayInManila } from '../../lib/datetime';
+import { createSubmitGuard } from '../../lib/submitGuard';
 
 /*
  * Program Leader project set-up dialogs (New project, Edit details, line
@@ -91,14 +94,19 @@ export function Field({ id, label, error, hint, full = false, className = '', ch
 /**
  * Runs a write: busy state, server field errors, or a general message
  * (`failText`; a server error never shows the server's own text). On a
- * failure the dialog stays open, so what was typed is kept.
+ * failure the dialog stays open, so what was typed is kept. One save at a
+ * time (lib/submitGuard): a second Enter or click while saving is ignored.
+ * `onDone` replaces `onSaved` for one call (e.g. "Save and add another").
  */
 export function useSave(onSaved, { failText = 'Could not save. Please try again.' } = {}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [serverErrors, setServerErrors] = useState({});
+  const guard = useRef(null);
+  guard.current ??= createSubmitGuard();
 
-  async function save(method, url, body, okText) {
+  async function save(method, url, body, okText, onDone = onSaved) {
+    if (!guard.current.start()) return;
     setBusy(true);
     setError('');
     setServerErrors({});
@@ -109,12 +117,14 @@ export function useSave(onSaved, { failText = 'Could not save. Please try again.
       setServerErrors(fieldErrors(failure));
       setError(errorText(failure, failText));
       setBusy(false);
+      guard.current.finish();
       return;
     }
     // Clear busy on success too: a dialog that stays open after saving must
     // not be left with its buttons disabled.
     setBusy(false);
-    onSaved(data?.message ?? okText, data);
+    guard.current.finish();
+    onDone(data?.message ?? okText, data);
   }
 
   return { busy, error, serverErrors, save };
@@ -361,24 +371,49 @@ function Affixed({ prefix, suffix, children }) {
  * `setup` comes from GET /projects/:id/lib (total budget, allocated, grant,
  * locks, labels, the standard expense groups). Used by the Project Leader,
  * who prepares the LIB while it is Draft or Returned.
+ *
+ * Adding is built for many items in a row: "Save and add another"
+ * (Ctrl/Cmd+Enter; shown when `onSavedAnother` is given) saves, keeps the
+ * classification, clears the item fields and stays open; Enter = Add.
+ * `copyOf` (Duplicate) opens Add with that item's values and " (copy)"
+ * added to the name; nothing is saved until Add.
  */
-export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved }) {
+export function LineItemDialog({ projectId, item = null, copyOf = null, setup, onClose, onSaved, onSavedAnother = null }) {
   const editing = Boolean(item);
+  const canAddAnother = !editing && Boolean(onSavedAnother);
+  const saved = item ?? copyOf; // the saved group / sub-group stays among the options
   const used = editing && setup.used_line_items.includes(item.id);
   const amountLocked = editing && setup.allocations_locked;
   const lists = groupLists(setup);
   const words = lineItemLabels(setup.labels);
-  const [start] = useState(() => initialLineItemForm(item, lists));
+  const [start] = useState(() => (copyOf && !editing ? duplicateLineItemForm(copyOf, lists) : initialLineItemForm(item, lists)));
   const [form, setForm] = useState(start.form);
   const [local, setLocal] = useState({});
+  const [flash, setFlash] = useState('');
+  const [kept, setKept] = useState(null); // the classification carried over by "Save and add another"
+  const [focus, setFocus] = useState(() => ({ field: firstEmptyField(start.form), tick: 0 }));
+  const [pending, setPending] = useState(''); // 'another' while that button's save runs
   const { busy, error, serverErrors, save } = useSave(onSaved);
   const errors = { ...serverErrors, ...local };
   const computed = computeLineItem(form);
   const summary = lineItemSummary(computed, setup, item);
-  const groups = groupOptions(form.category_type, lists, item?.group);
-  const subgroups = subgroupOptions(chosenGroups(form).group, lists, item?.subgroup);
+  const groups = groupOptions(form.category_type, lists, saved?.group);
+  const subgroups = subgroupOptions(chosenGroups(form).group, lists, saved?.subgroup);
   const periods = periodsField(form.rate_period);
   const budgetError = errors.funder_amount ?? errors.allocated_amount;
+  const classificationKept = canAddAnother && sameClassification(form, kept);
+
+  // The first empty required field when the dialog opens; Item after "Save and add another".
+  useEffect(() => {
+    document.getElementById(`ps-li-${focus.field}`)?.focus();
+  }, [focus]);
+
+  // "✓ Saved: …" shows for a few seconds.
+  useEffect(() => {
+    if (!flash) return undefined;
+    const timer = window.setTimeout(() => setFlash(''), 4000);
+    return () => window.clearTimeout(timer);
+  }, [flash]);
 
   const update = (next, ...keys) => {
     setForm(next);
@@ -386,8 +421,9 @@ export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved
   };
   const set = (key, errorKey = key) => (event) => update({ ...form, [key]: event.target.value }, errorKey);
 
-  function submit(event) {
-    event.preventDefault();
+  /** Add / Save (another = false) or "Save and add another". */
+  function run(another) {
+    if (busy) return;
     const next = lineItemErrors(form, computed, summary, words);
     // Locked or left alone on an edit: the amount fields are not sent, so they are not checked.
     const keepAmounts = editing && (amountLocked || !amountsEdited(form, start.form));
@@ -397,13 +433,45 @@ export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved
 
     const body = lineItemBody(form);
     if (!editing) {
-      save('post', ENDPOINTS.lineItems(projectId), body, 'Line item added.');
+      setFlash('');
+      if (!(another && canAddAnother)) {
+        setPending('');
+        save('post', ENDPOINTS.lineItems(projectId), body, 'Line item added.');
+        return;
+      }
+      setPending('another');
+      // On a failure useSave shows the error and the form keeps every value.
+      save('post', ENDPOINTS.lineItems(projectId), body, 'Line item added.', (message, data) => {
+        const after = afterLineItemSave(form, { ok: true, another: true, name: body.line_item_name });
+        setForm(after.form);
+        setLocal({});
+        setKept(after.form);
+        setFlash(after.flash);
+        setPending('');
+        setFocus((current) => ({ field: 'line_item_name', tick: current.tick + 1 }));
+        onSavedAnother(message, data);
+      });
       return;
     }
     const changes = lineItemChanges(body, item, { amountLocked: keepAmounts });
     if (Object.keys(changes).length === 0) { onClose(); return; }
     save('patch', ENDPOINTS.lineItem(item.id), changes, 'Line item saved.');
   }
+
+  function submit(event) {
+    event.preventDefault();
+    run(false);
+  }
+
+  // Enter in a single-line field = Add; Ctrl/Cmd+Enter = Save and add another.
+  function keyDown(event) {
+    const action = lineItemKeyAction(event, { adding: canAddAnother });
+    if (!action) return;
+    event.preventDefault();
+    run(action === 'another');
+  }
+
+  const platform = typeof navigator === 'undefined' ? '' : (navigator.userAgentData?.platform ?? navigator.platform ?? '');
 
   // A group select: the standard names (and a saved one), then "Other…".
   const select = (a11y, value, onChange, options, placeholder) => (
@@ -415,6 +483,7 @@ export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved
   );
   const otherText = (key, label) => (
     <input
+      id={`ps-li-${key}`}
       className="program-input li-other"
       aria-label={label}
       aria-invalid={Boolean(errors[key === 'group_other' ? 'expense_group' : 'expense_subgroup']) || undefined}
@@ -445,12 +514,17 @@ export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved
 
   return (
     <Dialog title={editing ? 'Edit line item' : 'Add line item'} labelId="ps-line-title" busy={busy} onClose={onClose} className="li-dialog">
-      <form className="pu-form li-form" onSubmit={submit} noValidate>
+      <form className="pu-form li-form" onSubmit={submit} onKeyDown={keyDown} noValidate>
+        {canAddAnother && (
+          <div aria-live="polite">{flash && <div className="program-banner ok li-saved">{flash}</div>}</div>
+        )}
         {error && <div className="program-banner error" role="alert">{error}</div>}
         {start.notice && <div className="program-banner" role="note"><span aria-hidden="true">ⓘ </span>{start.notice}</div>}
 
         <section className="li-section" aria-labelledby="li-classification">
-          <h3 className="li-section-label" id="li-classification">Classification</h3>
+          <h3 className="li-section-label" id="li-classification">
+            Classification{classificationKept && <span className="li-kept"> (kept)</span>}
+          </h3>
           <div className="li-grid">
             <fieldset className="li-seg li-span-all" disabled={busy || used} aria-describedby={errors.category_type ? 'ps-li-category-error' : (used ? 'ps-li-category-hint' : undefined)}>
               <legend className="program-label">Category</legend>
@@ -462,7 +536,7 @@ export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved
                       name="li-category"
                       value={option.value}
                       checked={form.category_type === option.value}
-                      onChange={() => update(withCategory(form, option.value, lists, item?.group), 'category_type', 'expense_group')}
+                      onChange={() => update(withCategory(form, option.value, lists, saved?.group), 'category_type', 'expense_group')}
                     />
                     <b>{option.value}</b><span>{option.label}</span>
                   </label>
@@ -481,7 +555,7 @@ export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved
             <Field id="ps-li-expense_group" label="Expense group" error={errors.expense_group}>
               {(a11y) => (
                 <>
-                  {select(a11y, form.group_choice, (event) => update(withGroupChoice(form, event.target.value, lists, item?.subgroup), 'expense_group', 'expense_subgroup'), groups, 'Choose a group')}
+                  {select(a11y, form.group_choice, (event) => update(withGroupChoice(form, event.target.value, lists, saved?.subgroup), 'expense_group', 'expense_subgroup'), groups, 'Choose a group')}
                   {form.group_choice === OTHER && otherText('group_other', 'Expense group (other)')}
                 </>
               )}
@@ -500,7 +574,7 @@ export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved
         <section className="li-section" aria-labelledby="li-item-amount">
           <h3 className="li-section-label" id="li-item-amount">Item and amount</h3>
           <div className="li-grid">
-            <Field id="ps-li-line_item_name" label="Item" error={errors.line_item_name} className="li-span-all" hint="For example Project Leader, Laptop or Bond paper">
+            <Field id="ps-li-line_item_name" label="Item" error={errors.line_item_name} className="li-span-all" hint={leadingCountHint(form.line_item_name) ?? 'For example Project Leader, Laptop or Bond paper'}>
               {(a11y) => <input {...a11y} className="program-input" maxLength={LIMITS.name} value={form.line_item_name} disabled={busy} onChange={set('line_item_name')} />}
             </Field>
             {whole('quantity', 'Quantity', LIMITS.quantity)}
@@ -569,8 +643,16 @@ export function LineItemDialog({ projectId, item = null, setup, onClose, onSaved
             )}
           </div>
           <div className="li-actions">
+            {canAddAnother && <span className="li-shortcut">{anotherShortcutHint(platform)}</span>}
             <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
-            <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save line item'}</button>
+            {canAddAnother && (
+              <button type="button" className="program-btn" onClick={() => run(true)} disabled={busy} aria-keyshortcuts="Control+Enter Meta+Enter">
+                {busy && pending === 'another' ? 'Saving…' : 'Save and add another'}
+              </button>
+            )}
+            <button type="submit" className="program-btn primary" disabled={busy}>
+              {busy && pending !== 'another' ? 'Saving…' : (editing ? 'Save line item' : 'Add')}
+            </button>
           </div>
         </div>
       </form>

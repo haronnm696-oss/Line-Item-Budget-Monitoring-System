@@ -167,7 +167,8 @@ test('the Researcher Budget reuses the Form B table read-only, with Remaining', 
   assert.doesNotMatch(page, /setup=|RowMenu/);
   // The Program Leader's project page is read-only too: the Project Leader prepares the LIB.
   assert.match(source('pages/program/ProgramProjectDetail.jsx'), /<FormBTable formB=\{formB\} \/>/);
-  assert.match(source('components/projects/LibSection.jsx'), /<FormBTable formB=\{formB\} setup=\{canEdit \? setup : null\} onOpen=\{openDialog\} \/>/);
+  // Duplicate in the row menus only while Draft or Returned (lib/libStatus canAddLineItems).
+  assert.match(source('components/projects/LibSection.jsx'), /<FormBTable formB=\{formB\} setup=\{canEdit \? setup : null\} onOpen=\{openDialog\} duplicate=\{canAdd\} \/>/);
 });
 
 test('the Project Leader cancels a purchase request from the review panel only, with a reason', () => {

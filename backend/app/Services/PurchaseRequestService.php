@@ -10,6 +10,7 @@ use App\Models\PurchaseRequestItem;
 use App\Models\User;
 use App\Notifications\WorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
+use App\Support\WaitingNotifications;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -259,6 +260,7 @@ class PurchaseRequestService
             'pl_reviewed_at' => now(),
         ]);
 
+        WaitingNotifications::leaderStepDone('purchase_request', (int) $request->id, (int) $request->project_id, $actor);
         $this->notify($this->activeUser($request->requested_by), $request, 'endorsed', $actor);
 
         return $request;
@@ -276,6 +278,7 @@ class PurchaseRequestService
             'pl_reviewed_at' => now(),
         ], $reason);
 
+        WaitingNotifications::leaderStepDone('purchase_request', (int) $request->id, (int) $request->project_id, $actor);
         $this->notify($this->activeUser($request->requested_by), $request, 'returned', $actor, $reason);
 
         return $request;

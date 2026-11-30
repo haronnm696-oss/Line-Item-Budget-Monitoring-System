@@ -1,7 +1,8 @@
 /**
  * The program-wide printed reports (Executive report, Audit log) in the
  * official report layout (reportTemplate.js): "Prepared by" the signed-in
- * user, "Approved by" the Program Leader. Kept free of JSX so it can be tested.
+ * user, "Approved by" a blank line for the Vice Chancellor for Research and
+ * Extension (above the Program Leader). Kept free of JSX so it can be tested.
  */
 import { formatPct } from '../components/money.js';
 import { escapeHtml } from './printForm.js';
@@ -9,12 +10,24 @@ import { programSignatories, reportAmount, reportDocumentHtml, reportGeneratedTe
 
 export const IMPLEMENTING_AGENCY = 'Mindanao State University – Main Campus';
 
+/** The overview's kpis.health counts in words (the Executive report's "Project health" row). */
+export function healthSummaryText(health) {
+  const h = health ?? {};
+  return [
+    `${h.healthy ?? 0} healthy`,
+    `${h.watch ?? 0} watch`,
+    `${h.at_risk ?? 0} at risk`,
+    `${h.awaiting_release ?? 0} awaiting release`,
+    `${h.closed ?? 0} closed`,
+  ].join(' · ');
+}
+
 /**
  * Executive report (/program-reports/executive): the Overview payload as is
  * (the same KPI fields and fallbacks as the Overview), all projects sorted
  * by budget, the TOTAL row from the portfolio KPIs.
  */
-export function executiveReportHtml({ payload, funderLabel, preparedBy, programLeader, generatedAt = new Date(), assetBase }, e = escapeHtml) {
+export function executiveReportHtml({ payload, funderLabel, preparedBy, generatedAt = new Date(), assetBase }, e = escapeHtml) {
   const kpis = payload?.kpis ?? {};
   const projects = Array.isArray(payload?.projects) ? payload.projects : [];
   const rows = [...projects].sort((a, b) => (Number(b.budget) || 0) - (Number(a.budget) || 0));
@@ -22,7 +35,6 @@ export function executiveReportHtml({ payload, funderLabel, preparedBy, programL
   const spent = Number(kpis.total_spent ?? kpis.total_disbursed) || 0;
   const remaining = kpis.remaining != null ? Number(kpis.remaining) : budget - spent;
   const pending = Number(kpis.pending_approvals_total ?? kpis.pending_approvals ?? 0) || 0;
-  const health = kpis.health ?? {};
 
   const summary = reportTableHtml({
     columns: [{ label: 'Item' }, { label: 'Value' }],
@@ -31,7 +43,7 @@ export function executiveReportHtml({ payload, funderLabel, preparedBy, programL
       [`Total spent (₱), ${formatPct(kpis.utilization_pct ?? 0)} utilized`, spent],
       ['Remaining balance (₱)', remaining],
       ['Pending approvals', String(pending)],
-      ['Project health', `${health.healthy ?? 0} healthy · ${health.watch ?? 0} watch · ${health.at_risk ?? 0} at risk · ${health.closed ?? 0} closed`],
+      ['Project health', healthSummaryText(kpis.health)],
       ['Average receipt compliance', kpis.avg_receipt_compliance != null ? formatPct(kpis.avg_receipt_compliance) : '—'],
     ].map(([label, value]) => ({ cells: [label, { text: typeof value === 'number' ? reportAmount(value) : value, right: true }] })),
   }, e);
@@ -62,14 +74,14 @@ export function executiveReportHtml({ payload, funderLabel, preparedBy, programL
       ['Date Generated', reportGeneratedText(generatedAt)],
     ],
     body: `<div class="rt-section-title">Summary</div>${summary}<div class="rt-section-title">All projects</div>${table}`,
-    signatories: programSignatories({ preparedBy, programLeader }),
+    signatories: programSignatories({ preparedBy }),
     generatedAt,
     ...(assetBase !== undefined ? { assetBase } : {}),
   }, e);
 }
 
 /** Audit log print: the filtered entries the page shows. */
-export function auditReportHtml({ entries, actionLabel, filters, preparedBy, programLeader, generatedAt = new Date(), assetBase }, e = escapeHtml) {
+export function auditReportHtml({ entries, actionLabel, filters, preparedBy, generatedAt = new Date(), assetBase }, e = escapeHtml) {
   const rows = (entries ?? []).map((a) => ({
     cells: [a.ts, a.user, actionLabel(a.action), a.record, a.recordType, a.change, a.ip],
   }));
@@ -92,7 +104,7 @@ export function auditReportHtml({ entries, actionLabel, filters, preparedBy, pro
       ['Date Generated', reportGeneratedText(generatedAt)],
     ],
     body: table,
-    signatories: programSignatories({ preparedBy, programLeader }),
+    signatories: programSignatories({ preparedBy }),
     generatedAt,
     ...(assetBase !== undefined ? { assetBase } : {}),
   }, e);

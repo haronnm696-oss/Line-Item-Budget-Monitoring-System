@@ -13,10 +13,16 @@ import { ENDPOINTS } from '../api/endpoints.js';
 
 const IN_USE = 'In use: it has expenses, payroll or purchase requests.';
 
-/** Line item (R&D Form B row). `used`: it has expenses, payroll or purchase requests. */
-export function lineItemActions(item, { used = false } = {}) {
+/**
+ * Line item (R&D Form B row). `used`: it has expenses, payroll or purchase
+ * requests. `duplicate` (the LIB is Draft or Returned, lib/libStatus
+ * canDuplicateLineItem): "Duplicate" opens the Add dialog pre-filled with
+ * this item (`copyOf`); nothing is saved until Add.
+ */
+export function lineItemActions(item, { used = false, duplicate = false } = {}) {
   return [
     { key: 'edit', label: 'Edit', dialog: { kind: 'line', item } },
+    ...(duplicate ? [{ key: 'duplicate', label: 'Duplicate', dialog: { kind: 'line', copyOf: item } }] : []),
     used
       ? { key: 'remove', label: 'Remove', danger: true, disabled: true, note: IN_USE }
       : { key: 'remove', label: 'Remove', danger: true, dialog: { kind: 'removeLine', item, url: ENDPOINTS.lineItem(item.id) } },

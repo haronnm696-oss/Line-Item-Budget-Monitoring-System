@@ -179,24 +179,42 @@ class ProjectSetupService
         return AuditLogger::transaction(function () use ($project, $data, $actor) {
             $locked = Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
             $this->lib->requireEditable($locked);
-            $name = trim((string) $data['line_item_name']);
-            $fields = $this->classification($data);
-            $this->requireUniqueName($locked, $fields + ['line_item_name' => $name]);
-            $amounts = $this->amounts($data, null, $locked);
-            $this->requireWithinBudget($locked, $amounts['implementing_agency_amount'] + $amounts['funder_amount'], null, $amounts['key']);
 
-            $item = LibCategory::create(array_merge($fields, $amounts['computation'], [
-                'project_id' => $locked->id,
-                'line_item_name' => $name,
-                // Form B words the computation with it: "One (1) Project Leader @ …".
-                'unit_description' => $name,
-                'implementing_agency_amount' => $amounts['implementing_agency_amount'],
-                'funder_amount' => $amounts['funder_amount'],
-            ]));
+            $item = LibCategory::create($this->newLineItem($locked, $data));
             AuditLogger::write('created', $item, [], $this->lineItemSnapshot($item), $actor);
 
             return $item->fresh();
         });
+    }
+
+    /**
+     * The attributes of a new line item, after every rule of an add: the
+     * classification and its defaults, one name per place, the computation
+     * (the funder share is computed here), a rate of ₱0 only with a
+     * counterpart, and the total budget. `$data` is validated with
+     * App\Support\LineItemRules. Throws a ValidationException naming the field.
+     *
+     * `$pending` holds new line items not saved yet (the earlier ready rows
+     * of a Form B import, FormBImportService), checked like saved ones.
+     * Nothing is written.
+     */
+    public function newLineItem(Project $project, array $data, array $pending = []): array
+    {
+        $name = trim((string) $data['line_item_name']);
+        $fields = $this->classification($data);
+        $this->requireUniqueName($project, $fields + ['line_item_name' => $name], null, $pending);
+        $amounts = $this->amounts($data, null, $project);
+        $pendingTotal = array_sum(array_map(fn (array $row) => (float) $row['implementing_agency_amount'] + (float) $row['funder_amount'], $pending));
+        $this->requireWithinBudget($project, $amounts['implementing_agency_amount'] + $amounts['funder_amount'], null, $amounts['key'], $pendingTotal);
+
+        return array_merge($fields, $amounts['computation'], [
+            'project_id' => $project->id,
+            'line_item_name' => $name,
+            // Form B words the computation with it: "One (1) Project Leader @ …".
+            'unit_description' => $name,
+            'implementing_agency_amount' => $amounts['implementing_agency_amount'],
+            'funder_amount' => $amounts['funder_amount'],
+        ]);
     }
 
     /**
@@ -650,13 +668,14 @@ class ProjectSetupService
         }
     }
 
-    private function requireWithinBudget(Project $project, float $amount, ?int $exceptId = null, string $key = 'allocated_amount'): void
+    /** `$pending`: the allocated total of new line items not saved yet (a Form B import). */
+    private function requireWithinBudget(Project $project, float $amount, ?int $exceptId = null, string $key = 'allocated_amount', float $pending = 0.0): void
     {
         $budget = round((float) $project->total_approved_budget, 2);
         if ($budget <= 0) {
             throw ValidationException::withMessages([$key => ["Set the project's total budget first."]]);
         }
-        $others = (float) $project->libCategories()->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))->sum('allocated_amount');
+        $others = (float) $project->libCategories()->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))->sum('allocated_amount') + $pending;
         $total = round($others + $amount, 2);
         if ($total > $budget) {
             throw ValidationException::withMessages([$key => [
@@ -699,18 +718,24 @@ class ProjectSetupService
         return $amounts;
     }
 
-    /** One name per place: category, cost type, group and sub-group. */
-    private function requireUniqueName(Project $project, array $fields, ?int $exceptId = null): void
+    /**
+     * One name per place: category, cost type, group and sub-group.
+     * `$pending`: new line items not saved yet (attribute arrays), checked too.
+     */
+    private function requireUniqueName(Project $project, array $fields, ?int $exceptId = null, array $pending = []): void
     {
         $lower = fn ($value) => mb_strtolower(trim((string) $value));
-        $exists = $project->libCategories()
+        $saved = $project->libCategories()
             ->where('category_type', $fields['category_type'])
             ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
             ->get()
-            ->contains(fn (LibCategory $item) => $lower($item->line_item_name) === $lower($fields['line_item_name'])
-                && ($item->cost_type ?: 'Direct') === $fields['cost_type']
-                && $lower($item->expense_group ?: $item->line_item_name) === $lower($fields['expense_group'])
-                && $lower($item->expense_subgroup) === $lower($fields['expense_subgroup']));
+            ->map(fn (LibCategory $item) => $item->only(['category_type', 'line_item_name', 'cost_type', 'expense_group', 'expense_subgroup']));
+        $exists = $saved->concat($pending)
+            ->contains(fn (array $item) => $item['category_type'] === $fields['category_type']
+                && $lower($item['line_item_name']) === $lower($fields['line_item_name'])
+                && ($item['cost_type'] ?: 'Direct') === $fields['cost_type']
+                && $lower($item['expense_group'] ?: $item['line_item_name']) === $lower($fields['expense_group'])
+                && $lower($item['expense_subgroup']) === $lower($fields['expense_subgroup']));
         if ($exists) {
             throw ValidationException::withMessages(['line_item_name' => ["This project already has a {$fields['category_type']} line item with that name in this group."]]);
         }

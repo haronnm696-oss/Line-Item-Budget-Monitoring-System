@@ -13,6 +13,7 @@ use App\Http\Controllers\ProjectDocumentController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\LibController;
+use App\Http\Controllers\LibImportController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PersonnelController;
@@ -134,6 +135,9 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
     Route::get('/projects/{project}/lib', [LibController::class, 'show']);
     Route::post('/projects/{project}/lib/submit', [LibController::class, 'submit']);
     Route::post('/projects/{project}/line-items', [LibController::class, 'storeLineItem']);
+    // Form B from a CSV file: the template, the preview (dry run) and the import (confirm=1).
+    Route::get('/projects/{project}/line-items/import-template', [LibImportController::class, 'template'])->middleware('throttle:form-b-import');
+    Route::post('/projects/{project}/line-items/import', [LibImportController::class, 'import'])->middleware('throttle:form-b-import');
     Route::patch('/line-items/{libCategory}', [LibController::class, 'updateLineItem']);
     Route::delete('/line-items/{libCategory}', [LibController::class, 'destroyLineItem']);
 

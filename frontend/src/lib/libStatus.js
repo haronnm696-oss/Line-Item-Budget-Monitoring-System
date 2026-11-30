@@ -95,8 +95,21 @@ export function moneyLockHint(lib) {
   return null;
 }
 
-/** One summary row: a value against its target (null target = not entered). */
-function summaryRow(label, value, target, formatPeso, unsetText) {
+/**
+ * Duplicate a line item and Import from file: only while the viewer can
+ * edit the LIB (lib.can_edit, the Project Leader) and it is Draft or
+ * Returned; hidden when Submitted or Approved.
+ */
+export function canAddLineItems(lib) {
+  return Boolean(lib?.can_edit) && (lib.status === 'draft' || lib.status === 'returned');
+}
+
+/**
+ * One summary row: a value against its target (null target = not
+ * entered): "✓ Matches" or "⚠ ₱X short" / "⚠ ₱X over". Also used by the
+ * Form B import's check line.
+ */
+export function summaryRow(label, value, target, formatPeso, unsetText) {
   const amount = Number(value) || 0;
   const goal = target == null ? 0 : Number(target) || 0;
   if (!(goal > 0)) {

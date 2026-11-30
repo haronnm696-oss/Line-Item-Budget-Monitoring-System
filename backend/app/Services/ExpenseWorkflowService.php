@@ -10,6 +10,7 @@ use App\Models\PurchaseRequest;
 use App\Models\User;
 use App\Notifications\ExpenseWorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
+use App\Support\WaitingNotifications;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
@@ -348,6 +349,7 @@ class ExpenseWorkflowService
             'pl_reviewed_at' => now(),
         ]);
         $expense = $this->escalateVerifyIfNeeded($expense, $actor);
+        WaitingNotifications::leaderStepDone('expense', (int) $expense->id, (int) $expense->project_id, $actor);
         $this->notifyVerifiers($expense, 'endorsed', $actor);
 
         return $expense;
@@ -366,6 +368,7 @@ class ExpenseWorkflowService
             'pl_reviewed_at' => now(),
         ], $reason);
 
+        WaitingNotifications::leaderStepDone('expense', (int) $expense->id, (int) $expense->project_id, $actor);
         $this->notify($this->recorder($expense), $expense, 'returned', $actor, $reason);
 
         return $expense;

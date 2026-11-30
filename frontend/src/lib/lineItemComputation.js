@@ -52,11 +52,47 @@ export function numberWords(n) {
 
 const money = (value) => Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+// "One (1)", "Twenty-one (21)", "One hundred (100)" at the start of an item
+// name, followed by the rest of the name (after a space) or nothing.
+const LEADING_COUNT = /^([A-Za-z]+(?:[ -][A-Za-z]+)*) \((\d{1,9})\)(?=\s|$)/;
+
+/**
+ * The count an item name starts with ("One (1) Project Leader" ->
+ * { text: 'One (1)', count: 1, rest: 'Project Leader' }), or null. The word
+ * must be the number in words (any case), so "Laptop (2) units" is not a
+ * count. Mirrors LineItemComputation::leadingCount().
+ */
+export function leadingCount(name) {
+  const text = String(name ?? '').trim();
+  const match = LEADING_COUNT.exec(text);
+  if (!match) return null;
+  const count = Number(match[2]);
+  if (match[1].toLowerCase() !== numberWords(count)) return null;
+  return { text: match[0], count, rest: text.slice(match[0].length).trim() };
+}
+
+/**
+ * The item name as printed after the computed count: a leading "<Word>
+ * (<n>) " that matches the quantity is dropped so Form B never says "One
+ * (1) One (1) Project Leader". Stored names are not changed.
+ */
+export function unitAfterCount(unit, quantity) {
+  const text = String(unit ?? '').trim();
+  const lead = leadingCount(text);
+  return lead && lead.rest !== '' && lead.count === quantity ? lead.rest : text;
+}
+
+/** The Add/Edit line item dialog's muted hint when the name starts with a count, else null. */
+export function leadingCountHint(name) {
+  const lead = leadingCount(name);
+  return lead ? `The count is added from Quantity — you can remove '${lead.text}' from the name.` : null;
+}
+
 /** "One (1) Project Leader @ ₱8,800.00/mo. x 12 mos.", or null. */
 export function describeComputation(row) {
   if (!hasComputation(row)) return null;
   const quantity = Math.trunc(Number(row.quantity));
-  const unit = String(row.unit_description ?? '').trim();
+  const unit = unitAfterCount(row.unit_description, quantity);
   const words = PERIOD_WORDS[row.rate_period] ?? ['', '', ''];
   const word = numberWords(quantity);
   let text = `${word.charAt(0).toUpperCase()}${word.slice(1)} (${quantity})${unit ? ` ${unit}` : ''} @ ₱${money(row.rate)}${words[0]}`;
