@@ -103,6 +103,10 @@ class ExpenseWorkflowService
 
         [$expense, $request] = AuditLogger::transaction(function () use ($project, $data, $actor, $linkId) {
             $data['funding_source'] = $this->fundingSource($data['lib_category_id'] ?? null, $data['funding_source'] ?? null, $linkId);
+            // Funder money only after a release, and within it. A linked
+            // expense takes over money its purchase request already holds.
+            $amount = round((float) ($data['amount'] ?? 0), 2);
+            $this->requireReleasedFunds($project, $data['funding_source'], $amount, $linkId ? $amount : 0.0);
             $expense = Expense::create(array_merge($this->only($data), [
                 'project_id' => $project->id,
                 'purchase_request_id' => $linkId,
@@ -213,15 +217,21 @@ class ExpenseWorkflowService
             ]);
         }
         $this->requireNotHonoraria((int) $expense->project_id, $expense->lib_category_id);
-        $this->requireAvailable($expense);
 
-        // A Project Leader's own expense skips their approval step.
-        $expense = $this->move($expense, $byLeader ? 'endorsed' : 'submitted', $actor, 'submitted', ['draft', 'returned'], [
-            'submitted_at' => now(),
-            'return_reason' => null,
-            'pl_reviewed_by' => null,
-            'pl_reviewed_at' => null,
-        ]);
+        $expense = AuditLogger::transaction(function () use ($expense, $actor, $byLeader) {
+            // Release, then the release cap, then the line item's balance. A
+            // draft linked to a purchase request already counts as pending.
+            $this->requireReleasedFor($expense, (bool) $expense->purchase_request_id);
+            $this->requireAvailable($expense);
+
+            // A Project Leader's own expense skips their approval step.
+            return $this->move($expense, $byLeader ? 'endorsed' : 'submitted', $actor, 'submitted', ['draft', 'returned'], [
+                'submitted_at' => now(),
+                'return_reason' => null,
+                'pl_reviewed_by' => null,
+                'pl_reviewed_at' => null,
+            ]);
+        });
 
         if ($byLeader) {
             $expense = $this->escalateVerifyIfNeeded($expense, $actor);
@@ -244,6 +254,26 @@ class ExpenseWorkflowService
                 ProjectFinancialService::HONORARIA_LINE . ' Choose another line item for this expense.',
             ]]);
         }
+    }
+
+    /**
+     * Funder spending may not start before a release or go over the released
+     * total (ProjectFinancialService::requireWithinReleased). The counterpart
+     * is not limited by releases. $counted: the amount is already in pending.
+     */
+    private function requireReleasedFunds(Project $project, ?string $source, float $amount, float $counted = 0.0): void
+    {
+        if (ProjectFinancialService::source($source) !== LibCategory::SOURCE_FUNDER) {
+            return;
+        }
+        app(ProjectFinancialService::class)->requireWithinReleased($project, $amount, $counted);
+    }
+
+    /** requireReleasedFunds() for a stored expense ($counted: it is already pending). */
+    private function requireReleasedFor(Expense $expense, bool $counted): void
+    {
+        $amount = round((float) $expense->amount, 2);
+        $this->requireReleasedFunds($expense->project, $expense->funding_source, $amount, $counted ? $amount : 0.0);
     }
 
     /**
@@ -344,10 +374,15 @@ class ExpenseWorkflowService
         $this->requireNotMaker($expense, $actor, 'You cannot approve or return an expense you recorded.');
         $this->requireState($expense, ['submitted'], 'approved');
 
-        $expense = $this->move($expense, 'endorsed', $actor, 'endorsed', ['submitted'], [
-            'pl_reviewed_by' => $actor->id,
-            'pl_reviewed_at' => now(),
-        ]);
+        $expense = AuditLogger::transaction(function () use ($expense, $actor) {
+            // Checked again under the project lock: a race may not pass the released total.
+            $this->requireReleasedFor($expense, true);
+
+            return $this->move($expense, 'endorsed', $actor, 'endorsed', ['submitted'], [
+                'pl_reviewed_by' => $actor->id,
+                'pl_reviewed_at' => now(),
+            ]);
+        });
         $expense = $this->escalateVerifyIfNeeded($expense, $actor);
         WaitingNotifications::leaderStepDone('expense', (int) $expense->id, (int) $expense->project_id, $actor);
         $this->notifyVerifiers($expense, 'endorsed', $actor);
@@ -382,11 +417,16 @@ class ExpenseWorkflowService
         $this->requireNotEndorser($expense, $actor);
         $this->requireState($expense, ['endorsed'], 'verified');
 
-        $expense = $this->move($expense, 'verified', $actor, 'verified', ['endorsed'], [
-            'verified_by' => $actor->id,
-            'verified_at' => now(),
-            'remarks' => 'Verified by ' . $actor->name . '.',
-        ]);
+        $expense = AuditLogger::transaction(function () use ($expense, $actor) {
+            // Checked again under the project lock: a race may not pass the released total.
+            $this->requireReleasedFor($expense, true);
+
+            return $this->move($expense, 'verified', $actor, 'verified', ['endorsed'], [
+                'verified_by' => $actor->id,
+                'verified_at' => now(),
+                'remarks' => 'Verified by ' . $actor->name . '.',
+            ]);
+        });
 
         $this->notify($this->recorder($expense), $expense, 'verified', $actor);
 
@@ -492,6 +532,8 @@ class ExpenseWorkflowService
         $this->requireNotEndorser($expense, $actor);
 
         if ($decision === 'approved') {
+            $this->requireReleasedFor($expense, true);
+
             return $this->move($expense, 'verified', $actor, 'verified', ['endorsed'], [
                 'verified_by' => $actor->id,
                 'verified_at' => now(),

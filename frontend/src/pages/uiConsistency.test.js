@@ -183,5 +183,6 @@ test('empty states offer the page\'s main action, with the same rule as the head
   assert.match(source('pages/assistant/PurchaseRequests.jsx'), /emptyAction=\{projectId && libApproved\(picker\.project\) && \(/);
   assert.match(source('pages/leader/MyRequests.jsx'), /emptyAction=\{picker\.projectId && libApproved\(picker\.project\) && \(/);
   assert.match(source('pages/leader/Transactions.jsx'), /emptyAction=\{isLeader && !hasFilters && picker\.projectId && libApproved\(picker\.project\) && \(/);
-  assert.match(source('pages/assistant/AssistantExpenses.jsx'), /\{projectId && libApproved\(picker\.project\) && \(\s*<button[^\n]*>Record expense<\/button>/);
+  // The button may sit in a fragment with its "no funds released" hint (releasedFunds.test.js).
+  assert.match(source('pages/assistant/AssistantExpenses.jsx'), /\{projectId && libApproved\(picker\.project\) && \(\s*(?:<>\s*)?<button[^\n]*>Record expense<\/button>/);
 });

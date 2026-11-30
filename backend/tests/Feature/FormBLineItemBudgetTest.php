@@ -30,6 +30,7 @@ class FormBLineItemBudgetTest extends TestCase
     {
         parent::setUp();
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
     }
 
     // ---------------------------------------------------------------- the Form B fixture

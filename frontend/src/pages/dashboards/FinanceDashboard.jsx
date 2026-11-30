@@ -13,6 +13,8 @@ import FinanceRecordPanel from '../../components/finance/FinanceRecordPanel';
 import LateReceipts from '../../components/finance/LateReceipts';
 import { useVerifyActions } from '../../components/finance/useVerifyActions';
 import { formatPct, peso } from '../../components/money';
+import { ReleasedLine } from '../../components/ReleasedFunds';
+import { useReleases } from '../../lib/releasedFunds';
 import Tip, { SPENT_RULE } from '../../components/Tip';
 
 /**
@@ -32,7 +34,8 @@ export default function FinanceDashboard() {
   const { get, update } = useUrlQuery();
   const open = parseOpen(get('open'));
   const [refreshKey, setRefreshKey] = useState(0);
-  const reload = () => { overview.retry(); setRefreshKey((value) => value + 1); };
+  const funds = useReleases(picker.projectId);
+  const reload = () => { overview.retry(); funds.refresh(); setRefreshKey((value) => value + 1); };
   const actions = useVerifyActions({ projectId: picker.projectId, onChanged: reload });
 
   const data = overview.data;
@@ -46,6 +49,7 @@ export default function FinanceDashboard() {
         <div>
           <h1 className="program-h1">Overview</h1>
           <ProjectLine picker={picker} project={data?.project ?? picker.project} />
+          <ReleasedLine releases={funds.releases} />
         </div>
       </div>
 

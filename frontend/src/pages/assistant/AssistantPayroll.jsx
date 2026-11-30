@@ -23,6 +23,8 @@ import AssistantRecordPanel from '../../components/assistant/AssistantRecordPane
 import StagePill from '../../components/assistant/StagePill';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import { peso } from '../../components/money';
+import { NoReleaseHint, ReleasedLine } from '../../components/ReleasedFunds';
+import { useReleases } from '../../lib/releasedFunds';
 import PersonnelSection from '../../components/personnel/PersonnelSection';
 import MoneyInput from '../../components/MoneyInput';
 import { moneyNumber, moneyText, parseMoney } from '../../lib/moneyInput';
@@ -59,7 +61,9 @@ export default function AssistantPayroll() {
   const [lineItemId, setLineItemId] = useState('');
   const [editingRow, setEditingRow] = useState(null);
 
-  const reload = () => { payroll.retry(); item.retry(); documents.retry(); setRefreshKey((value) => value + 1); };
+  // Payroll is funder money: nothing can be prepared before the first release (the server decides).
+  const funds = useReleases(projectId);
+  const reload = () => { payroll.retry(); item.retry(); documents.retry(); funds.refresh(); setRefreshKey((value) => value + 1); };
   const actions = useRecordActions({ projectId, onChanged: reload });
 
   const run = payroll.data;
@@ -141,6 +145,7 @@ export default function AssistantPayroll() {
         <div>
           <h1 className="program-h1">Payroll</h1>
           <ProjectLine picker={picker} />
+          <ReleasedLine releases={funds.releases} />
         </div>
         {projectId && (
           <div className="pl-head-actions">
@@ -217,9 +222,12 @@ export default function AssistantPayroll() {
                           {psItems.map((line) => <option key={line.id} value={line.id}>{line.name}</option>)}
                         </select>
                       </div>
-                      <button type="button" className="program-btn primary" disabled={busy !== null} onClick={prepare}>
-                        {busy === 'prepare' ? 'Preparing…' : `Prepare ${run.rated_members} ${Number(run.rated_members) === 1 ? 'person' : 'people'}`}
-                      </button>
+                      <div>
+                        <button type="button" className="program-btn primary" disabled={busy !== null || funds.blocked} onClick={prepare}>
+                          {busy === 'prepare' ? 'Preparing…' : `Prepare ${run.rated_members} ${Number(run.rated_members) === 1 ? 'person' : 'people'}`}
+                        </button>
+                        <NoReleaseHint show={funds.blocked} />
+                      </div>
                     </div>
                   )}
                 </section>
@@ -299,7 +307,7 @@ export default function AssistantPayroll() {
                       <div className="ld-panel-actions ra-panel-actions">
                         <button type="button" className="program-btn" disabled={busy !== null} onClick={recompute}>{busy === 'compute' ? 'Computing…' : 'Recompute'}</button>
                         {missingPeople > 0 && psItems.length > 0 && (
-                          <button type="button" className="program-btn" disabled={busy !== null} onClick={prepare}>
+                          <button type="button" className="program-btn" disabled={busy !== null || funds.blocked} onClick={prepare}>
                             Add {missingPeople} {missingPeople === 1 ? 'person' : 'people'} effective in this period
                           </button>
                         )}

@@ -26,6 +26,7 @@ class ExpenseWorkflowTest extends TestCase
     {
         parent::setUp();
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
     }
 
     public function test_full_path_from_draft_to_verified(): void

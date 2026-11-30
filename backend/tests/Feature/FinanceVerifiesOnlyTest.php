@@ -27,6 +27,7 @@ class FinanceVerifiesOnlyTest extends TestCase
     {
         parent::setUp();
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
     }
 
     // ------------------------------------------------------------ figures

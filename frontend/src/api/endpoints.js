@@ -140,7 +140,9 @@
  *
  * Balancing query:
  *   GET    /api/projects/:id/balancing?line_item=
- *          -> { line_items: [{ allocated, spent, pending_expenses, pending_purchase_requests, pending, available }], totals }
+ *          -> { line_items: [{ allocated, spent, pending_expenses, pending_purchase_requests, pending, available }], totals,
+ *               releases: { released, spent_pending, left, has_release } }  (funder money; nothing can be
+ *               charged to the funder before the first release, nor more than the released total)
  *
  * Reports:
  *   GET /api/projects/:id/reports/:type     -> CSV; type = form-b | form-c | utilization | liquidation | payroll-register

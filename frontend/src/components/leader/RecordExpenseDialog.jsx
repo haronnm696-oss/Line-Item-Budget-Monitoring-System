@@ -15,6 +15,7 @@ import {
   rememberLineItemId, rememberedLineItemId,
 } from '../../lib/expenseForm';
 import { COUNTERPART, FUNDER, effectiveSource, hasCounterpart, sourceAvailable, sourceName } from '../../lib/fundingSource';
+import { counterpartLineItems, counterpartOnlyHint, noFundsReleased } from '../../lib/releasedFunds';
 import MoneyInput from '../MoneyInput';
 import { defaultTicks, linkableRequests, tickRows, tickedLink } from '../../lib/purchaseRequestItems';
 import { moneyError, moneyNumber, moneyText } from '../../lib/moneyInput';
@@ -92,8 +93,12 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
   const balancing = useApiData(ENDPOINTS.balancing(projectId));
   const approved = useApiData(assistant ? `${ENDPOINTS.purchaseRequests(projectId)}?workflow_status=endorsed` : null);
   const allLineItems = balancing.data?.line_items ?? [];
+  // Nothing released yet: only the counterpart can be spent, so only line
+  // items with a counterpart are listed and the counterpart is preselected
+  // (the server decides).
+  const counterpartOnly = noFundsReleased(balancing.data?.releases);
   // Honoraria lines (personnel linked) are paid through Payroll, never as an expense.
-  const lineItems = expenseLineItems(allLineItems);
+  const lineItems = counterpartOnly ? counterpartLineItems(allLineItems) : expenseLineItems(allLineItems);
   const honorariaLines = honorariaLineItems(allLineItems);
   // Approved requests that still have an open item.
   const requests = linkableRequests(Array.isArray(approved.data?.purchase_requests) ? approved.data.purchase_requests : []);
@@ -110,14 +115,24 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
   const [documents, setDocuments] = useState(null); // edit: the expense's current documents
   const [toRemove, setToRemove] = useState([]);
   const [defaulted, setDefaulted] = useState(editing || !assistant);
+  const [counterpartPicked, setCounterpartPicked] = useState(false);
 
   // A new expense starts on the only line item, else the last one chosen
-  // for this project in this browser.
-  // (Set once, during render, when the line items arrive.)
-  if (!defaulted && balancing.status === 'ready') {
-    setDefaulted(true);
-    const id = defaultLineItemId(lineItems, rememberedLineItemId(browserStorage(), user?.id, projectId, lineItems));
-    if (id && !form.lib_category_id) setForm({ ...form, lib_category_id: id });
+  // for this project in this browser. Before the first release the
+  // counterpart is preselected. (Set once, during render, when the line
+  // items arrive.)
+  if (balancing.status === 'ready' && (!defaulted || (counterpartOnly && !counterpartPicked))) {
+    let next = form;
+    if (!defaulted) {
+      setDefaulted(true);
+      const id = defaultLineItemId(lineItems, rememberedLineItemId(browserStorage(), user?.id, projectId, lineItems));
+      if (id && !form.lib_category_id) next = { ...next, lib_category_id: id };
+    }
+    if (counterpartOnly && !counterpartPicked) {
+      setCounterpartPicked(true);
+      next = { ...next, funding_source: COUNTERPART };
+    }
+    if (next !== form) setForm(next);
   }
 
   useEffect(() => {
@@ -330,6 +345,7 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
           </div>
         )}
         {formError && <div className="program-banner error" role="alert">{formError}</div>}
+        {counterpartOnly && <p className="program-help counterpart-only-hint" role="note">{counterpartOnlyHint(labels)}</p>}
 
         <div className="program-form-grid">
           {assistant && (
@@ -421,7 +437,7 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
                     value={value}
                     checked={source === value}
                     onChange={() => setForm({ ...form, funding_source: value })}
-                    disabled={locked || alreadyLinked || Boolean(linkedRequest)}
+                    disabled={locked || alreadyLinked || Boolean(linkedRequest) || (counterpartOnly && value === FUNDER)}
                   />
                   <span>{sourceName(value, labels)} — {peso(sourceAvailable(chosen, value) + (value === source ? heldForThis : 0))} available</span>
                 </label>

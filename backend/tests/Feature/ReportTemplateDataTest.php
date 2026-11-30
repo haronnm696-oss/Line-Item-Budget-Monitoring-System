@@ -26,6 +26,7 @@ class ReportTemplateDataTest extends TestCase
     {
         parent::setUp();
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
         config(['documents.disk' => 'local']);
         Storage::fake('local');
     }

@@ -21,6 +21,8 @@ class BalancingController extends Controller
         return response()->json($financials->balancing($project, isset($data['line_item']) ? (int) $data['line_item'] : null) + [
             // Labels of the two funding sources: the project's funder short name and the implementing agency.
             'labels' => ProjectFinancialService::sourceLabels($project->loadMissing('fundingAgency')),
+            // Funder money: released so far, spent and pending, left to spend (has_release false = nothing can be spent yet).
+            'releases' => $financials->releaseSummary($project),
         ]);
     }
 }

@@ -14,6 +14,8 @@ import AssistantRecordPanel from '../../components/assistant/AssistantRecordPane
 import SubmissionTable from '../../components/assistant/SubmissionTable';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import { peso } from '../../components/money';
+import { NoReleaseHint, ReleasedLine } from '../../components/ReleasedFunds';
+import { useReleases } from '../../lib/releasedFunds';
 
 const STATUS = [['all', 'All'], ...SUBMISSION_TABS];
 const DEFAULTS = { status: 'all' };
@@ -36,7 +38,10 @@ export default function AssistantExpenses() {
   const projectId = picker.projectId;
   const list = useApiData(projectId ? `${ENDPOINTS.mySubmissions(projectId)}?tab=${status}&type=expense` : null);
   const compliance = useApiData(projectId ? ENDPOINTS.projectCompliance(projectId) : null);
-  const reload = () => { list.retry(); compliance.retry(); setRefreshKey((value) => value + 1); };
+  // Funder money released so far. Before the first release only the counterpart can be
+  // spent: Record expense stays enabled when a line item has one (the server decides).
+  const funds = useReleases(projectId);
+  const reload = () => { list.retry(); compliance.retry(); funds.refresh(); setRefreshKey((value) => value + 1); };
   const actions = useRecordActions({ projectId, onChanged: reload });
   const items = Array.isArray(list.data?.items) ? list.data.items : [];
   const missing = compliance.data?.missing_items ?? [];
@@ -48,11 +53,13 @@ export default function AssistantExpenses() {
         <div>
           <h1 className="program-h1">Expenses and receipts</h1>
           <ProjectLine picker={picker} />
+          <ReleasedLine releases={funds.releases} />
         </div>
         {/* Until the LIB is approved, expenses cannot be recorded (LibBanner). */}
         {projectId && libApproved(picker.project) && (
           <div className="pl-head-actions">
-            <button type="button" className="program-btn primary" onClick={() => { actions.setFeedback(null); setRecording(true); }}>Record expense</button>
+            <button type="button" className="program-btn primary" disabled={funds.recordBlocked} onClick={() => { actions.setFeedback(null); setRecording(true); }}>Record expense</button>
+            <NoReleaseHint show={funds.recordBlocked} />
           </div>
         )}
       </div>
@@ -88,7 +95,10 @@ export default function AssistantExpenses() {
                 <p className="ld-empty">{status === 'all' ? 'You have not recorded an expense yet.' : 'No expense in this status.'}</p>
                 {/* Same rule as the header button: only once the LIB is approved. */}
                 {projectId && libApproved(picker.project) && (
-                  <button type="button" className="program-btn primary" onClick={() => { actions.setFeedback(null); setRecording(true); }}>Record expense</button>
+                  <>
+                    <button type="button" className="program-btn primary" disabled={funds.recordBlocked} onClick={() => { actions.setFeedback(null); setRecording(true); }}>Record expense</button>
+                    <NoReleaseHint show={funds.recordBlocked} />
+                  </>
                 )}
               </div>
             )}

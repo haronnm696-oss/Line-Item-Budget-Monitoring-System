@@ -20,6 +20,8 @@ import DetailModal from '../../components/DetailModal';
 import ProgramPill from '../../components/program/ProgramPill';
 import { useVerifyActions } from '../../components/finance/useVerifyActions';
 import { peso } from '../../components/money';
+import { NoReleaseHint, ReleasedLine } from '../../components/ReleasedFunds';
+import { useReleases } from '../../lib/releasedFunds';
 import { formatDate } from '../../lib/datetime';
 
 const FILTERS = ['from', 'to', 'line_item', 'category', 'receipt'];
@@ -54,7 +56,10 @@ export default function Transactions() {
   if (page > 1) query.set('page', String(page));
   const url = picker.projectId ? `${ENDPOINTS.transactions(picker.projectId)}${query.toString() ? `?${query}` : ''}` : null;
   const result = useApiData(url);
-  const actions = useVerifyActions({ projectId: picker.projectId, onChanged: result.retry });
+  // The Project Leader records here: funder money released so far. Before the first release only the
+  // counterpart can be spent: Record transaction stays enabled when a line item has one (the server decides).
+  const funds = useReleases(isLeader ? picker.projectId : null);
+  const actions = useVerifyActions({ projectId: picker.projectId, onChanged: () => { result.retry(); funds.refresh(); } });
   const missingOnly = searchParams.get('receipt') === 'missing';
 
   const rows = Array.isArray(result.data?.transactions) ? result.data.transactions : [];
@@ -83,14 +88,16 @@ export default function Transactions() {
         <div>
           <PageTitle title={transactionsTitle(roleCode)} readOnly={readOnly} />
           <ProjectLine picker={picker} />
+          <ReleasedLine releases={funds.releases} />
         </div>
         {/* With no project led, the button stays hidden; the page shows notAssignedText instead. */}
         {/* Until the LIB is approved, nothing can be recorded (LibBanner). */}
         {isLeader && picker.projectId && libApproved(picker.project) && (
           <div className="pl-head-actions">
-            <button type="button" className="program-btn primary" onClick={() => { setFeedback(null); setRecording(true); }}>
+            <button type="button" className="program-btn primary" disabled={funds.recordBlocked} onClick={() => { setFeedback(null); setRecording(true); }}>
               Record transaction
             </button>
+            <NoReleaseHint show={funds.recordBlocked} />
           </div>
         )}
       </div>
@@ -145,9 +152,12 @@ export default function Transactions() {
         ) : (
           <LoadState state={result} loadingText="Loading transactions…" emptyText={missingOnly ? '✓ Every verified expense matching these filters has a receipt.' : (hasFilters ? 'No verified expenses or payroll match these filters.' : 'No verified expenses or payroll yet.')} isEmpty={rows.length === 0}
             emptyAction={isLeader && !hasFilters && picker.projectId && libApproved(picker.project) && (
-              <button type="button" className="program-btn primary" onClick={() => { setFeedback(null); setRecording(true); }}>
-                Record transaction
-              </button>
+              <>
+                <button type="button" className="program-btn primary" disabled={funds.recordBlocked} onClick={() => { setFeedback(null); setRecording(true); }}>
+                  Record transaction
+                </button>
+                <NoReleaseHint show={funds.recordBlocked} />
+              </>
             )}>
             <section className="program-card">
               <div className="program-card-head">
@@ -223,6 +233,7 @@ export default function Transactions() {
             setRecording(false);
             setFeedback({ tone: 'ok', text });
             result.retry();
+            funds.refresh();
           }}
         />
       )}

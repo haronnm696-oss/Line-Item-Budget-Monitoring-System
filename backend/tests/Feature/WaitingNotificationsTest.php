@@ -39,6 +39,7 @@ class WaitingNotificationsTest extends TestCase
         config(['documents.disk' => 'local']);
         Storage::fake('local');
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
         [$this->programLeader2, $this->tranche, $this->ps] = AuditLogger::muted(fn () => [
             $this->makePerson('program-leader'),
             ProjectTranche::create([

@@ -29,6 +29,7 @@ class PurchaseRequestTest extends TestCase
         config(['documents.disk' => 'local']);
         Storage::fake('local');
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
     }
 
     public function test_full_path_with_documents_audit_and_notifications(): void

@@ -81,6 +81,7 @@ class MoneyAndDateInputTest extends TestCase
 
     public function test_expense_purchase_request_and_budget_request_amounts_accept_commas(): void
     {
+        $this->releaseFunds(); // funder spending starts after a release
         $this->actingAs($this->assistant);
         $id = $this->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['amount' => '₱ 12,500.50']))
             ->assertCreated()->json('expense.id');

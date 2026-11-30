@@ -29,6 +29,7 @@ class PurchaseRequestFormTest extends TestCase
         config(['documents.disk' => 'local']);
         Storage::fake('local');
         $this->buildWorkflowFixtures();
+        $this->releaseFunds(); // funder spending starts after a release
         AuditLogger::muted(function () {
             $this->equipment = LibCategory::create(['project_id' => $this->project->id, 'category_type' => 'MOOE', 'line_item_name' => 'Laboratory equipment', 'allocated_amount' => 200000]);
             $this->travel = LibCategory::create(['project_id' => $this->project->id, 'category_type' => 'MOOE', 'line_item_name' => 'Travel', 'allocated_amount' => 50000]);

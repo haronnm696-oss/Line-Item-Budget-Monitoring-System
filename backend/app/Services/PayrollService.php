@@ -119,6 +119,19 @@ class PayrollService
         }
     }
 
+    /**
+     * Payroll is funder money: refused before any release and when it would
+     * bring funder spending over the released total
+     * (ProjectFinancialService::requireWithinReleased). $isPending: the
+     * batch is already counted (submitted or approved). $extra: rows about
+     * to be added.
+     */
+    private function requireReleasedFunds(PayrollBatch $batch, bool $isPending, float $extra = 0.0): void
+    {
+        $amount = round((float) $batch->rows()->sum('gross_pay'), 2);
+        $this->financials->requireWithinReleased($batch->project, round($amount + $extra, 2), $isPending ? $amount : 0.0);
+    }
+
     /** The project's batch whose period includes the month, if any. */
     public function batchFor(Project $project, int $year, int $month): ?PayrollBatch
     {
@@ -168,6 +181,8 @@ class PayrollService
     {
         $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can prepare payroll.');
         app(LibApprovalService::class)->requireApproved($project, 'Payroll');
+        // Payroll is funder money: nothing before the first release.
+        $this->financials->requireReleased($project);
         [$from, $to] = $this->requirePeriod($from, $to);
         $label = PayrollBatch::periodLabel($from, $to);
 
@@ -207,6 +222,8 @@ class PayrollService
             );
             $batch = $this->lockRecord($batch);
             $this->requireState($batch, PayrollBatch::EDITABLE, 'changed');
+            // The batch (draft, not counted yet) with the new rows must fit what has been released.
+            $this->requireReleasedFunds($batch, false, round((float) $toCreate->sum(fn (array $payee) => (float) $payee['result']['gross']), 2));
 
             return $toCreate->map(function (array $payee) use ($batch, $project, $from, $lineItem, $actor) {
                 $result = $payee['result'];
@@ -324,6 +341,8 @@ class PayrollService
         if ($this->needsRecompute($batch)) {
             throw ValidationException::withMessages(['rows' => [self::NEEDS_RECOMPUTE]]);
         }
+        // Release, then the release cap, then each line item's balance.
+        $this->requireReleasedFunds($batch, false);
         $this->requireWithinBalance($batch, false);
         // Same rule as the Payroll page: the signed payroll file goes with the batch.
         if (! $batch->documents()->where('document_type', 'payroll_file')->exists()) {
@@ -434,6 +453,8 @@ class PayrollService
         $this->requireState($batch, ['submitted'], 'approved');
 
         $batch = AuditLogger::transaction(function () use ($batch, $actor) {
+            // Checked again under the project lock: a race may not pass the released total.
+            $this->requireReleasedFunds($batch, true);
             $moved = $this->move($batch, 'endorsed', $actor, 'endorsed', ['submitted'], [
                 'pl_reviewed_by' => $actor->id,
                 'pl_reviewed_at' => now(),
@@ -470,13 +491,17 @@ class PayrollService
     {
         $this->checkVerifier($batch, $actor, 'verify');
         $this->requireState($batch, ['endorsed'], 'verified');
-        // Verifying makes it spent: it must still fit its line items.
-        $this->requireWithinBalance($batch, true);
+        $batch = AuditLogger::transaction(function () use ($batch, $actor) {
+            // Verifying makes it spent: it must still fit what has been
+            // released (under the project lock) and its line items.
+            $this->requireReleasedFunds($batch, true);
+            $this->requireWithinBalance($batch, true);
 
-        $batch = $this->move($batch, 'verified', $actor, 'verified', ['endorsed'], [
-            'verified_by' => $actor->id,
-            'verified_at' => now(),
-        ]);
+            return $this->move($batch, 'verified', $actor, 'verified', ['endorsed'], [
+                'verified_by' => $actor->id,
+                'verified_at' => now(),
+            ]);
+        });
 
         $this->notify($this->activeUser($batch->submitted_by), $batch, 'verified', $actor);
 
@@ -531,6 +556,7 @@ class PayrollService
 
         if ($step === 'approve') {
             if ($decision === 'approved') {
+                $this->requireReleasedFunds($batch, true);
                 $moved = $this->move($batch, 'endorsed', $actor, 'approved', ['submitted'], [
                     'pl_reviewed_by' => $actor->id,
                     'pl_reviewed_at' => now(),
@@ -548,6 +574,7 @@ class PayrollService
 
         $this->requireNotSame($batch->pl_reviewed_by, $actor, 'You approved this payroll; another person must verify it.');
         if ($decision === 'approved') {
+            $this->requireReleasedFunds($batch, true);
             $this->requireWithinBalance($batch, true);
         }
 
