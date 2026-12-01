@@ -12,11 +12,7 @@ import PsMooeCard from '../../components/program/PsMooeCard';
 import { formatPct, peso } from '../../components/money';
 import PageTitle from '../../components/PageTitle';
 import Tip from '../../components/Tip';
-
-
-function clampPct(value) {
-  return Math.max(0, Math.min(100, Number(value) || 0));
-}
+import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
 
 /**
  * Researcher Overview (read-only): the project's budget, spending trend,
@@ -45,28 +41,33 @@ export default function ResearcherDashboard() {
           {data && (
             <>
               <div className="pl-kpi-grid">
-                <section className="program-card pl-kpi pl-kpi-hero">
-                  <div className="pl-kpi-head"><span className="pl-kpi-label">Total budget</span></div>
-                  <div className="pl-kpi-value"><AnimatedNumber value={data.kpis.total_budget} format={peso} /></div>
-                  <div className="pl-kpi-sub">{data.project.funder ?? 'Funder'} {peso(data.kpis.funder_share)} · {data.project.implementing_agency || 'Implementing agency'} counterpart {peso(data.kpis.counterpart)}</div>
-                  <div className="pl-track pl-track-gold"><span style={{ width: `${clampPct(data.kpis.utilization_pct)}%` }} /></div>
-                </section>
-                <section className="program-card pl-kpi">
-                  <div className="pl-kpi-head"><span className="pl-kpi-label"><Tip>Total spent</Tip></span></div>
-                  <div className="pl-kpi-value"><AnimatedNumber value={data.kpis.total_spent} format={peso} /></div>
-                  <div className="pl-kpi-sub">{formatPct(data.kpis.utilization_pct)} of budget</div>
-                  <div className="pl-track"><span style={{ width: `${clampPct(data.kpis.utilization_pct)}%` }} /></div>
-                </section>
-                <section className="program-card pl-kpi">
-                  <div className="pl-kpi-head"><span className="pl-kpi-label">Remaining balance</span></div>
-                  <div className="pl-kpi-value"><AnimatedNumber value={data.kpis.remaining} format={peso} /></div>
-                  <div className="pl-kpi-sub">{formatPct(data.kpis.total_budget > 0 ? (data.kpis.remaining / data.kpis.total_budget) * 100 : 0)} still available</div>
-                </section>
-                <section className="program-card pl-kpi">
-                  <div className="pl-kpi-head"><span className="pl-kpi-label">Verified transactions</span></div>
-                  <div className="pl-kpi-value"><AnimatedNumber value={data.kpis.verified_transactions} /></div>
-                  <div className="pl-kpi-sub">{data.kpis.verified_with_receipt} with receipts on file</div>
-                </section>
+                <KpiCard
+                  featured
+                  icon={KPI_ICONS.budget}
+                  label="Total budget"
+                  value={<AnimatedNumber value={data.kpis.total_budget} format={peso} />}
+                  sub={`${data.project.funder ?? 'Funder'} ${peso(data.kpis.funder_share)} · ${data.project.implementing_agency || 'Implementing agency'} counterpart ${peso(data.kpis.counterpart)}`}
+                  bar={data.kpis.utilization_pct}
+                />
+                <KpiCard
+                  icon={KPI_ICONS.spent}
+                  label={<Tip>Total spent</Tip>}
+                  value={<AnimatedNumber value={data.kpis.total_spent} format={peso} />}
+                  sub={`${formatPct(data.kpis.utilization_pct)} of budget`}
+                  bar={data.kpis.utilization_pct}
+                />
+                <KpiCard
+                  icon={KPI_ICONS.remaining}
+                  label="Remaining balance"
+                  value={<AnimatedNumber value={data.kpis.remaining} format={peso} />}
+                  sub={`${formatPct(data.kpis.total_budget > 0 ? (data.kpis.remaining / data.kpis.total_budget) * 100 : 0)} still available`}
+                />
+                <KpiCard
+                  icon={KPI_ICONS.verified}
+                  label="Verified transactions"
+                  value={<AnimatedNumber value={data.kpis.verified_transactions} />}
+                  sub={`${data.kpis.verified_with_receipt} with receipts on file`}
+                />
               </div>
 
               <div className="pl-row pl-row-trend">
