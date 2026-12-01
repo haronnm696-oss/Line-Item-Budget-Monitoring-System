@@ -61,6 +61,21 @@ test('a saved value not in the list is allowed while unchanged, shown as it is',
   assert.equal(unitText(legacy), 'College of Business and Finance, Finance');
   // An "Other" user's office name comes back into the office field.
   assert.deepEqual(unitFormFromUser({ college: 'Other office / unit', department: 'OVCRE' }, list), form('Other office / unit', '', 'OVCRE'));
-  // Edit details is optional: an empty college is fine.
+  // `required: false` lets an empty college through.
   assert.deepEqual(academicUnitErrors(form(''), list, { required: false }), {});
+});
+
+test('Edit details: the college is required, even for an account that has none saved', () => {
+  const none = { college: null, department: null };
+  assert.deepEqual(academicUnitErrors(unitFormFromUser(none, list), list, { original: none }), { college: 'Select your college or unit.' });
+  // Clearing a saved one is refused too.
+  const saved = { college: 'College of Law', department: null };
+  assert.deepEqual(academicUnitErrors(form(''), list, { original: saved }), { college: 'Select your college or unit.' });
+  // Prefilled and untouched: accepted and sent back as it is, so saving never clears it.
+  const office = { college: 'Other office / unit', department: 'Office of the Vice Chancellor for Research and Extension' };
+  const start = unitFormFromUser(office, list);
+  assert.deepEqual(academicUnitErrors(start, list, { original: office }), {});
+  assert.deepEqual(academicUnitPayload(start, list), { college: 'Other office / unit', department: null, office_name: 'Office of the Vice Chancellor for Research and Extension' });
+  const engineer = { college: 'College of Engineering', department: 'Civil Engineering' };
+  assert.deepEqual(academicUnitPayload(unitFormFromUser(engineer, list), list), { college: 'College of Engineering', department: 'Civil Engineering', office_name: null });
 });

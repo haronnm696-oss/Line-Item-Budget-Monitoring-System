@@ -453,8 +453,10 @@ class RegistrationSecurityTest extends TestCase
             'nora@example.com' => User::POSITION_MESSAGE,
             'a' => 'Position must be 2 to 100 characters.',
             str_repeat('a', 101) => 'Position must be 2 to 100 characters.',
-            'Instructor <b>' => "Position may use letters, numbers, spaces and . , - ' ( ) / only.",
-            'Dean; DROP' => "Position may use letters, numbers, spaces and . , - ' ( ) / only.",
+            'Instructor <b>' => "Position may use letters, numbers, spaces and . , - ' ( ) / & only.",
+            'Dean; DROP' => "Position may use letters, numbers, spaces and . , - ' ( ) / & only.",
+            'R&D@Officer' => User::POSITION_MESSAGE,
+            '&' => 'Position must be 2 to 100 characters.',
         ];
         $i = 0;
         foreach ($bad as $position => $message) {
@@ -465,7 +467,7 @@ class RegistrationSecurityTest extends TestCase
                 ->assertJsonPath('errors.position.0', $message);
         }
 
-        $good = ['Instructor I', 'Professor VI', 'Asst. Prof. (Part-time)', "Dean's Office Staff / Clerk", 'Señor Researcher, CNSM'];
+        $good = ['Instructor I', 'Professor VI', 'Asst. Prof. (Part-time)', "Dean's Office Staff / Clerk", 'Señor Researcher, CNSM', 'R&D Officer'];
         foreach ($good as $j => $position) {
             $this->withServerVariables(['REMOTE_ADDR' => "10.2.0.$j"])
                 ->postJson('/api/register', $this->registerPayload(['email' => "good$j@example.com", 'position' => $position]))

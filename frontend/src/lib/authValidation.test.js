@@ -9,6 +9,7 @@ import {
   isValidLoginEmail,
   contactNumberCounter,
   contactNumberError,
+  formatContactNumber,
   CONTACT_NUMBER_MESSAGE,
   isValidContactNumber,
   mapRegisterFieldErrors,
@@ -20,6 +21,19 @@ import {
 } from './authValidation.js';
 import { readFileSync } from 'node:fs';
 
+test('a contact number is shown as 09XX XXX XXXX (the stored value stays digits)', () => {
+  assert.equal(formatContactNumber('09171234567'), '0917 123 4567');
+  assert.equal(formatContactNumber('0917123'), '0917 123');
+  assert.equal(formatContactNumber('09171'), '0917 1');
+  assert.equal(formatContactNumber('0917'), '0917');
+  assert.equal(formatContactNumber(''), '');
+  assert.equal(formatContactNumber(null), '');
+  // An older saved value that is not digits only is shown as it is.
+  assert.equal(formatContactNumber('+63 917 123 4567'), '+63 917 123 4567');
+  // Typing into the grouped field gives the digits back.
+  assert.equal(sanitizeContactNumber('0917 123 45678'), '09171234567');
+});
+
 test('position must be a 2-100 character job title, never an email (same rule as the server)', () => {
   assert.equal(POSITION_MESSAGE, 'Enter your job position, e.g. Instructor I');
   for (const value of ['', '   ', 'nora@example.com', 'Instructor@CNSM']) {
@@ -27,9 +41,14 @@ test('position must be a 2-100 character job title, never an email (same rule as
   }
   assert.equal(positionError('a'), 'Position must be 2 to 100 characters.');
   assert.equal(positionError('a'.repeat(101)), 'Position must be 2 to 100 characters.');
-  assert.match(positionError('Instructor <b>'), /letters, numbers, spaces/);
-  assert.match(positionError('Dean; DROP'), /letters, numbers, spaces/);
-  for (const value of ['Instructor I', 'Professor VI', 'Asst. Prof. (Part-time)', "Dean's Office Staff / Clerk", 'Señor Researcher, CNSM', '  Instructor I  ']) {
+  const charsMessage = "Position may use letters, numbers, spaces and . , - ' ( ) / & only.";
+  assert.equal(positionError('Instructor <b>'), charsMessage);
+  assert.equal(positionError('Dean; DROP'), charsMessage);
+  // "&" is allowed; "@" still is not.
+  assert.equal(positionError('R&D Officer'), '');
+  assert.equal(positionError('R&D@Officer'), POSITION_MESSAGE);
+  assert.equal(positionError('&'), 'Position must be 2 to 100 characters.');
+  for (const value of ['Instructor I', 'Professor VI', 'Asst. Prof. (Part-time)', "Dean's Office Staff / Clerk", 'Señor Researcher, CNSM', '  Instructor I  ', 'R&D Officer', 'Research & Extension Staff']) {
     assert.equal(positionError(value), '', value);
   }
 });

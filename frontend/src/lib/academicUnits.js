@@ -51,8 +51,9 @@ function sameSaved(form, original, list) {
  * unchanged. `required` false lets an empty college through.
  */
 export function academicUnitErrors(form, list, { required = true, original = null } = {}) {
-  if (sameSaved(form, original, list)) return {};
   const college = String(form.college ?? '').trim();
+  // An unchanged empty college is still missing when it is required.
+  if ((college || !required) && sameSaved(form, original, list)) return {};
   if (!college) return required ? { college: 'Select your college or unit.' } : {};
   const { unit, showDepartment, showOffice, departments, officeMax } = unitFieldsFor(list, college);
   if (!unit) return { college: 'Select a college or unit from the list.' };

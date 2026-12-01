@@ -142,7 +142,7 @@ class AcademicUnitsTest extends TestCase
         $leader = $this->person('program-leader');
         $legacy = $this->person('researcher', ['college' => 'College of Business and Finance', 'department' => 'Finance']);
         $this->actingAs($leader);
-        $details = fn (array $extra = []) => array_merge(['name' => $legacy->name, 'email' => $legacy->email, 'employee_id' => $legacy->employee_id], $extra);
+        $details = fn (array $extra = []) => array_merge(['name' => $legacy->name, 'email' => $legacy->email, 'position' => 'Staff'], $extra);
 
         // Other fields saved with the old pair unchanged.
         $this->patchJson("/api/program/users/{$legacy->id}", $details(['position' => 'Analyst', 'college' => 'College of Business and Finance', 'department' => 'Finance']))

@@ -50,7 +50,7 @@ const CONTENT = {
     sections: [
       {
         heading: 'Information we collect',
-        body: 'We collect your first and last name, email address, contact number, employee ID, position, college, department, account status, and the activity needed to operate and audit the system.',
+        body: 'We collect your first and last name, email address, contact number, position, college, department, account status, and the activity needed to operate and audit the system.',
       },
       {
         heading: 'Why we use it',
