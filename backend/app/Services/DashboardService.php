@@ -261,15 +261,14 @@ class DashboardService
     public function trancheRows(Project $project): array
     {
         $project->loadMissing('tranches');
-        $today = now()->startOfDay();
+        // Only the next unreleased release can be overdue (same rule as the Program Leader's).
+        $overdueId = ProgramDashboardService::overdueRelease($project)?->id;
 
         // Listed by planned date; each keeps its stored number.
         $items = ProjectTranche::sortByPlannedDate($project->tranches)
-            ->map(function (ProjectTranche $tranche) use ($today) {
+            ->map(function (ProjectTranche $tranche) use ($overdueId) {
                 $displayStatus = $tranche->status;
-                if ($tranche->status !== 'released'
-                    && $tranche->planned_release_date
-                    && $tranche->planned_release_date->lt($today)) {
+                if ($tranche->status !== 'released' && $overdueId !== null && $tranche->id === $overdueId) {
                     $displayStatus = 'overdue';
                 }
 
@@ -344,7 +343,7 @@ class DashboardService
         // Same rule as the Program Leader's project health (one helper).
         $awaitingRelease = ProgramDashboardService::awaitingRelease(
             ProgramDashboardService::releasedAmount($project),
-            ProgramDashboardService::hasOverdueRelease($project, $today)
+            ProgramDashboardService::hasOverdueRelease($project)
         );
 
         [$status, $label, $tone, $message] = $this->burnStatus(

@@ -241,6 +241,82 @@ class ProgramDashboardTest extends TestCase
         $this->assertSame('At risk', $rows[$overdue->id]['health']);
     }
 
+    public function test_only_the_next_unreleased_release_can_be_overdue(): void
+    {
+        $programLeader = $this->userWithRole('program-leader');
+        $funder = $this->funder();
+        $service = app(\App\Services\DashboardService::class);
+
+        // [release number => [status, planned date]]; numbers follow creation order.
+        $make = function (array $releases) use ($funder) {
+            $project = $this->project($funder, []);
+            foreach ($releases as $number => [$status, $date]) {
+                ProjectTranche::create([
+                    'project_id' => $project->id, 'sequence' => $number, 'name' => 'Tranche ' . $number,
+                    'amount' => 100000, 'status' => $status, 'planned_release_date' => $date,
+                    'released_at' => $status === 'released' ? $date : null,
+                ]);
+            }
+
+            return $project;
+        };
+        $statuses = function (Project $project) use ($programLeader, $service) {
+            $detail = $this->actingAs($programLeader)->getJson("/api/program/projects/{$project->id}")->assertOk();
+            $program = collect($detail->json('tranches'))->pluck('status', 'sequence')->all();
+            $leader = collect($service->trancheRows($project->fresh())['items'])->pluck('display_status', 'sequence')->all();
+
+            return [$program, $leader, $detail->json('project.health'), $detail->json('project.health_reason')];
+        };
+
+        // Release 1 past and not released; Release 2 also past: only Release 1 is overdue.
+        $first = $make([1 => ['due', '2026-09-01'], 2 => ['due', '2026-10-01']]);
+        [$program, $leader, $health, $reason] = $statuses($first);
+        $this->assertSame([1 => 'Overdue', 2 => 'Scheduled'], $program);
+        $this->assertSame([1 => 'overdue', 2 => 'due'], $leader);
+        $this->assertSame(['At risk', 'Release overdue'], [$health, $reason]);
+        $this->assertSame(1, \App\Services\ProgramDashboardService::overdueRelease($first)->release_number);
+
+        // Release 1 released, Releases 2 and 3 past: only Release 2 is overdue.
+        $second = $make([1 => ['released', '2026-01-15'], 2 => ['due', '2026-09-01'], 3 => ['due', '2026-10-01']]);
+        [$program, $leader, $health, $reason] = $statuses($second);
+        $this->assertSame([1 => 'Released', 2 => 'Overdue', 3 => 'Scheduled'], $program);
+        $this->assertSame([1 => 'released', 2 => 'overdue', 3 => 'due'], $leader);
+        $this->assertSame(['At risk', 'Release overdue'], [$health, $reason]);
+
+        // Both in the future: none overdue, and nothing released means "Awaiting release".
+        $future = $make([1 => ['due', '2026-12-01'], 2 => ['due', '2027-01-15']]);
+        [$program, $leader, $health] = $statuses($future);
+        $this->assertSame([1 => 'Scheduled', 2 => 'Scheduled'], $program);
+        $this->assertSame([1 => 'due', 2 => 'due'], $leader);
+        $this->assertSame('Awaiting release', $health);
+        $this->assertFalse(\App\Services\ProgramDashboardService::hasOverdueRelease($future));
+        $this->assertSame('awaiting_release', $service->burnRate($future->fresh(), 1000000, 0)['status']);
+
+        // Release 1 in the future, Release 2 already past: Release 1 is next and not late, so none.
+        $outOfOrder = $make([1 => ['due', '2026-12-01'], 2 => ['due', '2026-10-01']]);
+        [$program, , $health] = $statuses($outOfOrder);
+        // Rows are listed by planned date, so compare without key order.
+        $this->assertEquals([1 => 'Scheduled', 2 => 'Scheduled'], $program);
+        $this->assertSame('Awaiting release', $health);
+    }
+
+    public function test_a_release_is_overdue_by_the_philippine_date(): void
+    {
+        $project = $this->project($this->funder(), []);
+        ProjectTranche::create([
+            'project_id' => $project->id, 'sequence' => 1, 'name' => 'Tranche 1',
+            'amount' => 100000, 'status' => 'due', 'planned_release_date' => '2026-11-03',
+        ]);
+
+        // 15:00 UTC on Nov 3 is still Nov 3 in UTC, but 23:00 Nov 3 in Manila: not yet overdue.
+        Carbon::setTestNow(Carbon::parse('2026-11-03 15:00:00', 'UTC'));
+        $this->assertFalse(\App\Services\ProgramDashboardService::hasOverdueRelease($project));
+
+        // 16:00 UTC on Nov 3 is midnight Nov 4 in Manila: overdue, though UTC still says Nov 3.
+        Carbon::setTestNow(Carbon::parse('2026-11-03 16:00:00', 'UTC'));
+        $this->assertTrue(\App\Services\ProgramDashboardService::hasOverdueRelease($project));
+    }
+
     public function test_decision_is_forbidden_for_non_program_leaders(): void
     {
         $approval = $this->approvalFor($this->project($this->funder(), []), 'budget_realignment');

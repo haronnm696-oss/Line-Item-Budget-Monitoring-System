@@ -377,7 +377,7 @@ class ProgramDashboardService
             // The same line items laid out like R&D Form B (PS/MOOE, Direct/
             // Indirect, groups) with counterpart and funder columns.
             'form_b' => $this->financials->formB($project),
-            'tranches' => $this->trancheRows($project, $today),
+            'tranches' => $this->trancheRows($project),
             'expenses' => $this->recentExpenses($project),
             'team' => $project->projectUsers
                 ->sortBy(fn ($assignment) => [$assignment->role?->name, $assignment->user?->name])
@@ -866,7 +866,7 @@ class ProgramDashboardService
             return ['status' => 'Final pending', 'overdue' => false];
         }
 
-        if (self::hasOverdueRelease($project, $today)) {
+        if (self::hasOverdueRelease($project)) {
             return ['status' => 'Overdue', 'overdue' => true];
         }
 
@@ -918,14 +918,53 @@ class ProgramDashboardService
         return ProjectFinancialService::releasedTotal($project);
     }
 
-    /** A planned release not released by its date. */
-    public static function hasOverdueRelease(Project $project, Carbon $today): bool
+    /** Planned release dates are Philippine calendar dates. */
+    public const TIMEZONE = 'Asia/Manila';
+
+    /** Today's date in the Philippines (Y-m-d). */
+    public static function philippineToday(): string
+    {
+        return Carbon::now(self::TIMEZONE)->toDateString();
+    }
+
+    /** The lowest-numbered release not yet released, or null when all are released. */
+    public static function nextUnreleasedRelease(Project $project): ?ProjectTranche
     {
         $project->loadMissing('tranches');
 
-        return $project->tranches->contains(fn (ProjectTranche $tranche) => $tranche->status !== 'released'
-            && $tranche->planned_release_date
-            && $tranche->planned_release_date->lt($today));
+        return $project->tranches
+            ->reject(fn (ProjectTranche $tranche) => $tranche->isReleased())
+            ->sortBy(fn (ProjectTranche $tranche) => [
+                (int) ($tranche->release_number ?? $tranche->sequence),
+                (int) $tranche->id,
+            ])
+            ->first();
+    }
+
+    /**
+     * The one overdue release, or null. Only the next unreleased release
+     * (lowest number) can be overdue: it is overdue when its planned date is
+     * before today (Philippine time). Later unreleased releases stay
+     * "Scheduled" even if their planned date has passed.
+     *
+     * @param  string|null  $today  Y-m-d; defaults to today in the Philippines.
+     */
+    public static function overdueRelease(Project $project, ?string $today = null): ?ProjectTranche
+    {
+        $next = self::nextUnreleasedRelease($project);
+        $today ??= self::philippineToday();
+
+        return $next
+            && $next->planned_release_date
+            && $next->planned_release_date->toDateString() < $today
+            ? $next
+            : null;
+    }
+
+    /** True when the project's next unreleased release is past its planned date (see overdueRelease). */
+    public static function hasOverdueRelease(Project $project, ?string $today = null): bool
+    {
+        return self::overdueRelease($project, $today) !== null;
     }
 
     /**
@@ -1306,14 +1345,15 @@ class ProgramDashboardService
     /**
      * @return array<int, array<string, mixed>>
      */
-    protected function trancheRows(Project $project, Carbon $today): array
+    protected function trancheRows(Project $project): array
     {
+        // Only the next unreleased release can be overdue (one rule, see overdueRelease).
+        $overdueId = self::overdueRelease($project)?->id;
+
         return ProjectTranche::sortByPlannedDate($project->tranches)
-            ->map(function (ProjectTranche $tranche) use ($project, $today) {
+            ->map(function (ProjectTranche $tranche) use ($project, $overdueId) {
                 $released = $tranche->status === 'released';
-                $overdue = ! $released
-                    && $tranche->planned_release_date
-                    && $tranche->planned_release_date->lt($today);
+                $overdue = ! $released && $overdueId !== null && $tranche->id === $overdueId;
                 $liquidation = $project->liquidations
                     ->where('project_tranche_id', $tranche->id)
                     ->sortByDesc('id')
