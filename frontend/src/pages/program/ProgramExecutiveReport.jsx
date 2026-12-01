@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { fetchProgramOverview } from '../../api/program';
 import { formatPct, peso } from '../../components/money';
@@ -101,7 +101,6 @@ export default function ProgramExecutiveReport() {
   return (
     <>
       <div className="er-toolbar no-print">
-        <Link className="pa-audit-link" to="/program-reports">← Back to reports</Link>
         <span className="spacer" />
         <button
           type="button"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { assignToProject, fetchProgramProject } from '../../api/program';
 import { ENDPOINTS } from '../../api/endpoints';
 import ProgramPill from '../../components/program/ProgramPill';
@@ -33,8 +33,6 @@ const LIQUIDATION_TONE = { Approved: 'healthy', Pending: 'watch', Rejected: 'ris
 
 export default function ProgramProjectDetail() {
   const { id } = useParams();
-  const location = useLocation();
-  const backTo = location.state?.from?.startsWith('/program-projects') ? location.state.from : '/program-projects';
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -77,26 +75,13 @@ export default function ProgramProjectDetail() {
     return () => { alive = false; };
   }, [id, reloadKey]);
 
-  const backLink = (
-    <Link className="program-card-link pd-back" to={backTo}>← Back to projects</Link>
-  );
-
+  // The header's Back (RoleShell) is the only back control.
   if (loading && !data) {
-    return (
-      <>
-        {backLink}
-        <div className="program-card pl-loading">Loading project…</div>
-      </>
-    );
+    return <div className="program-card pl-loading">Loading project…</div>;
   }
 
   if (error || !data) {
-    return (
-      <>
-        {backLink}
-        <div className="program-banner error" role="alert">{error || 'Unable to load this project.'}</div>
-      </>
-    );
+    return <div className="program-banner error" role="alert">{error || 'Unable to load this project.'}</div>;
   }
 
   const project = data.project;
@@ -168,8 +153,6 @@ export default function ProgramProjectDetail() {
 
   return (
     <>
-      {backLink}
-
       <div className="program-page-head">
         <div className="pd-head">
           <div className="program-eyebrow">Project · {project.code}</div>
