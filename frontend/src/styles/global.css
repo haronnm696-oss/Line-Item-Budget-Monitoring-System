@@ -3108,6 +3108,9 @@ select.signin-input:disabled{
   background:#fff;
   color:var(--pg2-ink);
 }
+/* Native list (no base-select): keep disabled options visibly muted too. */
+.program-shell select option:disabled{color:#A39A93}
+.app select option:disabled{color:#A39A93}
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]) .app select{
     background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23BE9A3E' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -3146,12 +3149,15 @@ select.signin-input:disabled{
   .app select option{
     padding:8px 10px;border-radius:6px;background:var(--panel);color:var(--ink);font-size:13px;
   }
-  .program-shell select option:hover,
-  .program-shell select option:focus{background:#FBF3DF;color:#511420}
-  .app select option:hover,
-  .app select option:focus{background:var(--gold-soft);color:var(--ink)}
+  .program-shell select option:not(:disabled):hover,
+  .program-shell select option:not(:disabled):focus{background:#FBF3DF;color:#511420}
+  .app select option:not(:disabled):hover,
+  .app select option:not(:disabled):focus{background:var(--gold-soft);color:var(--ink)}
   .program-shell select option:checked{background:#FBF3DF;color:#511420;font-weight:650}
   .app select option:checked{background:var(--gold-soft);color:var(--ink);font-weight:650}
+  /* A disabled option cannot be picked: muted text, no highlight, not-allowed cursor. */
+  .program-shell select option:disabled{background:#fff;color:#A39A93;cursor:not-allowed}
+  .app select option:disabled{background:var(--panel);color:#A39A93;cursor:not-allowed}
   .program-shell select option::checkmark{color:#8A6D12}
   .app select option::checkmark{color:var(--gold)}
   .program-shell select:open{border-color:var(--pg2-gold)}
