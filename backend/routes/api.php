@@ -208,6 +208,8 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
         Route::get('/program/overview', [ProgramDashboardController::class, 'overview']);
         Route::get('/program/projects', [ProgramProjectController::class, 'index']);
         Route::get('/program/projects/export', [ProgramProjectController::class, 'export']);
+        // New project dialog: is this code free? (before {project} so it is not read as an id)
+        Route::get('/program/projects/code-check', [ProgramProjectSetupController::class, 'codeCheck'])->middleware('throttle:60,1');
         Route::get('/program/projects/{project}', [ProgramProjectController::class, 'show']);
         // Project set-up: details, Project Leader, Line-Item Budget, tranches.
         Route::get('/program/project-options', [ProgramProjectSetupController::class, 'options']);

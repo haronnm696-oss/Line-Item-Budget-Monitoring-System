@@ -4,11 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Support\MoneyInput;
 use App\Rules\DateInRange;
+use App\Rules\UniqueProjectCode;
 use App\Models\Project;
 use App\Models\ProjectTranche;
 use App\Services\ProjectSetupService;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
  * Program Leader only (routes under the role.program-leader middleware):
@@ -30,12 +30,30 @@ class ProgramProjectSetupController extends Controller
         return response()->json($this->setup->options());
     }
 
+    /**
+     * GET /api/program/projects/code-check?code=…: whether a new project may
+     * use this code, checked against every project with the same comparison
+     * as the create rule (UniqueProjectCode). An early hint for the New
+     * project dialog; POST /program/projects still decides.
+     */
+    public function codeCheck(Request $request)
+    {
+        $data = $request->validate(['code' => ['nullable', 'string', 'max:50']]);
+        $existing = UniqueProjectCode::findExisting($data['code'] ?? null);
+
+        return response()->json([
+            'available' => $existing === null,
+            'project' => $existing ? ['code' => trim((string) $existing->code), 'title' => $existing->title] : null,
+        ]);
+    }
+
     /** POST /api/program/projects */
     public function store(Request $request)
     {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:255'],
-            'code' => ['required', 'string', 'max:50', Rule::unique('projects', 'code')],
+            // Case-insensitive and trimmed: "rp-2026-101 " matches "RP-2026-101".
+            'code' => ['bail', 'required', 'string', 'max:50', new UniqueProjectCode()],
             'funding_agency_id' => ['required', 'integer', 'exists:funding_agencies,id'],
             'funder_reference' => ['nullable', 'string', 'max:100'],
             'total_approved_budget' => array_merge(['required', 'gt:0'], self::MONEY),
@@ -160,7 +178,6 @@ class ProgramProjectSetupController extends Controller
     private function messages(): array
     {
         return [
-            'code.unique' => 'Another project already uses this code.',
             'end_date.after' => 'The end date must be after the start date.',
             'moa_date.date_format' => 'Enter the MOA date as a date.',
             'rd_committee_approved_date.date_format' => 'Enter the approval date as a date.',

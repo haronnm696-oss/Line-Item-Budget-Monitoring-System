@@ -246,6 +246,8 @@ export const ENDPOINTS = {
   programOverview: '/api/program/overview',
   programProjects: '/api/program/projects',
   programProjectsExport: '/api/program/projects/export',
+  // New project dialog: { available, project: { code, title } | null }, every project, ignoring case and spaces.
+  programProjectCodeCheck: (code) => `/api/program/projects/code-check?code=${encodeURIComponent(code)}`,
   programProject: (id) => `/api/program/projects/${id}`,
   // Project set-up (Program Leader only; one audit entry per change):
   //   GET  project-options -> { funders, leaders }

@@ -1843,6 +1843,11 @@ select.signin-input:disabled{
 .program-shell .program-icon-btn svg{width:18px;height:18px}
 .program-shell .program-icon-btn:hover{background:#FAF7F2;border-color:#DCD3C4}
 .program-shell .program-icon-btn.program-menu-btn{display:none}
+/* "← Back" (RoleShell): an icon button's height and look, wide enough for its word. */
+.program-shell .program-icon-btn.program-back-btn{
+  width:auto;padding:0 13px 0 11px;gap:6px;
+  font-size:13.5px;font-weight:600;white-space:nowrap;
+}
 .program-icon-dot{
   position:absolute;top:9px;right:9px;width:6px;height:6px;border-radius:50%;
   background:#BE9A3E;box-shadow:0 0 0 2px #fff;

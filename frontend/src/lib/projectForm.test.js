@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { counterpartPreview, moreDetailsFilled, visibleErrors } from './projectForm.js';
+import { CODE_CHECK_DELAY_MS, codeCheckMessage, codeKey, counterpartPreview, moreDetailsFilled, visibleErrors } from './projectForm.js';
+import { ENDPOINTS } from '../api/endpoints.js';
 
 // No JSX renderer is set up for node:test: the dialog's layout is checked as source.
 const setup = readFileSync(new URL('../components/program/ProjectSetup.jsx', import.meta.url), 'utf8');
@@ -14,6 +15,44 @@ test('MSU counterpart = Total − Grant, hidden unless both are valid amounts', 
   for (const [total, grant] of [['', '1000'], ['1000', ''], ['abc', '10'], ['1000', '1,00'], ['0', '0'], ['-5', '1'], ['1000', '1.234']]) {
     assert.equal(counterpartPreview(total, grant), null, `${total} / ${grant}`);
   }
+});
+
+test('code-check answer: a taken code shows the project, a free one shows nothing', () => {
+  const message = 'RP-2026-101 is already used by "Seaweed Value Chain". Use a different code.';
+  assert.equal(codeCheckMessage({ available: false, project: { code: 'RP-2026-101', title: 'Seaweed Value Chain' } }), message);
+  assert.equal(codeCheckMessage({ available: false, project: { code: ' RP-2026-101 ', title: 'Seaweed Value Chain' } }), message);
+  for (const result of [{ available: true, project: null }, null, undefined, {}, { available: false, project: null }, { available: 'no' }]) {
+    assert.equal(codeCheckMessage(result), null, JSON.stringify(result));
+  }
+});
+
+test('the code is compared trimmed and in lower case, and sent encoded', () => {
+  for (const code of ['RP-2026-101', 'rp-2026-101', 'rp-2026-101 ', '  Rp-2026-101']) {
+    assert.equal(codeKey(code), 'rp-2026-101', JSON.stringify(code));
+  }
+  assert.equal(codeKey('   '), '');
+  assert.equal(codeKey(null), '');
+  assert.equal(ENDPOINTS.programProjectCodeCheck('rp 26&x'), '/api/program/projects/code-check?code=rp%2026%26x');
+  assert.equal(CODE_CHECK_DELAY_MS, 300);
+});
+
+test('Project code: no autocomplete list, debounced check of every project, Create project stays clickable', () => {
+  assert.match(dialog, /text\('code', 'Project code', 'text', \{[^}]*autoComplete: 'off'[^}]*error: codeError/);
+  assert.match(dialog, /autoComplete=\{extra\.autoComplete\}/);
+  // Debounced call to the server (every project), not the page's filtered list.
+  assert.match(dialog, /if \(!creating \|\| !typedKey\) return undefined;/);
+  assert.match(dialog, /apiGet\(ENDPOINTS\.programProjectCodeCheck\(typedKey\)\)[\s\S]*?\}, CODE_CHECK_DELAY_MS\);/);
+  assert.match(dialog, /return \(\) => \{ alive = false; window\.clearTimeout\(timer\); \};/);
+  assert.doesNotMatch(setup, /existingProjects/);
+  // A failed check shows nothing; an answer for an older code never shows.
+  assert.match(dialog, /\.catch\(\(\) => \{ if \(alive\) setCodeCheck\(\{ key: typedKey, message: null \}\); \}\)/);
+  assert.match(dialog, /const duplicateCode = creating && codeCheck\.key === typedKey \? codeCheck\.message : null;/);
+  // The warning is not part of validate(), so it never stops the submit.
+  const validate = dialog.slice(dialog.indexOf('function validate()'), dialog.indexOf('function submit('));
+  assert.doesNotMatch(validate, /codeCheck|duplicateCode|codeError/);
+  assert.match(dialog, /<button type="submit" className="program-btn primary" disabled=\{busy\}>/);
+  const page = readFileSync(new URL('../pages/program/ProgramProjects.jsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /existingProjects/);
 });
 
 test('a grant above the total budget is flagged, with no counterpart amount', () => {
