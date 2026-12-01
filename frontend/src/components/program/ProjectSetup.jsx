@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useReducer, useRef, useState } from 'react';
 import { funderDialogReducer, funderSummary, initialFunderDialog, saveFunder } from '../../lib/funderDialog';
 import { ENDPOINTS } from '../../api/endpoints';
-import { apiWrite } from '../../api/http';
+import { apiGet, apiWrite } from '../../api/http';
 import { errorText, fieldErrors } from '../../api/leader';
 import { useApiData } from '../../lib/useApiData';
 import { peso } from '../money';
@@ -13,7 +13,7 @@ import {
 } from '../../lib/lineItemForm';
 import { leadingCountHint } from '../../lib/lineItemComputation';
 import { durationInWords, grantFieldError, periodErrors } from '../../lib/projectAgreement';
-import { counterpartPreview, moreDetailsFilled, visibleErrors } from '../../lib/projectForm';
+import { CODE_CHECK_DELAY_MS, codeCheckMessage, codeKey, counterpartPreview, moreDetailsFilled, visibleErrors } from '../../lib/projectForm';
 import { amountFromPercent, percentError, percentFromAmount } from '../../lib/releasePlan';
 import { moneyError, moneyNumber, moneyText } from '../../lib/moneyInput';
 import { DATE_BOUNDS, dateRangeError } from '../../lib/dateRange';
@@ -204,6 +204,23 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
   });
   const someLeaderGreyed = leaderRows.some((leader) => leader.disabled);
   const set = (key) => (event) => { setForm({ ...form, [key]: event.target.value }); setEdited({ ...edited, [key]: true }); };
+  // New project: ~300 ms after typing stops, the code is checked against every
+  // project (GET code-check). A failed check shows nothing; the create rule decides.
+  const [codeCheck, setCodeCheck] = useState({ key: '', message: null });
+  const typedKey = codeKey(form.code);
+  useEffect(() => {
+    if (!creating || !typedKey) return undefined;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      apiGet(ENDPOINTS.programProjectCodeCheck(typedKey))
+        .then((result) => { if (alive) setCodeCheck({ key: typedKey, message: codeCheckMessage(result) }); })
+        .catch(() => { if (alive) setCodeCheck({ key: typedKey, message: null }); });
+    }, CODE_CHECK_DELAY_MS);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [creating, typedKey]);
+  // Only the answer for the code as it is now (an older answer never shows).
+  const duplicateCode = creating && codeCheck.key === typedKey ? codeCheck.message : null;
+  const codeError = errors.code || duplicateCode || undefined;
 
   /** The dialog's own checks (the server checks again). */
   function validate() {
@@ -269,7 +286,7 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
     <Field id={`ps-${key}`} label={label} error={errors[key]} {...extra}>
       {(a11y) => (type === 'money'
         ? <MoneyInput {...a11y} value={form[key]} disabled={busy} readOnly={extra.locked} onChange={set(key)} />
-        : <input {...a11y} className="program-input" type={type} value={form[key]} disabled={busy} onChange={set(key)} {...(type === 'date' ? DATE_BOUNDS : {})} />)}
+        : <input {...a11y} className="program-input" type={type} value={form[key]} disabled={busy} onChange={set(key)} autoComplete={extra.autoComplete} {...(type === 'date' ? DATE_BOUNDS : {})} />)}
     </Field>
   );
 
@@ -282,7 +299,8 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
           <SectionHead id="ps-sec-project" step={1}>Project</SectionHead>
           <div className="program-form-grid">
             {creating && text('title', 'Project title', 'text', { full: true, required: true })}
-            {creating && text('code', 'Project code', 'text', { required: true, hint: 'For example RP-2026-010' })}
+            {/* autoComplete off: no browser history list. A duplicate code shows here but never blocks Create project. */}
+            {creating && text('code', 'Project code', 'text', { required: true, hint: 'For example RP-2026-010', autoComplete: 'off', error: codeError })}
             <Field
               id="ps-project_leader_id"
               label="Project Leader"

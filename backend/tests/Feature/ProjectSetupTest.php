@@ -115,12 +115,58 @@ class ProjectSetupTest extends TestCase
         // Validation: unique code, period order, leader must be a Project Leader account.
         $this->actingAs($this->programLeader);
         $this->postJson('/api/program/projects', $this->newProject())->assertStatus(422)
-            ->assertJsonPath('errors.code.0', 'Another project already uses this code.');
+            ->assertJsonPath('errors.code.0', 'RP-2026-010 is already used by "Seaweed Value Chain". Use a different code.');
         $this->postJson('/api/program/projects', $this->newProject(['code' => 'RP-2026-011', 'end_date' => '2025-01-01']))
             ->assertStatus(422)->assertJsonValidationErrors(['end_date']);
         $this->postJson('/api/program/projects', $this->newProject(['code' => 'RP-2026-012', 'project_leader_id' => $this->researcher->id]))
             ->assertStatus(422)->assertJsonPath('errors.project_leader_id.0', 'Choose an active Project Leader account.');
         $this->assertSame($audit + 1, AuditTrail::count());
+    }
+
+    public function test_the_project_code_is_unique_ignoring_case_and_spaces(): void
+    {
+        AuditLogger::muted(fn () => $this->project->update(['code' => 'RP-2026-101']));
+        $this->actingAs($this->programLeader);
+        $message = 'RP-2026-101 is already used by "' . $this->project->title . '". Use a different code.';
+
+        foreach (['RP-2026-101', 'rp-2026-101', 'rp-2026-101 ', '  Rp-2026-101'] as $code) {
+            $this->postJson('/api/program/projects', $this->newProject(['code' => $code]))
+                ->assertStatus(422)->assertJsonPath('errors.code.0', $message);
+        }
+        $this->assertSame(1, Project::whereRaw('LOWER(code) = ?', ['rp-2026-101'])->count());
+
+        // A different code is accepted, and saved trimmed.
+        $id = $this->postJson('/api/program/projects', $this->newProject(['code' => ' rp-2026-102 ']))->assertCreated()->json('project.id');
+        $this->assertSame('rp-2026-102', Project::findOrFail($id)->code);
+    }
+
+    public function test_code_check_looks_at_every_project_ignoring_case_and_spaces(): void
+    {
+        AuditLogger::muted(fn () => $this->project->update(['code' => 'RP-2026-101']));
+        $url = '/api/program/projects/code-check';
+
+        // Program Leader only.
+        foreach ([$this->projectLeader, $this->assistant, $this->finance, $this->researcher, $this->outsider] as $user) {
+            $this->actingAs($user)->getJson("{$url}?code=RP-2026-101")->assertForbidden();
+        }
+
+        $this->actingAs($this->programLeader);
+        $taken = ['available' => false, 'project' => ['code' => 'RP-2026-101', 'title' => $this->project->title]];
+        foreach (['RP-2026-101', 'rp-2026-101', 'rp-2026-101 ', '  Rp-2026-101'] as $code) {
+            $this->getJson($url . '?' . http_build_query(['code' => $code]))->assertOk()->assertExactJson($taken);
+        }
+        foreach (['RP-2026-102', 'RP-2026-10', ''] as $code) {
+            $this->getJson($url . '?' . http_build_query(['code' => $code]))->assertOk()
+                ->assertExactJson(['available' => true, 'project' => null]);
+        }
+        $this->getJson($url)->assertOk()->assertJsonPath('available', true);
+        $this->getJson($url . '?code=' . str_repeat('x', 51))->assertStatus(422);
+
+        // Throttled.
+        for ($i = 0; $i < 60; $i++) {
+            $this->getJson("{$url}?code=RP-{$i}");
+        }
+        $this->getJson("{$url}?code=RP-61")->assertStatus(429);
     }
 
     public function test_edit_details_and_change_the_project_leader(): void

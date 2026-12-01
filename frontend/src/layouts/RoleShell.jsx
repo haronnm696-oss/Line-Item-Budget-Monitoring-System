@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useAuth } from '../context/AuthContext';
 import { formatInManila } from '../lib/datetime';
 import { greetingText, msUntilNextGreeting } from '../lib/greeting';
+import { backTarget, historyIndex, overviewPath, showBackButton } from '../lib/backNav';
 import { PAGE_NAMES } from './roleNav';
 import PageErrorBoundary from '../components/program/PageErrorBoundary';
 import NotificationBell from '../components/NotificationBell';
@@ -237,6 +238,10 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
   const profileRef = useRef(null);
   const greeting = useGreeting(user?.name);
   const pageName = currentNavItem(navGroups, location.pathname)?.label ?? PAGE_NAMES[location.pathname] ?? null;
+  // "← Back" (lib/backNav.js): the history entry the shell opened on is where in-app history starts.
+  const [entryIndex] = useState(() => historyIndex(window.history.state));
+  const overview = overviewPath(navGroups);
+  const backShown = showBackButton(location.pathname, overview);
 
   useEffect(() => {
     const previous = document.title;
@@ -271,6 +276,12 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
     const next = !collapsed;
     setCollapsed(next);
     writeCollapsed(next);
+  }
+
+  function goBack() {
+    const target = backTarget({ index: historyIndex(window.history.state), entryIndex, overview });
+    if (target === -1) navigate(-1);
+    else navigate(navTo ? navTo(target) : target);
   }
 
   async function handleSignOut() {
@@ -370,6 +381,13 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
           >
             {ICONS.menu}
           </button>
+
+          {backShown && (
+            <button type="button" className="program-icon-btn program-back-btn" onClick={goBack} aria-label="Go back">
+              <span aria-hidden="true">←</span>
+              <span className="program-back-text" aria-hidden="true">Back</span>
+            </button>
+          )}
 
           <span className="program-topbar-title" title={greeting}>{greeting}</span>
           <span className="spacer" />

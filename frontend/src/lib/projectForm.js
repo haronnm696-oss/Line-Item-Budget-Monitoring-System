@@ -18,6 +18,26 @@ export function counterpartPreview(total, grant) {
   return { over: false, amount };
 }
 
+/** How long the New project dialog waits after typing before checking the code. */
+export const CODE_CHECK_DELAY_MS = 300;
+
+/** The code as the server compares it: trimmed, lower case ("" when blank). */
+export function codeKey(code) {
+  return String(code ?? '').trim().toLowerCase();
+}
+
+/**
+ * The warning under Project code from GET /api/program/projects/code-check
+ * ({ available, project }), which checks every project ignoring case and
+ * surrounding spaces; null when the code is free or the answer is unusable.
+ * An early hint only: the create rule (App\Rules\UniqueProjectCode, same
+ * message) decides.
+ */
+export function codeCheckMessage(result) {
+  if (!result || result.available !== false || !result.project) return null;
+  return `${String(result.project.code ?? '').trim()} is already used by "${result.project.title ?? ''}". Use a different code.`;
+}
+
 /** "More details" opens by itself when any field inside has a value or an error. */
 export function moreDetailsFilled(form, errors, keys) {
   return keys.some((key) => String(form?.[key] ?? '').trim() !== '' || Boolean(errors?.[key]));
