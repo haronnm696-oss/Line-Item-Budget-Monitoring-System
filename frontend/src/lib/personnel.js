@@ -16,7 +16,6 @@ export function personnelForm(record) {
   const text = (value) => (value === null || value === undefined ? '' : String(value));
   return {
     user_id: text(record?.user_id),
-    position: text(record?.position),
     lib_category_id: text(record?.lib_category_id),
     special_order_no: text(record?.special_order_no),
     effective_from: text(record?.effective_from),
@@ -37,7 +36,6 @@ export function validatePersonnel(form, period, { creating }) {
   const value = (key) => String(form[key] ?? '').trim();
 
   if (creating && !value('user_id')) errors.user_id = 'Choose a project member.';
-  if (!value('position')) errors.position = 'Enter the position as written in Form B.';
   if (!value('lib_category_id')) errors.lib_category_id = 'Choose the PS line item.';
   if (!value('special_order_no')) errors.special_order_no = 'Enter the Special Order number.';
 
@@ -62,8 +60,8 @@ export function validatePersonnel(form, period, { creating }) {
   if (account && !ACCOUNT.test(account)) errors.bank_account = 'Use digits only (spaces and dashes are allowed).';
   else if (account.length > 34) errors.bank_account = 'Use 34 characters or fewer.';
 
+  // No position: the server sets it to the PS line item's name.
   const body = {
-    position: value('position'),
     lib_category_id: Number(value('lib_category_id')),
     special_order_no: value('special_order_no'),
     effective_from: from,

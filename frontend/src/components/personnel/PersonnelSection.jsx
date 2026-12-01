@@ -149,10 +149,11 @@ export default function PersonnelSection({ projectId, teamCount, formB = null })
 
 /**
  * Add (record null) or edit one personnel record, laid out like the New
- * project dialog: 1 Person, 2 Appointment, 3 Pay. Prefills (Position and
- * Monthly honorarium from the PS line item, the dates from the project
- * period) are suggestions only; what is checked and sent is unchanged
- * (lib/personnel.js validatePersonnel). `formB` (optional) gives each PS
+ * project dialog: 1 Person, 2 Appointment, 3 Pay. There is no Position
+ * field: the server sets the position to the PS line item's name. Prefills
+ * (Monthly honorarium from the PS line item, the dates from the project
+ * period) are suggestions only (lib/personnel.js validatePersonnel checks
+ * and builds what is sent). `formB` (optional) gives each PS
  * line item's monthly rate and funder share; the box under Pay checks the
  * total against that share less what the other personnel on the line take.
  */
@@ -164,7 +165,7 @@ function PersonnelDialog({ projectId, data, formB, teamCount, record, onClose, o
   const details = psLineItemDetails(formB);
   const [form, setForm] = useState(() => startPersonnelForm(record, period));
   // What the line item filled in, so a later choice can replace it (never what the user typed).
-  const [prefill, setPrefill] = useState({ position: '', monthly_honorarium: '' });
+  const [prefill, setPrefill] = useState({ monthly_honorarium: '' });
   // Field errors show only after the first Add personnel / Save click, then live.
   const [submitted, setSubmitted] = useState(false);
   // Fields changed since the last save: their server error is hidden.
@@ -185,8 +186,7 @@ function PersonnelDialog({ projectId, data, formB, teamCount, record, onClose, o
 
   function chooseLineItem(event) {
     const id = event.target.value;
-    const item = lineItems.find((row) => String(row.id) === id);
-    const result = withLineItem(form, prefill, { id, name: item?.name, monthlyRate: monthlyRate(details[id]) });
+    const result = withLineItem(form, prefill, { id, monthlyRate: monthlyRate(details[id]) });
     setForm(result.form);
     setPrefill(result.prefill);
     mark(result.touched);
@@ -280,7 +280,6 @@ function PersonnelDialog({ projectId, data, formB, teamCount, record, onClose, o
                 </select>
               )}
             </Field>
-            {input('position', 'Position (as written in Form B)', { full: true })}
           </div>
         </section>
 

@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Models\ProjectPersonnel;
 use App\Models\ProjectUser;
 use App\Models\User;
+use App\Support\LineItemComputation;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -202,17 +203,24 @@ class PersonnelService
 
     // ---------------------------------------------------------------- helpers
 
-    /** Validated input -> model attributes. bank_account: absent = keep, null/"" = remove. */
+    /**
+     * Validated input -> model attributes. bank_account: absent = keep, null/"" = remove.
+     * position: the PS line item's name, set on create and whenever the line
+     * item changes; an existing record keeps its saved position otherwise.
+     */
     private function attributes(array $data, ?ProjectPersonnel $current): array
     {
+        $lineItemId = (int) $data['lib_category_id'];
         $attributes = [
-            'position' => trim($data['position']),
-            'lib_category_id' => (int) $data['lib_category_id'],
+            'lib_category_id' => $lineItemId,
             'special_order_no' => trim($data['special_order_no']),
             'effective_from' => $data['effective_from'],
             'effective_to' => $data['effective_to'],
             'monthly_honorarium' => round((float) $data['monthly_honorarium'], 2),
         ];
+        if (! $current || $current->lib_category_id === null || (int) $current->lib_category_id !== $lineItemId) {
+            $attributes['position'] = self::positionFor($lineItemId);
+        }
         if (array_key_exists('bank_account', $data)) {
             $account = trim((string) $data['bank_account']);
             $unchanged = $current && $account !== '' && $account === (string) $current->bank_account;
@@ -222,6 +230,22 @@ class PersonnelService
         }
 
         return $attributes;
+    }
+
+    /**
+     * The position for a PS line item: its name as Form B shows it, without
+     * a leading count ("One (1) Project Staff Level 3" => "Project Staff
+     * Level 3"; LineItemComputation::leadingCount).
+     */
+    public static function positionFor(int $lineItemId): string
+    {
+        $name = trim((string) LibCategory::query()->whereKey($lineItemId)->value('line_item_name'));
+        $lead = LineItemComputation::leadingCount($name);
+        if ($lead && $lead['rest'] !== '') {
+            $name = $lead['rest'];
+        }
+
+        return mb_substr($name, 0, 255);
     }
 
     /** Audited values: the bank account only as its mask. */

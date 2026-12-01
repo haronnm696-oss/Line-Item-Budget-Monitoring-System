@@ -34,10 +34,10 @@ test('adding starts with the project period; editing keeps the record; the paylo
   assert.deepEqual(startPersonnelForm(null, {}), { ...personnelForm(null), effective_from: '', effective_to: '' });
   const record = { user_id: 7, position: 'PS3', lib_category_id: 3, effective_from: '2026-03-01', effective_to: '2026-06-30', monthly_honorarium: 7500 };
   assert.deepEqual(startPersonnelForm(record, PERIOD), personnelForm(record));
-  // The same fields are checked and sent as before.
-  const filled = { ...added, user_id: '7', position: 'PS3', lib_category_id: '3', special_order_no: 'SO 1', monthly_honorarium: '7,500.00' };
+  // What is sent: no position (the server sets it from the PS line item).
+  const filled = { ...added, user_id: '7', lib_category_id: '3', special_order_no: 'SO 1', monthly_honorarium: '7,500.00' };
   assert.deepEqual(Object.keys(validatePersonnel(filled, PERIOD, { creating: true }).body).sort(),
-    ['effective_from', 'effective_to', 'lib_category_id', 'monthly_honorarium', 'position', 'special_order_no', 'user_id']);
+    ['effective_from', 'effective_to', 'lib_category_id', 'monthly_honorarium', 'special_order_no', 'user_id']);
 });
 
 test('PS line item details come from form_b (PS only, sub-groups included)', () => {
@@ -50,35 +50,30 @@ test('PS line item details come from form_b (PS only, sub-groups included)', () 
   assert.deepEqual(psLineItemDetails(null), {});
 });
 
-test('choosing a line item prefills Position and Monthly honorarium when empty or still prefilled', () => {
-  const empty = { prefill: { position: '', monthly_honorarium: '' } };
-  const first = withLineItem(personnelForm(null), empty.prefill, { id: '3', name: 'Project Staff Level 3', monthlyRate: 7500 });
+test('choosing a line item prefills Monthly honorarium when empty or still prefilled; never a position', () => {
+  const first = withLineItem(personnelForm(null), { monthly_honorarium: '' }, { id: '3', monthlyRate: 7500 });
   assert.equal(first.form.lib_category_id, '3');
-  assert.equal(first.form.position, 'Project Staff Level 3');
   assert.equal(first.form.monthly_honorarium, '7,500.00');
-  assert.deepEqual(first.touched, ['lib_category_id', 'position', 'monthly_honorarium']);
+  assert.equal('position' in first.form, false);
+  assert.deepEqual(first.touched, ['lib_category_id', 'monthly_honorarium']);
 
-  // Still the previous prefill: replaced by the new line item's values.
-  const second = withLineItem(first.form, first.prefill, { id: '5', name: 'Project Staff Level 2', monthlyRate: 6000 });
-  assert.equal(second.form.position, 'Project Staff Level 2');
+  // Still the previous prefill: replaced by the new line item's rate.
+  const second = withLineItem(first.form, first.prefill, { id: '5', monthlyRate: 6000 });
   assert.equal(second.form.monthly_honorarium, '6,000.00');
 
   // No monthly rate: the honorarium is left as it is.
-  const third = withLineItem(second.form, second.prefill, { id: '4', name: 'Consultant', monthlyRate: null });
-  assert.equal(third.form.position, 'Consultant');
+  const third = withLineItem(second.form, second.prefill, { id: '4', monthlyRate: null });
   assert.equal(third.form.monthly_honorarium, '6,000.00');
 });
 
 test('a value the user typed is never overwritten', () => {
-  const first = withLineItem(personnelForm(null), { position: '', monthly_honorarium: '' }, { id: '3', name: 'Project Staff Level 3', monthlyRate: 7500 });
-  const typed = { ...first.form, position: 'Science Research Specialist I', monthly_honorarium: '8,000.00' };
-  const next = withLineItem(typed, first.prefill, { id: '5', name: 'Project Staff Level 2', monthlyRate: 6000 });
-  assert.equal(next.form.position, 'Science Research Specialist I');
+  const first = withLineItem(personnelForm(null), { monthly_honorarium: '' }, { id: '3', monthlyRate: 7500 });
+  const typed = { ...first.form, monthly_honorarium: '8,000.00' };
+  const next = withLineItem(typed, first.prefill, { id: '5', monthlyRate: 6000 });
   assert.equal(next.form.monthly_honorarium, '8,000.00');
   assert.deepEqual(next.touched, ['lib_category_id']);
-  // Editing a record: its saved position is not a prefill, so it stays.
-  const saved = withLineItem(personnelForm({ position: 'PS3', monthly_honorarium: 7000 }), { position: '', monthly_honorarium: '' }, { id: '3', name: 'Project Staff Level 3', monthlyRate: 7500 });
-  assert.equal(saved.form.position, 'PS3');
+  // Editing a record: its saved honorarium is not a prefill, so it stays.
+  const saved = withLineItem(personnelForm({ monthly_honorarium: 7000 }), { monthly_honorarium: '' }, { id: '3', monthlyRate: 7500 });
   assert.equal(saved.form.monthly_honorarium, '7,000.00');
 });
 
@@ -160,7 +155,6 @@ test('sections in order: 1 Person, 2 Appointment, 3 Pay, with the shared heading
     at('<SectionHead id="pn-sec-person" step={1}>Person</SectionHead>'),
     at('id="pn-user_id"'),
     at('id="pn-lib_category_id"'),
-    at("input('position'"),
     at('<SectionHead id="pn-sec-appointment" step={2}>Appointment</SectionHead>'),
     at("input('special_order_no'"),
     at("input('effective_from'"),
@@ -178,7 +172,10 @@ test('sections in order: 1 Person, 2 Appointment, 3 Pay, with the shared heading
   assert.match(setup, /import SectionHead from '\.\.\/SectionHead';/);
   assert.doesNotMatch(setup, /function SectionHead/);
   assert.match(dialog, /<Field id="pn-lib_category_id" label="PS line item" required error=\{errors\.lib_category_id\} full=\{!creating\}>/);
-  assert.match(dialog, /input\('position', 'Position \(as written in Form B\)', \{ full: true \}\)/);
+  // Section 1 is Project member | PS line item only: no Position field.
+  const person = dialog.slice(dialog.indexOf('<SectionHead id="pn-sec-person"'), dialog.indexOf('<SectionHead id="pn-sec-appointment"'));
+  assert.doesNotMatch(person, /position|Position/);
+  assert.doesNotMatch(dialog, /input\('position'|pn-position|form\.position/);
   assert.match(dialog, /input\('special_order_no', 'Special Order number', \{ full: true, hint: 'For example SO No\. 1111-OP s\. 2025' \}\)/);
 });
 
@@ -194,7 +191,8 @@ test('hints: one per field at most; dates share the project-period hint', () => 
 test('prefills are wired: the line item select, the starting dates', () => {
   assert.match(dialog, /useState\(\(\) => startPersonnelForm\(record, period\)\)/);
   assert.match(dialog, /onChange=\{chooseLineItem\}/);
-  assert.match(dialog, /withLineItem\(form, prefill, \{ id, name: item\?\.name, monthlyRate: monthlyRate\(details\[id\]\) \}\)/);
+  assert.match(dialog, /withLineItem\(form, prefill, \{ id, monthlyRate: monthlyRate\(details\[id\]\) \}\)/);
+  assert.match(dialog, /useState\(\{ monthly_honorarium: '' \}\)/);
 });
 
 test('the computed box uses the counterpart style, red with an icon and text when over', () => {
