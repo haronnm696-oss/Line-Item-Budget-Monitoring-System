@@ -249,6 +249,18 @@ export const ENDPOINTS = {
   // New project dialog: { available, project: { code, title } | null }, every project, ignoring case and spaces.
   programProjectCodeCheck: (code) => `/api/program/projects/code-check?code=${encodeURIComponent(code)}`,
   programProject: (id) => `/api/program/projects/${id}`,
+  // Project status lifecycle (Program Leader only; ProjectLifecycleService; one audit entry each).
+  // Each returns { message, lifecycle }; GET /api/program/projects/:id also carries `lifecycle`.
+  //   GET  projects/:id/status
+  //   POST projects/:id/extension  (end_date, reference, file?)   Ongoing / Extended / For closeout
+  //   POST projects/:id/complete                                   For closeout, all three checks pass
+  //   POST projects/:id/terminate  (terminated_at, reason, reference?, file?)
+  //   POST projects/:id/reopen     (reason)                        Completed / Terminated
+  programProjectStatus: (id) => `/api/program/projects/${id}/status`,
+  programProjectExtension: (id) => `/api/program/projects/${id}/extension`,
+  programProjectComplete: (id) => `/api/program/projects/${id}/complete`,
+  programProjectTerminate: (id) => `/api/program/projects/${id}/terminate`,
+  programProjectReopen: (id) => `/api/program/projects/${id}/reopen`,
   // Project set-up (Program Leader only; one audit entry per change):
   //   GET  project-options -> { funders, leaders }
   //   POST projects, PATCH projects/:id (funder, reference, period, total budget, project_leader_id)

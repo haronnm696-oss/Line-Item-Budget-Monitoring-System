@@ -168,11 +168,12 @@ class RegistrationSecurityTest extends TestCase
             'decision' => 'approved', 'role' => 'researcher', 'assignments' => [['project_id' => 999999]],
         ])->assertStatus(422)->assertJsonValidationErrors('assignments.0.project_id');
 
-        // The project must be active (not past its end date).
+        // The project must be active (not completed or terminated).
         $ended = $this->project('Ended', now()->subYears(2), now()->subMonth());
+        $ended->update(['status' => Project::STATUS_COMPLETED]);
         $this->actingAs($leader)->postJson($url($pending), [
             'decision' => 'approved', 'role' => 'researcher', 'assignments' => [['project_id' => $ended->id]],
-        ])->assertStatus(422)->assertJsonValidationErrors('assignments.0.project_id');
+        ])->assertStatus(422)->assertJsonPath('errors', ['assignments.0.project_id' => ["{$ended->title} is completed. Choose an active project."]]);
         $this->assertNull($pending->fresh()->role_id);
 
         // A Project Leader leads one project: two rows are refused.

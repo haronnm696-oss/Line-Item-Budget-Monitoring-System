@@ -21,8 +21,8 @@ import MoneyInput from '../MoneyInput';
 import FormField from '../FormField';
 import SectionHead from '../SectionHead';
 import { moneyLockHint } from '../../lib/libStatus';
-import { endDateActive, leaderChoices } from '../../lib/leaderRule';
-import { todayInManila } from '../../lib/datetime';
+import { leaderChoices } from '../../lib/leaderRule';
+import { CLOSED_KEYS } from '../../lib/projectStatus';
 import { createSubmitGuard } from '../../lib/submitGuard';
 
 /*
@@ -200,7 +200,8 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
   const leaderRows = leaderChoices(leaders, {
     projectId,
     selectedId: form.project_leader_id,
-    projectActive: endDateActive(form.end_date, todayInManila()),
+    // Only a completed or terminated project frees the leader (For closeout still counts).
+    projectActive: !CLOSED_KEYS.includes(setup?.status_key),
   });
   const someLeaderGreyed = leaderRows.some((leader) => leader.disabled);
   const set = (key) => (event) => { setForm({ ...form, [key]: event.target.value }); setEdited({ ...edited, [key]: true }); };

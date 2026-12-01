@@ -18,6 +18,7 @@ export function healthSummaryText(health) {
     `${h.watch ?? 0} watch`,
     `${h.at_risk ?? 0} at risk`,
     `${h.awaiting_release ?? 0} awaiting release`,
+    `${h.closeout ?? 0} in closeout`,
     `${h.closed ?? 0} closed`,
   ].join(' · ');
 }

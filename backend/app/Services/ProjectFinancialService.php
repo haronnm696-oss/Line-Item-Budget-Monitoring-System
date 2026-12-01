@@ -922,21 +922,14 @@ class ProjectFinancialService
     }
 
     /**
-     * Status derived from the project period so demo data never goes stale.
+     * The project's lifecycle status (Project::lifecycleStatus): planning,
+     * ongoing, extended or for_closeout from the dates (end date = the
+     * extended end date when one is recorded); completed or terminated when
+     * the Program Leader closed it.
      */
     public function derivedStatus(Project $project): string
     {
-        $today = now()->startOfDay();
-
-        if ($project->start_date && $project->start_date->greaterThan($today)) {
-            return 'planning';
-        }
-
-        if ($project->end_date && $project->end_date->lessThan($today)) {
-            return 'completed';
-        }
-
-        return 'ongoing';
+        return $project->lifecycleStatus();
     }
 
     protected function complianceLabel(int $total, ?float $pct): string

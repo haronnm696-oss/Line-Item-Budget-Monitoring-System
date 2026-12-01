@@ -18,6 +18,7 @@ import { FormLabel } from '../../components/FormField';
 import ProjectLine from '../../components/ProjectLine';
 import LibBanner from '../../components/LibBanner';
 import { LIB_NOT_APPROVED, libApproved } from '../../lib/libStatus';
+import { noSpendingText, spendingBlocked } from '../../lib/projectStatus';
 import DocumentList from '../../components/leader/DocumentList';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import StagePill from '../../components/assistant/StagePill';
@@ -206,7 +207,9 @@ export default function AssistantPayroll() {
                       <div className="program-card-sub">Honorarium × months effective</div>
                     </div>
                   </div>
-                  {!libApproved(picker.project) ? (
+                  {spendingBlocked(picker.project) ? (
+                    <p className="ld-empty" role="note"><span aria-hidden="true">⊘</span> {noSpendingText(picker.project)}</p>
+                  ) : !libApproved(picker.project) ? (
                     <p className="ld-empty" role="note"><span aria-hidden="true">⊘</span> {LIB_NOT_APPROVED}: payroll can be prepared once the Program Leader approves it.</p>
                   ) : run.overlap_text ? (
                     <p className="ld-empty" role="alert"><span aria-hidden="true">⊘</span> {run.overlap_text}</p>

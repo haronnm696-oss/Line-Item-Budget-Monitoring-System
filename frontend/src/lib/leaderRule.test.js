@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  conflictFor, conflictWarning, endDateActive, isActiveProject, leaderChoices, pickLeaderProject, splitLeaderProjects,
+  conflictFor, conflictWarning, isActiveProject, leaderChoices, pickLeaderProject, splitLeaderProjects,
 } from './leaderRule.js';
 import { pickProject } from './myProjects.js';
 
@@ -12,11 +12,14 @@ const older = mine({ id: 3, code: 'C', status_key: 'ongoing', start_date: '2025-
 const done1 = mine({ id: 4, code: 'D', status_key: 'completed', start_date: '2024-01-01', end_date: '2025-01-31' });
 const done2 = mine({ id: 5, code: 'E', status_key: 'completed', start_date: '2023-01-01', end_date: '2025-06-30' });
 
-test('completed projects are not active; planning and ongoing are', () => {
+test('completed and terminated projects are not active; planning, ongoing, extended and for closeout are', () => {
   assert.equal(isActiveProject(done1), false);
   assert.equal(isActiveProject(ongoing), true);
   assert.equal(isActiveProject(newer), true);
   assert.equal(isActiveProject({ status: 'Completed' }), false);
+  assert.equal(isActiveProject({ status_key: 'terminated' }), false);
+  assert.equal(isActiveProject({ status_key: 'extended' }), true);
+  assert.equal(isActiveProject({ status_key: 'for_closeout' }), true);
 });
 
 test('a leader with one active project sees it, with the completed ones as past projects (latest first)', () => {
@@ -73,11 +76,6 @@ test('leader dropdown: free people first, the others greyed with the project the
   assert.equal(leaderChoices(leaders, { projectId: 99, projectActive: false }).every((c) => !c.disabled), true);
 });
 
-test('end date decides whether the edited project is active', () => {
-  assert.equal(endDateActive('2026-11-20', '2026-11-20'), true);
-  assert.equal(endDateActive('2026-11-19', '2026-11-20'), false);
-  assert.equal(endDateActive('', '2026-11-20'), true);
-});
 
 test('the Users and roles row finds its own conflict', () => {
   const conflicts = [{ user: { id: 7, name: 'X' }, count: 3, message: 'Leads 3 active projects; reassign all but one', projects: [] }];

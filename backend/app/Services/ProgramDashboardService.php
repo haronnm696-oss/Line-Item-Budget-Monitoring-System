@@ -65,6 +65,7 @@ class ProgramDashboardService
                     'at_risk' => $rows->where('health', 'At risk')->count(),
                     'awaiting_release' => $rows->where('health', self::AWAITING_RELEASE)->count(),
                     'closed' => $rows->where('health', 'Closed')->count(),
+                    'closeout' => $rows->where('health', self::CLOSEOUT)->count(),
                 ],
                 // Verified expenses with a receipt document, all projects.
                 'avg_receipt_compliance' => $verifiedCount > 0
@@ -237,7 +238,10 @@ class ProgramDashboardService
             return false;
         }
 
-        if (! empty($filters['status']) && strcasecmp($row['status'], (string) $filters['status']) !== 0) {
+        // The label ("For closeout") or the key ("for_closeout").
+        if (! empty($filters['status'])
+            && strcasecmp($row['status'], (string) $filters['status']) !== 0
+            && strcasecmp($row['status_key'], (string) $filters['status']) !== 0) {
             return false;
         }
 
@@ -302,7 +306,9 @@ class ProgramDashboardService
 
         return [
             'projects' => $rows->count(),
-            'ongoing' => $rows->where('status', 'Ongoing')->count(),
+            'ongoing' => $rows->whereIn('status_key', [Project::STATUS_ONGOING, Project::STATUS_EXTENDED])->count(),
+            'for_closeout' => $rows->where('status_key', Project::STATUS_FOR_CLOSEOUT)->count(),
+            'terminated' => $rows->where('status_key', Project::STATUS_TERMINATED)->count(),
             'completed' => $rows->where('status', 'Completed')->count(),
             'allocated' => $allocated,
             'spent' => $spent,
@@ -373,6 +379,8 @@ class ProgramDashboardService
                 // Why "Export Form B" is disabled (no funder / no line items), else null.
                 'form_b_blocker' => app(FormBReportService::class)->blocker($project),
             ],
+            // The "Project status" card: timeline, closeout checklist, actions.
+            'lifecycle' => app(ProjectLifecycleService::class)->summary($project),
             'line_items' => $this->lineItemGroups($project),
             // The same line items laid out like R&D Form B (PS/MOOE, Direct/
             // Indirect, groups) with counterpart and funder columns.
@@ -707,20 +715,26 @@ class ProgramDashboardService
         $receiptPct = $metrics['receipt_compliance_pct'];
 
         $status = $this->financials->derivedStatus($project);
-        $closed = $status === 'completed'
-            || ($project->end_date && $project->end_date->lt($today));
-        $tranche = $this->trancheMetric($project, $today, $spentPct, $closed);
+        // Completed / Terminated: "Closed". For closeout: "Closeout" with what
+        // is still missing before it can be marked completed.
+        $closed = in_array($status, Project::CLOSED_STATUSES, true);
+        $closeout = $status === Project::STATUS_FOR_CLOSEOUT;
+        $tranche = $this->trancheMetric($project, $today, $spentPct, $closed || $closeout);
         $report = $this->reportMetric($project, $today);
         $terminalFiled = $project->reports->contains(
             fn (ProjectReport $row) => $row->type === 'terminal' && $row->submitted_at !== null
         );
         $released = self::releasedAmount($project);
-        [$health, $reason] = $this->health($tranche['overdue'], $spentPct, $gap, $receiptPct, $closed, $terminalFiled, $released);
+        if ($closeout) {
+            [$health, $reason] = [self::CLOSEOUT, app(ProjectLifecycleService::class)->missingItems($project)];
+        } else {
+            [$health, $reason] = $this->health($tranche['overdue'], $spentPct, $gap, $receiptPct, $closed, $terminalFiled, $released, $status);
+        }
         $buckets = $this->financials->bucketTotals($project);
         $leader = $project->projectUsers
             ->first(fn ($assignment) => $assignment->role?->slug === 'project-leader');
 
-        return [
+        return $project->statusFields() + [
             'id' => $project->id,
             'code' => $project->code,
             'title' => $project->title,
@@ -729,7 +743,6 @@ class ProgramDashboardService
             'funder_reference' => $project->funder_reference,
             // LIB (Form B) approval: draft | submitted | approved | returned.
             'lib_status' => $project->libStatus(),
-            'status' => ucfirst($status),
             'budget' => round($budget, 2),
             'spent' => round($spent, 2),
             'remaining' => round($budget - $spent, 2),
@@ -749,7 +762,7 @@ class ProgramDashboardService
             'next_report' => $report['next'],
             'health' => $health,
             'health_reason' => $reason,
-            'health_note' => $this->healthNote($health, $reason, $gap, $closed),
+            'health_note' => $closeout ? $reason : $this->healthNote($health, $reason, $gap, $closed),
             'project_leader' => $leader?->user?->name,
             'leader_id' => $leader?->user_id,
             'start_date' => $project->start_date?->toDateString(),
@@ -904,6 +917,9 @@ class ProgramDashboardService
         ];
     }
 
+    /** Health of a project past its end date, not yet marked completed (reason: what is missing). */
+    public const CLOSEOUT = 'Closeout';
+
     /** Health of a project with no funds released yet (and no release overdue): neutral, not a risk. */
     public const AWAITING_RELEASE = 'Awaiting release';
 
@@ -1003,11 +1019,16 @@ class ProgramDashboardService
         ?float $receiptPct,
         bool $closed,
         bool $terminalFiled = false,
-        float $released = 0.0
+        float $released = 0.0,
+        string $status = Project::STATUS_COMPLETED
     ): array {
-        // Closed projects are never scored for under-spending. They keep a
-        // neutral status instead of a health risk.
+        // Closed projects (completed or terminated) are never scored for
+        // under-spending. They keep a neutral status instead of a health risk.
         if ($closed) {
+            if ($status === Project::STATUS_TERMINATED) {
+                return ['Closed', 'Project terminated'];
+            }
+
             return ['Closed', $terminalFiled ? 'Terminal report filed' : 'Project completed'];
         }
 

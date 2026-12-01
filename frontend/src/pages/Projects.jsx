@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Chip, { statusTone } from '../components/Chip';
+import { PROJECT_STATUSES, STATUS_PILLS, statusText } from '../lib/projectStatus';
 import LoadState from '../components/LoadState';
 import UtilBar from '../components/UtilBar';
 import { peso } from '../components/money';
@@ -23,7 +24,7 @@ export default function Projects() {
   const navigate = useNavigate();
 
   const agencies = ['All', ...new Set(projects.map((p) => p.agency).filter(Boolean))];
-  const statuses = ['All', 'Planning', 'Ongoing', 'Completed', 'Terminated'];
+  const statuses = ['All', ...PROJECT_STATUSES];
   const programs = [
     'All Projects — MSU–Main Campus',
     ...new Set(projects.map((p) => p.program).filter(Boolean)),
@@ -103,7 +104,7 @@ export default function Projects() {
                 <td className="r num">{peso(p.budget)}</td>
                 <td><UtilBar pct={p.utilization_pct ?? (p.budget > 0 ? (p.spent / p.budget) * 100 : 0)} /></td>
                 <td className="num">{p.period}</td>
-                <td><Chip tone={statusTone(p.status)}>{p.status}</Chip></td>
+                <td><Chip tone={statusTone(p.status)}><span aria-hidden="true">{STATUS_PILLS[p.status]?.icon} </span>{statusText(p)}</Chip></td>
               </tr>
             ))}
             {filtered.length === 0 && (

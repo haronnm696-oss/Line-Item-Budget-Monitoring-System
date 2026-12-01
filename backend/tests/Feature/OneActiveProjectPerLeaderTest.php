@@ -13,8 +13,8 @@ use Tests\Feature\Concerns\BuildsExpenseWorkflow;
 use Tests\TestCase;
 
 /**
- * A Project Leader leads only ONE active project (planning or ongoing) at a
- * time; completed projects do not count. One shared check
+ * A Project Leader leads only ONE active project at a time; Completed and
+ * Terminated projects do not count, For closeout still does. One shared check
  * (ProjectLeaderRule) in every place a leader is set. $this->projectLeader
  * leads the active WF-001; WF-002 is active with no leader.
  */
@@ -34,7 +34,14 @@ class OneActiveProjectPerLeaderTest extends TestCase
         return "{$this->projectLeader->name} already leads WF-001. A Project Leader leads one active project at a time.";
     }
 
+    /** A past project the Program Leader marked completed. */
     private function past(): array
+    {
+        return $this->ended() + ['status' => Project::STATUS_COMPLETED];
+    }
+
+    /** Past its end date only: For closeout (still active). */
+    private function ended(): array
     {
         return ['start_date' => now()->subYears(2)->toDateString(), 'end_date' => now()->subMonth()->toDateString()];
     }
@@ -74,20 +81,32 @@ class OneActiveProjectPerLeaderTest extends TestCase
         $this->assertNull(Project::where('code', 'RP-2026-010')->first(), 'nothing created');
     }
 
-    public function test_new_completed_project_may_have_a_busy_leader(): void
+    public function test_a_new_project_past_its_end_date_is_for_closeout_and_still_counts(): void
     {
-        $this->actingAs($this->programLeader)->postJson('/api/program/projects', $this->newProject($this->past()))
-            ->assertCreated();
+        $this->actingAs($this->programLeader)->postJson('/api/program/projects', $this->newProject($this->ended()))
+            ->assertStatus(422)
+            ->assertJsonPath('errors.project_leader_id.0', $this->refusal());
     }
 
-    public function test_completed_projects_do_not_count(): void
+    public function test_completed_and_terminated_projects_do_not_count(): void
     {
         $leader = AuditLogger::muted(fn () => $this->makePerson('project-leader'));
         $this->makeLed('OLD-1', $this->past(), $leader);
-        $this->makeLed('OLD-2', $this->past(), $leader);
+        $this->makeLed('OLD-2', $this->ended() + ['status' => Project::STATUS_TERMINATED], $leader);
 
         $this->actingAs($this->programLeader)->postJson('/api/program/projects', $this->newProject(['project_leader_id' => $leader->id]))
             ->assertCreated();
+    }
+
+    public function test_for_closeout_projects_still_count(): void
+    {
+        $leader = AuditLogger::muted(fn () => $this->makePerson('project-leader'));
+        $closeout = $this->makeLed('OLD-1', $this->ended(), $leader);
+        $this->assertSame(Project::STATUS_FOR_CLOSEOUT, $closeout->fresh()->lifecycleStatus());
+
+        $this->actingAs($this->programLeader)->postJson('/api/program/projects', $this->newProject(['project_leader_id' => $leader->id]))
+            ->assertStatus(422)
+            ->assertJsonPath('errors.project_leader_id.0', "{$leader->name} already leads OLD-1. A Project Leader leads one active project at a time.");
     }
 
     // ---------------------------------------------------------------- Edit details
@@ -118,22 +137,23 @@ class OneActiveProjectPerLeaderTest extends TestCase
 
     // ---------------------------------------------------------------- Reactivation
 
-    public function test_reactivating_a_completed_project_is_refused_while_its_leader_leads_another_active_one(): void
+    public function test_reopening_a_completed_project_is_refused_while_its_leader_leads_another_active_one(): void
     {
         $old = $this->makeLed('OLD-1', $this->past(), $this->projectLeader);
 
         $this->actingAs($this->programLeader)
-            ->patchJson("/api/program/projects/{$old->id}", ['end_date' => now()->addMonths(6)->toDateString()])
+            ->postJson("/api/program/projects/{$old->id}/reopen", ['reason' => 'Marked completed by mistake'])
             ->assertStatus(422)
-            ->assertJsonPath('errors.end_date.0', $this->refusal());
-        $this->assertTrue($old->fresh()->end_date->isPast(), 'still completed');
+            ->assertJsonPath('errors.reason.0', $this->refusal());
+        $this->assertSame(Project::STATUS_COMPLETED, $old->fresh()->lifecycleStatus(), 'still completed');
 
         // Other edits of the completed project stay allowed.
         $this->patchJson("/api/program/projects/{$old->id}", ['funder_reference' => 'REF-OLD'])->assertOk();
 
-        // With WF-001 completed, the old project can be reactivated.
+        // With WF-001 completed, the old project can be reopened.
         AuditLogger::muted(fn () => $this->project->update($this->past()));
-        $this->patchJson("/api/program/projects/{$old->id}", ['end_date' => now()->addMonths(6)->toDateString()])->assertOk();
+        $this->postJson("/api/program/projects/{$old->id}/reopen", ['reason' => 'Marked completed by mistake'])->assertOk();
+        $this->assertSame(Project::STATUS_FOR_CLOSEOUT, $old->fresh()->lifecycleStatus());
     }
 
     // ---------------------------------------------------------------- Users and roles
@@ -274,6 +294,7 @@ class OneActiveProjectPerLeaderTest extends TestCase
         $third = $this->makeLed('WF-003', $this->future(), $this->projectLeader);
         AuditLogger::muted(fn () => $this->assignTo($this->projectLeader, $this->otherProject, 'project-leader'));
         $this->makeLed('OLD-1', $this->past(), $this->projectLeader); // completed: not counted
+        $this->makeLed('OLD-2', $this->ended() + ['status' => Project::STATUS_TERMINATED], $this->projectLeader); // terminated: not counted
         $rows = ProjectUser::count();
 
         foreach (['/api/program/projects', '/api/program/users'] as $url) {

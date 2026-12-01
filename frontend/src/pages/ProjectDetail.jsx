@@ -1,5 +1,6 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import Chip, { statusTone } from '../components/Chip';
+import { STATUS_PILLS, statusText } from '../lib/projectStatus';
 import LoadState from '../components/LoadState';
 import UtilBar from '../components/UtilBar';
 import { formatPct, peso } from '../components/money';
@@ -44,7 +45,7 @@ function ProjectView({ data }) {
       <div className="page-head">
         <div>
           <h2>{project.title}</h2>
-          <p><span className="num">{project.code}</span> · {project.agency} · {project.period} · <Chip tone={statusTone(project.status)}>{project.status}</Chip></p>
+          <p><span className="num">{project.code}</span> · {project.agency} · {project.period} · <Chip tone={statusTone(project.status)}><span aria-hidden="true">{STATUS_PILLS[project.status]?.icon} </span>{statusText(project)}</Chip></p>
           {agreementLines(project.agreement, formatDate).length > 0 && (
             <ul className="pd-agreement" aria-label="Memorandum of Agreement">
               {agreementLines(project.agreement, formatDate).map((line) => <li key={line}>{line}</li>)}

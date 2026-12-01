@@ -27,7 +27,114 @@ class Project extends Model implements HasDocuments
         'pr_noted_by_name', 'pr_noted_by_position',
         'pr_approved_by_name', 'pr_approved_by_position',
         'lib_status', 'lib_submitted_at', 'lib_decided_at', 'lib_return_reason',
+        'extended_end_date', 'extension_reference',
+        'completed_at', 'completed_by',
+        'terminated_at', 'terminated_by', 'termination_reason', 'termination_reference',
     ];
+
+    /**
+     * Project status lifecycle (ProjectLifecycleService). Planning, Ongoing,
+     * Extended and For closeout are derived from the dates (the end date is
+     * the extended end date when a no-cost extension is recorded); Completed
+     * and Terminated are stored in `status` by the Program Leader.
+     */
+    public const STATUS_PLANNING = 'planning';
+    public const STATUS_ONGOING = 'ongoing';
+    public const STATUS_EXTENDED = 'extended';
+    public const STATUS_FOR_CLOSEOUT = 'for_closeout';
+    public const STATUS_COMPLETED = 'completed';
+    public const STATUS_TERMINATED = 'terminated';
+
+    public const STATUS_LABELS = [
+        self::STATUS_PLANNING => 'Planning',
+        self::STATUS_ONGOING => 'Ongoing',
+        self::STATUS_EXTENDED => 'Extended',
+        self::STATUS_FOR_CLOSEOUT => 'For closeout',
+        self::STATUS_COMPLETED => 'Completed',
+        self::STATUS_TERMINATED => 'Terminated',
+    ];
+
+    /** Stored by the Program Leader: the project is closed. */
+    public const CLOSED_STATUSES = [self::STATUS_COMPLETED, self::STATUS_TERMINATED];
+
+    /** No new spending is recorded in these statuses. */
+    public const NO_SPENDING_STATUSES = [self::STATUS_FOR_CLOSEOUT, self::STATUS_COMPLETED, self::STATUS_TERMINATED];
+
+    /** The end date in force: the extended end date when an extension is recorded. */
+    public function currentEndDate(): ?\Carbon\Carbon
+    {
+        return $this->extended_end_date ?: $this->end_date;
+    }
+
+    /** Completed or Terminated (stored by the Program Leader). */
+    public function isClosed(): bool
+    {
+        return in_array((string) $this->status, self::CLOSED_STATUSES, true);
+    }
+
+    /**
+     * planning | ongoing | extended | for_closeout | completed | terminated.
+     * The single rule every screen uses (ProjectFinancialService::derivedStatus).
+     */
+    public function lifecycleStatus(?\Carbon\Carbon $today = null): string
+    {
+        if ($this->isClosed()) {
+            return (string) $this->status;
+        }
+        $today = ($today ?? now())->copy()->startOfDay();
+
+        if ($this->start_date && $this->start_date->greaterThan($today)) {
+            return self::STATUS_PLANNING;
+        }
+        $end = $this->currentEndDate();
+        if ($end && $end->lessThan($today)) {
+            return self::STATUS_FOR_CLOSEOUT;
+        }
+
+        return $this->extended_end_date ? self::STATUS_EXTENDED : self::STATUS_ONGOING;
+    }
+
+    public static function statusLabel(string $status): string
+    {
+        return self::STATUS_LABELS[$status] ?? ucfirst(str_replace('_', ' ', $status));
+    }
+
+    /**
+     * The status fields every project payload carries: label, key and the
+     * one-line note ("Extended to Mar 31, 2027"), plus the end dates.
+     *
+     * @return array{status: string, status_key: string, status_note: ?string, extended_end_date: ?string, current_end_date: ?string}
+     */
+    public function statusFields(): array
+    {
+        $status = $this->lifecycleStatus();
+        $note = null;
+        if ($status === self::STATUS_EXTENDED) {
+            $note = 'Extended to ' . $this->extended_end_date->format('M j, Y');
+        } elseif ($status === self::STATUS_COMPLETED && $this->completed_at) {
+            $note = 'Completed ' . $this->completed_at->format('M j, Y');
+        } elseif ($status === self::STATUS_TERMINATED && $this->terminated_at) {
+            $note = 'Terminated ' . $this->terminated_at->format('M j, Y');
+        }
+
+        return [
+            'status' => self::statusLabel($status),
+            'status_key' => $status,
+            'status_note' => $note,
+            'extended_end_date' => $this->extended_end_date?->toDateString(),
+            'current_end_date' => $this->currentEndDate()?->toDateString(),
+        ];
+    }
+
+    public function completedBy()
+    {
+        return $this->belongsTo(User::class, 'completed_by');
+    }
+
+    public function terminatedBy()
+    {
+        return $this->belongsTo(User::class, 'terminated_by');
+    }
 
     /**
      * LIB (Form B) approval status (LibApprovalService). The Project Leader
@@ -92,7 +199,7 @@ class Project extends Model implements HasDocuments
     public const MOA_FIELDS = ['moa_number', 'moa_date', 'rd_committee_approved_date', 'fund_source'];
 
     /** Project documents (Program Leader uploads; see documentRules()). */
-    public const DOCUMENT_TYPES = ['moa', 'form_a', 'form_b', 'form_c', 'other'];
+    public const DOCUMENT_TYPES = ['moa', 'form_a', 'form_b', 'form_c', 'extension', 'termination', 'other'];
 
     /**
      * R&D Form B signatories: column prefix => printed label. Each has
@@ -127,6 +234,9 @@ class Project extends Model implements HasDocuments
         'rd_committee_approved_date' => 'date',
         'lib_submitted_at' => 'datetime',
         'lib_decided_at' => 'datetime',
+        'extended_end_date' => 'date',
+        'completed_at' => 'datetime',
+        'terminated_at' => 'date',
         'total_approved_budget' => 'decimal:2',
         'implementing_agency_counterpart' => 'decimal:2',
         'funding_agency_amount' => 'decimal:2',

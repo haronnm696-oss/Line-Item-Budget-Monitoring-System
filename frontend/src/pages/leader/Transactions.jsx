@@ -9,7 +9,7 @@ import LoadState from '../../components/LoadState';
 import ProjectLine from '../../components/ProjectLine';
 import RecordExpenseDialog from '../../components/leader/RecordExpenseDialog';
 import LibBanner from '../../components/LibBanner';
-import { libApproved } from '../../lib/libStatus';
+import { canRecordSpending } from '../../lib/projectStatus';
 import { useAuth } from '../../context/AuthContext';
 import { normalizeRole } from '../../lib/roles';
 import { isReadOnlyRole, transactionsTitle } from '../../lib/pageHead';
@@ -92,7 +92,7 @@ export default function Transactions() {
         </div>
         {/* With no project led, the button stays hidden; the page shows notAssignedText instead. */}
         {/* Until the LIB is approved, nothing can be recorded (LibBanner). */}
-        {isLeader && picker.projectId && libApproved(picker.project) && (
+        {isLeader && picker.projectId && canRecordSpending(picker.project) && (
           <div className="pl-head-actions">
             <button type="button" className="program-btn primary" disabled={funds.recordBlocked} onClick={() => { setFeedback(null); setRecording(true); }}>
               Record transaction
@@ -151,7 +151,7 @@ export default function Transactions() {
           <div className="program-banner error" role="alert">{validationError}</div>
         ) : (
           <LoadState state={result} loadingText="Loading transactions…" emptyText={missingOnly ? '✓ Every verified expense matching these filters has a receipt.' : (hasFilters ? 'No verified expenses or payroll match these filters.' : 'No verified expenses or payroll yet.')} isEmpty={rows.length === 0}
-            emptyAction={isLeader && !hasFilters && picker.projectId && libApproved(picker.project) && (
+            emptyAction={isLeader && !hasFilters && picker.projectId && canRecordSpending(picker.project) && (
               <>
                 <button type="button" className="program-btn primary" disabled={funds.recordBlocked} onClick={() => { setFeedback(null); setRecording(true); }}>
                   Record transaction

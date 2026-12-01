@@ -16,8 +16,8 @@ use Illuminate\Validation\ValidationException;
  *
  *   A Project Leader leads only ONE active project at a time.
  *
- * Active = planning or ongoing (ProjectFinancialService::derivedStatus):
- * the end date is not yet past. Completed projects do not count. Existing
+ * Active = not Completed or Terminated (Project::isClosed): Planning,
+ * Ongoing, Extended and For closeout all count. Existing
  * data that breaks the rule is never changed automatically; conflicts()
  * lists it for the Program Leader to fix.
  */
@@ -40,17 +40,15 @@ class ProjectLeaderRule
         }
     }
 
-    /** Active projects only (end date today or later, or not set). */
+    /** Active projects only: not Completed or Terminated (For closeout still counts). */
     public static function scopeActive(Builder $query): Builder
     {
-        $today = now()->toDateString();
-
-        return $query->where(fn ($q) => $q->whereNull('end_date')->orWhereDate('end_date', '>=', $today));
+        return $query->where(fn ($q) => $q->whereNull('status')->orWhereNotIn('status', Project::CLOSED_STATUSES));
     }
 
     public static function isActive(Project $project): bool
     {
-        return app(ProjectFinancialService::class)->derivedStatus($project) !== 'completed';
+        return ! $project->isClosed();
     }
 
     /**
@@ -109,7 +107,7 @@ class ProjectLeaderRule
     }
 
     /**
-     * Reactivating: $project was completed and its new dates make it active
+     * Reactivating: $project was closed (completed or terminated) and is now active
      * again. Refused when its leader now leads another active project.
      */
     public static function ensureCanReactivate(Project $project, bool $wasActive, string $field = 'end_date'): void

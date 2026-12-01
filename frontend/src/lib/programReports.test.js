@@ -12,16 +12,16 @@ test('"Awaiting release" shows as a neutral pill with an icon, never red', () =>
 
 test('Project health counts include projects awaiting release', () => {
   assert.equal(
-    healthSummaryText({ healthy: 2, watch: 1, at_risk: 0, awaiting_release: 3, closed: 1 }),
-    '2 healthy · 1 watch · 0 at risk · 3 awaiting release · 1 closed',
+    healthSummaryText({ healthy: 2, watch: 1, at_risk: 0, awaiting_release: 3, closeout: 2, closed: 1 }),
+    '2 healthy · 1 watch · 0 at risk · 3 awaiting release · 2 in closeout · 1 closed',
   );
   // Older payloads without the field count zero.
-  assert.equal(healthSummaryText(undefined), '0 healthy · 0 watch · 0 at risk · 0 awaiting release · 0 closed');
+  assert.equal(healthSummaryText(undefined), '0 healthy · 0 watch · 0 at risk · 0 awaiting release · 0 in closeout · 0 closed');
   const html = executiveReportHtml({
     payload: { kpis: { health: { healthy: 1, awaiting_release: 2 } }, projects: [] },
     funderLabel: 'All funders', preparedBy: { name: 'P', role: 'Program Leader' }, assetBase: '',
   });
-  assert.match(html, /1 healthy · 0 watch · 0 at risk · 2 awaiting release · 0 closed/);
+  assert.match(html, /1 healthy · 0 watch · 0 at risk · 2 awaiting release · 0 in closeout · 0 closed/);
 });
 
 test('the Executive report: all projects, funder filter, TOTAL row, Prepared by / Approved by', () => {

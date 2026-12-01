@@ -88,6 +88,10 @@ class AuditEntryPresenter
         'Password reset' => 'Password reset',
         'Password changed' => 'Password changed',
         'registration_resubmitted' => 'Registration resubmitted',
+        'extension_recorded' => 'Extension recorded',
+        'project_completed' => 'Project marked completed',
+        'project_terminated' => 'Project terminated',
+        'project_reopened' => 'Project reopened',
     ];
 
     private const APPROVAL_TYPES = [
@@ -159,6 +163,12 @@ class AuditEntryPresenter
         'submitted_at' => 'Submitted on',
         'start_date' => 'Start date',
         'end_date' => 'End date',
+        'extended_end_date' => 'Extended end date',
+        'extension_reference' => 'Extension reference',
+        'completed_at' => 'Completed on',
+        'terminated_at' => 'Terminated on',
+        'termination_reason' => 'Termination reason',
+        'termination_reference' => 'Termination reference',
         'line_item_name' => 'Line item',
         'line_item_code' => 'Line item code',
         'category_type' => 'Category',
@@ -520,7 +530,7 @@ class AuditEntryPresenter
             return 'success';
         }
 
-        return in_array($action, ['rejected', 'returned', 'withdrawn', 'cancelled', 'deleted', 'assignment_removed'], true) ? 'danger' : 'neutral';
+        return in_array($action, ['rejected', 'returned', 'withdrawn', 'cancelled', 'deleted', 'assignment_removed', 'project_terminated'], true) ? 'danger' : 'neutral';
     }
 
     // ---------------------------------------------------------------- record

@@ -544,7 +544,7 @@ class ProgramUsersDirectoryTest extends TestCase
             $only = $this->person('project-leader', 'Dr. Aminah Macarambon', 'MSU-04182');
             $this->assign($only, $this->urban, 'project-leader');
             $closed = $this->project('MOST-RD-2024-009', 'Finished Study');
-            $closed->update(['start_date' => '2024-01-01', 'end_date' => '2024-12-31']);
+            $closed->update(['start_date' => '2024-01-01', 'end_date' => '2024-12-31', 'status' => Project::STATUS_COMPLETED]);
             $this->assign($only, $closed, 'project-leader');
 
             return [$only, $closed];
