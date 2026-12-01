@@ -55,7 +55,8 @@ test('the Finance Overview has no Record expense and no Missing receipts card; i
 test('the Finance Overview shows exact KPI values, never a paused counting animation (₱365 vs ₱500)', () => {
   const page = source('pages/dashboards/FinanceDashboard.jsx');
   assert.doesNotMatch(page, /AnimatedNumber/);
-  assert.match(page, /<div className="pl-kpi-value">\{format \? format\(value\)/);
+  // The shared KpiCard gets the formatted value as text.
+  assert.match(page, /value=\{format \? format\(value\) : Number\(value \|\| 0\)\.toLocaleString\('en-PH'\)\}/);
 });
 
 test('the Finance Payroll page has no "Payroll to verify" button', () => {

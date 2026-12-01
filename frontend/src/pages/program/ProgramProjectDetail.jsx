@@ -24,6 +24,8 @@ import ProgramAssignUserModal from '../../components/program/ProgramAssignUserMo
 import { canAssignTo } from '../../lib/assignForm';
 import { activityTitle, menuOptions, trancheActions } from '../../lib/projectRowActions';
 import Tip from '../../components/Tip';
+import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
+import { budgetSplitText, remainingPct } from '../../lib/projectKpis';
 
 const LIQUIDATION_TONE = { Approved: 'healthy', Pending: 'watch', Rejected: 'risk', 'Not submitted': 'watch' };
 
@@ -212,25 +214,37 @@ export default function ProgramProjectDetail() {
         {notice && <div className="program-banner ok">{notice}</div>}
       </div>
 
+      {/* The Overview's KPI cards (KpiCard), with this project's numbers. */}
       <div className="pl-kpi-grid">
-        <section className="program-card pl-kpi">
-          <div className="pl-kpi-label">Total budget</div>
-          <div className="pl-kpi-value pd-kpi-value">{peso(project.budget)}</div>
-        </section>
-        <section className="program-card pl-kpi">
-          <div className="pl-kpi-label"><Tip>Spent</Tip></div>
-          <div className="pl-kpi-value pd-kpi-value">{peso(project.spent)}</div>
-          <div className="pl-kpi-sub">{formatPct(project.spent_pct)} of the budget</div>
-        </section>
-        <section className="program-card pl-kpi">
-          <div className="pl-kpi-label">Remaining</div>
-          <div className="pl-kpi-value pd-kpi-value">{peso(project.remaining)}</div>
-        </section>
-        <section className="program-card pl-kpi">
-          <div className="pl-kpi-label">Time elapsed</div>
-          <div className="pl-kpi-value pd-kpi-value">{formatPct(project.time_pct)}</div>
-          <div className="pl-kpi-sub">{project.elapsed_days} of {project.total_days} days</div>
-        </section>
+        <KpiCard
+          featured
+          icon={KPI_ICONS.budget}
+          label="Total budget"
+          value={peso(project.budget)}
+          sub={budgetSplitText(setup, project)}
+          bar={project.spent_pct}
+        />
+        <KpiCard
+          icon={KPI_ICONS.spent}
+          label={<Tip>Spent</Tip>}
+          value={peso(project.spent)}
+          sub={`${formatPct(project.spent_pct)} of the budget`}
+          bar={project.spent_pct}
+        />
+        <KpiCard
+          icon={KPI_ICONS.remaining}
+          label="Remaining balance"
+          value={peso(project.remaining)}
+          sub={`${formatPct(remainingPct(project))} still available`}
+        />
+        <KpiCard
+          icon={KPI_ICONS.time}
+          label="Time elapsed"
+          value={formatPct(project.time_pct)}
+          sub={`${project.elapsed_days} of ${project.total_days} days`}
+          bar={project.time_pct}
+          barLabel="Time elapsed"
+        />
       </div>
 
       <ProjectDocumentsSection projectId={project.id} />

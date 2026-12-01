@@ -12,6 +12,7 @@ import MonthlyExpenseTrend from '../../components/program/MonthlyExpenseTrend';
 import PsMooeCard from '../../components/program/PsMooeCard';
 import ReviewRow from '../../components/leader/ReviewRow';
 import Tip from '../../components/Tip';
+import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
 import { formatPct, peso } from '../../components/money';
 import { REQUEST_STATUS } from '../../lib/budgetRequestForm';
 import { spendingAlert } from '../../lib/leaderOverview';
@@ -167,36 +168,33 @@ function Kpis({ kpis, funder, agency }) {
 
   return (
     <div className="pl-kpi-grid">
-      <section className="program-card pl-kpi pl-kpi-hero">
-        <div className="pl-kpi-head"><span className="pl-kpi-label">Total budget</span></div>
-        <div className="pl-kpi-value"><AnimatedNumber value={budget} format={peso} /></div>
-        <div className="pl-kpi-sub">
-          {funder || 'Funder'} {peso(kpis.funder_share)} + {agency || 'Implementing agency'} counterpart {peso(kpis.counterpart)}
-        </div>
-        <div className="pl-track pl-track-gold"><span style={{ width: `${clampPct(utilization)}%` }} /></div>
-      </section>
-
-      <section className="program-card pl-kpi">
-        <div className="pl-kpi-head"><span className="pl-kpi-label"><Tip>Total spent</Tip></span></div>
-        <div className="pl-kpi-value"><AnimatedNumber value={kpis.total_spent} format={peso} /></div>
-        <div className="pl-kpi-sub">{formatPct(utilization)} of budget</div>
-        <div className="pl-track"><span style={{ width: `${clampPct(utilization)}%` }} /></div>
-      </section>
-
-      <section className="program-card pl-kpi">
-        <div className="pl-kpi-head"><span className="pl-kpi-label">Remaining balance</span></div>
-        <div className="pl-kpi-value"><AnimatedNumber value={remaining} format={peso} /></div>
-        <div className="pl-kpi-sub">{formatPct(budget > 0 ? (remaining / budget) * 100 : 0)} still available</div>
-      </section>
-
-      <section className="program-card pl-kpi">
-        <div className="pl-kpi-head"><span className="pl-kpi-label">To review</span></div>
-        <div className="pl-kpi-value"><AnimatedNumber value={kpis.to_review} /></div>
-        <div className="pl-kpi-sub">
-          {kpis.to_review_actionable} need your decision
-          {waitingOnOthers > 0 ? ` · ${waitingOnOthers} waiting for someone else` : ''}
-        </div>
-      </section>
+      <KpiCard
+        featured
+        icon={KPI_ICONS.budget}
+        label="Total budget"
+        value={<AnimatedNumber value={budget} format={peso} />}
+        sub={`${funder || 'Funder'} ${peso(kpis.funder_share)} + ${agency || 'Implementing agency'} counterpart ${peso(kpis.counterpart)}`}
+        bar={utilization}
+      />
+      <KpiCard
+        icon={KPI_ICONS.spent}
+        label={<Tip>Total spent</Tip>}
+        value={<AnimatedNumber value={kpis.total_spent} format={peso} />}
+        sub={`${formatPct(utilization)} of budget`}
+        bar={utilization}
+      />
+      <KpiCard
+        icon={KPI_ICONS.remaining}
+        label="Remaining balance"
+        value={<AnimatedNumber value={remaining} format={peso} />}
+        sub={`${formatPct(budget > 0 ? (remaining / budget) * 100 : 0)} still available`}
+      />
+      <KpiCard
+        icon={KPI_ICONS.review}
+        label="To review"
+        value={<AnimatedNumber value={kpis.to_review} />}
+        sub={`${kpis.to_review_actionable} need your decision${waitingOnOthers > 0 ? ` · ${waitingOnOthers} waiting for someone else` : ''}`}
+      />
     </div>
   );
 }

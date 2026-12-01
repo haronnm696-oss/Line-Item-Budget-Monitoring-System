@@ -16,6 +16,7 @@ import { formatPct, peso } from '../../components/money';
 import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 import Tip, { SPENT_RULE } from '../../components/Tip';
+import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
 
 /**
  * Finance/Admin Overview: what waits for verification, what was verified
@@ -62,18 +63,18 @@ export default function FinanceDashboard() {
           {data && (
             <>
               <div className="pl-kpi-grid fin-kpi-grid">
-                <Kpi hero to={`/verification-queue${q}`} label="To verify" value={kpis.to_verify}
+                <Kpi hero to={`/verification-queue${q}`} label="To verify" icon={KPI_ICONS.review} value={kpis.to_verify}
                   sub={[
                     kpis.to_verify > 0 ? 'Approved by the Project Leader' : null,
                     othersOnly > 0 ? `${othersOnly} need another verifier` : null,
                   ].filter(Boolean).join(' · ')} />
-                <Kpi to={`/verification-queue${q}${q ? '&' : '?'}tab=verified`} label="Verified this month" value={kpis.verified_this_month} format={peso}
+                <Kpi to={`/verification-queue${q}${q ? '&' : '?'}tab=verified`} label="Verified this month" icon={KPI_ICONS.verified} value={kpis.verified_this_month} format={peso}
                   sub={`${plural(kpis.verified_this_month_expenses, 'expense')} · ${kpis.verified_this_month_payroll} payroll`} />
-                <Kpi alert={kpis.missing_receipts > 0} to={`/transactions${q}${q ? '&' : '?'}receipt=missing`} label="Missing receipts" value={kpis.missing_receipts}
+                <Kpi alert={kpis.missing_receipts > 0} to={`/transactions${q}${q ? '&' : '?'}receipt=missing`} label="Missing receipts" icon={KPI_ICONS.receipt} value={kpis.missing_receipts}
                   sub={kpis.verified_expenses > 0
                     ? `${formatPct(kpis.receipt_compliance_pct)} compliant`
                     : 'No verified expenses yet'} />
-                <Kpi to={`/transactions${q}`} label="Total spent" tip={SPENT_RULE} value={kpis.total_spent} format={peso}
+                <Kpi to={`/transactions${q}`} label="Total spent" icon={KPI_ICONS.spent} tip={SPENT_RULE} value={kpis.total_spent} format={peso}
                   sub={`${formatPct(kpis.utilization_pct)} of ${peso(kpis.total_budget)}`} />
               </div>
 
@@ -182,26 +183,19 @@ function plural(n, one, many = `${one}s`) {
  * (Tip); the label then sits outside the link (a link cannot hold a
  * button) and the figure below it opens the page.
  */
-function Kpi({ label, value, sub, to, format, tip = null, alert = false, hero = false }) {
-  const figure = (
-    <>
-      <div className="pl-kpi-value">{format ? format(value) : Number(value || 0).toLocaleString('en-PH')}</div>
-      {sub && <div className="pl-kpi-sub">{sub}</div>}
-    </>
-  );
-  if (tip) {
-    return (
-      <div className={`program-card pl-kpi ra-kpi ra-kpi-split${alert ? ' ra-kpi-alert' : ''}`}>
-        <div className="pl-kpi-head"><span className="pl-kpi-label"><Tip text={tip}>{label}</Tip></span></div>
-        <Link to={to} className="ra-kpi-link">{figure}</Link>
-      </div>
-    );
-  }
+function Kpi({ label, value, sub, to, format, icon = null, tip = null, alert = false, hero = false }) {
   return (
-    <Link to={to} className={`program-card pl-kpi ra-kpi${hero ? ' pl-kpi-hero' : ''}${alert ? ' ra-kpi-alert' : ''}`}>
-      <div className="pl-kpi-head"><span className="pl-kpi-label">{label}</span></div>
-      {figure}
-    </Link>
+    <KpiCard
+      to={to}
+      split={Boolean(tip)}
+      featured={hero}
+      alert={alert}
+      icon={icon}
+      label={tip ? <Tip text={tip}>{label}</Tip> : label}
+      // Exact value, never a counting animation.
+      value={format ? format(value) : Number(value || 0).toLocaleString('en-PH')}
+      sub={sub || null}
+    />
   );
 }
 

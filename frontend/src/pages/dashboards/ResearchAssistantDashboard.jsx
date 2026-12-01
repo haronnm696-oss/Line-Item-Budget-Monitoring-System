@@ -9,6 +9,7 @@ import { parseOpen } from '../../lib/assistantStatus';
 import LoadState from '../../components/LoadState';
 import ProjectLine from '../../components/ProjectLine';
 import AnimatedNumber from '../../components/program/AnimatedNumber';
+import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import StagePill from '../../components/assistant/StagePill';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
@@ -63,8 +64,8 @@ export default function ResearchAssistantDashboard() {
             <>
               <div className="pl-kpi-grid ra-kpi-grid">
                 <ReturnedKpi value={data.kpis.returned} to={`/my-submissions${q}${q ? '&' : '?'}tab=returned`} />
-                <Kpi to={`/my-submissions${q}`} label="Waiting for Project Leader" value={data.kpis.waiting} />
-                <Kpi to={`/expenses${q}`} label="Missing receipts" value={data.kpis.missing_receipts} />
+                <Kpi to={`/my-submissions${q}`} label="Waiting for Project Leader" value={data.kpis.waiting} icon={KPI_ICONS.waiting} />
+                <Kpi to={`/expenses${q}`} label="Missing receipts" value={data.kpis.missing_receipts} icon={KPI_ICONS.receipt} />
               </div>
 
               <section className="program-card">
@@ -101,23 +102,21 @@ export default function ResearchAssistantDashboard() {
   );
 }
 
-function Kpi({ label, value, to }) {
-  return (
-    <Link to={to} className="program-card pl-kpi ra-kpi">
-      <div className="pl-kpi-head"><span className="pl-kpi-label">{label}</span></div>
-      <div className="pl-kpi-value"><AnimatedNumber value={value} /></div>
-    </Link>
-  );
+function Kpi({ label, value, to, icon }) {
+  return <KpiCard to={to} icon={icon} label={label} value={<AnimatedNumber value={value} />} />;
 }
 
 /** The hero card: the whole card opens My submissions → Returned, at any count. */
 function ReturnedKpi({ value, to }) {
   return (
-    <Link to={to} className="program-card pl-kpi ra-kpi pl-kpi-hero">
-      <div className="pl-kpi-head"><span className="pl-kpi-label">Returned to you</span></div>
-      <div className="pl-kpi-value"><AnimatedNumber value={value} /></div>
-      {value > 0 && <div className="pl-kpi-sub">The Project Leader asked for corrections</div>}
-    </Link>
+    <KpiCard
+      featured
+      to={to}
+      icon={KPI_ICONS.returned}
+      label="Returned to you"
+      value={<AnimatedNumber value={value} />}
+      sub={value > 0 ? 'The Project Leader asked for corrections' : null}
+    />
   );
 }
 

@@ -8,13 +8,11 @@ import ProgramPill from '../../components/program/ProgramPill';
 import ApprovalPanel from '../../components/program/ApprovalPanel';
 import MonthlyExpenseTrend from '../../components/program/MonthlyExpenseTrend';
 import PsMooeCard from '../../components/program/PsMooeCard';
+import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
+import { clampPct } from '../../components/program/kpiIcons';
 import Tip from '../../components/Tip';
 import { formatPct, peso } from '../../components/money';
 import { projectCardRows } from '../../lib/programOverview';
-
-function clampPct(value) {
-  return Math.max(0, Math.min(100, Number(value) || 0));
-}
 
 function messageFor(error, fallback) {
   return error?.response?.data?.message || fallback;
@@ -26,42 +24,6 @@ function approvalGlyph(approval) {
   if (approval.kind === 'tranche') return '₱';
   return '•';
 }
-
-const stroke = {
-  fill: 'none',
-  stroke: 'currentColor',
-  strokeWidth: 1.7,
-  strokeLinecap: 'round',
-  strokeLinejoin: 'round',
-};
-
-const KPI_ICONS = {
-  budget: (
-    <svg viewBox="0 0 24 24" {...stroke} aria-hidden="true">
-      <rect x="3" y="6" width="18" height="12" rx="2.5" />
-      <circle cx="12" cy="12" r="2.4" />
-      <path d="M6.5 12h.01M17.5 12h.01" />
-    </svg>
-  ),
-  spent: (
-    <svg viewBox="0 0 24 24" {...stroke} aria-hidden="true">
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M9 15l6-6M10 9h5v5" />
-    </svg>
-  ),
-  remaining: (
-    <svg viewBox="0 0 24 24" {...stroke} aria-hidden="true">
-      <path d="M4 7.5h13.5a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17V7.5Z" />
-      <path d="M4 7.5 15 4.5v3M16 13.5h.01" />
-    </svg>
-  ),
-  approvals: (
-    <svg viewBox="0 0 24 24" {...stroke} aria-hidden="true">
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 7.5V12l3 2" />
-    </svg>
-  ),
-};
 
 export default function ProgramLeaderDashboard() {
   const { user } = useAuth();
@@ -218,60 +180,32 @@ export default function ProgramLeaderDashboard() {
       {data && !isEmpty && (
         <>
           <div className="pl-kpi-grid">
-            <section className="program-card pl-kpi pl-kpi-hero">
-              <div className="pl-kpi-head">
-                <span className="pl-kpi-ic">{KPI_ICONS.budget}</span>
-                <span className="pl-kpi-label">Total budget</span>
-              </div>
-              <div className="pl-kpi-value">
-                <AnimatedNumber value={budget} format={peso} />
-              </div>
-              <div className="pl-track pl-track-gold">
-                <span style={{ width: `${clampPct(utilization)}%` }} />
-              </div>
-            </section>
-
-            <section className="program-card pl-kpi">
-              <div className="pl-kpi-head">
-                <span className="pl-kpi-ic">{KPI_ICONS.spent}</span>
-                <span className="pl-kpi-label"><Tip>Total spent</Tip></span>
-              </div>
-              <div className="pl-kpi-value">
-                <AnimatedNumber value={spent} format={peso} />
-              </div>
-              <div className="pl-kpi-sub">
-                <AnimatedNumber value={utilization} format={formatPct} /> of the total budget
-              </div>
-              <div className="pl-track">
-                <span style={{ width: `${clampPct(utilization)}%` }} />
-              </div>
-            </section>
-
-            <section className="program-card pl-kpi">
-              <div className="pl-kpi-head">
-                <span className="pl-kpi-ic">{KPI_ICONS.remaining}</span>
-                <span className="pl-kpi-label">Remaining balance</span>
-              </div>
-              <div className="pl-kpi-value">
-                <AnimatedNumber value={remaining} format={peso} />
-              </div>
-              <div className="pl-kpi-sub">
-                <AnimatedNumber value={remainingPct} format={formatPct} /> still available
-              </div>
-            </section>
-
-            <section className="program-card pl-kpi">
-              <div className="pl-kpi-head">
-                <span className="pl-kpi-ic">{KPI_ICONS.approvals}</span>
-                <span className="pl-kpi-label">Pending approvals</span>
-              </div>
-              <div className="pl-kpi-value">
-                <AnimatedNumber value={pending} />
-              </div>
-              <div className="pl-kpi-sub">
-                Oldest waiting {oldestDays} day{oldestDays === 1 ? '' : 's'}
-              </div>
-            </section>
+            <KpiCard
+              featured
+              icon={KPI_ICONS.budget}
+              label="Total budget"
+              value={<AnimatedNumber value={budget} format={peso} />}
+              bar={utilization}
+            />
+            <KpiCard
+              icon={KPI_ICONS.spent}
+              label={<Tip>Total spent</Tip>}
+              value={<AnimatedNumber value={spent} format={peso} />}
+              sub={<><AnimatedNumber value={utilization} format={formatPct} /> of the total budget</>}
+              bar={utilization}
+            />
+            <KpiCard
+              icon={KPI_ICONS.remaining}
+              label="Remaining balance"
+              value={<AnimatedNumber value={remaining} format={peso} />}
+              sub={<><AnimatedNumber value={remainingPct} format={formatPct} /> still available</>}
+            />
+            <KpiCard
+              icon={KPI_ICONS.approvals}
+              label="Pending approvals"
+              value={<AnimatedNumber value={pending} />}
+              sub={`Oldest waiting ${oldestDays} day${oldestDays === 1 ? '' : 's'}`}
+            />
           </div>
 
           {pending > 0 && (
