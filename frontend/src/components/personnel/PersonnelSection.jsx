@@ -5,8 +5,12 @@ import client from '../../api/client';
 import { performWrite } from '../../lib/apiResult';
 import { useApiData } from '../../lib/useApiData';
 import { formatDate } from '../../lib/datetime';
-import { periodText, personnelForm, specialOrderLabel, specialOrderPreview, validatePersonnel } from '../../lib/personnel';
+import { periodText, specialOrderLabel, specialOrderPreview, validatePersonnel } from '../../lib/personnel';
+import { honorariumPreview, monthlyRate, otherPersonnelTotal, psLineItemDetails, startPersonnelForm, withLineItem } from '../../lib/personnelDialog';
+import { visibleErrors } from '../../lib/projectForm';
 import { Dialog, Field, RemoveDialog, useSave } from '../program/ProjectSetup';
+import SectionHead from '../SectionHead';
+import { FormHint } from '../FormField';
 import MoneyInput from '../MoneyInput';
 import { DATE_MAX, DATE_MIN } from '../../lib/dateRange';
 import LoadState from '../LoadState';
@@ -25,9 +29,10 @@ import { menuOptions, personnelActions } from '../../lib/projectRowActions';
  * Researchers get 403 and this section renders nothing for them.
  * Bank accounts are only ever shown masked ("****9170").
  * `teamCount` (project page): with no Team yet, the member picker says to
- * add the person to the Team first.
+ * add the person to the Team first. `formB` (Program Leader's project page,
+ * optional): the PS line items' monthly rate and funder share for the dialog.
  */
-export default function PersonnelSection({ projectId, teamCount }) {
+export default function PersonnelSection({ projectId, teamCount, formB = null }) {
   const list = useApiData(projectId ? ENDPOINTS.personnel(projectId) : null);
   const [dialog, setDialog] = useState(null); // { kind: 'form' | 'remove' | 'order', record?, url? }
   const [notice, setNotice] = useState('');
@@ -122,7 +127,7 @@ export default function PersonnelSection({ projectId, teamCount }) {
         <SpecialOrderPreview record={previewing} onClose={() => setPreviewing(null)} />
       )}
       {dialog?.kind === 'form' && (
-        <PersonnelDialog projectId={projectId} data={data} teamCount={teamCount} record={dialog.record ?? null} onClose={() => setDialog(null)} onSaved={done} />
+        <PersonnelDialog projectId={projectId} data={data} formB={formB} teamCount={teamCount} record={dialog.record ?? null} onClose={() => setDialog(null)} onSaved={done} />
       )}
       {dialog?.kind === 'order' && (
         <SpecialOrderDialog record={dialog.record} url={dialog.url} onClose={() => setDialog(null)} onSaved={done} />
@@ -142,30 +147,62 @@ export default function PersonnelSection({ projectId, teamCount }) {
   );
 }
 
-/** Add (record null) or edit one personnel record. */
-function PersonnelDialog({ projectId, data, teamCount, record, onClose, onSaved }) {
+/**
+ * Add (record null) or edit one personnel record, laid out like the New
+ * project dialog: 1 Person, 2 Appointment, 3 Pay. Prefills (Position and
+ * Monthly honorarium from the PS line item, the dates from the project
+ * period) are suggestions only; what is checked and sent is unchanged
+ * (lib/personnel.js validatePersonnel). `formB` (optional) gives each PS
+ * line item's monthly rate and funder share; the box under Pay checks the
+ * total against that share less what the other personnel on the line take.
+ */
+function PersonnelDialog({ projectId, data, formB, teamCount, record, onClose, onSaved }) {
   const creating = !record;
   const period = data?.period ?? {};
   const members = data?.members ?? [];
   const lineItems = data?.ps_line_items ?? [];
-  const [form, setForm] = useState(personnelForm(record));
-  const [local, setLocal] = useState({});
+  const details = psLineItemDetails(formB);
+  const [form, setForm] = useState(() => startPersonnelForm(record, period));
+  // What the line item filled in, so a later choice can replace it (never what the user typed).
+  const [prefill, setPrefill] = useState({ position: '', monthly_honorarium: '' });
+  // Field errors show only after the first Add personnel / Save click, then live.
+  const [submitted, setSubmitted] = useState(false);
+  // Fields changed since the last save: their server error is hidden.
+  const [edited, setEdited] = useState({});
   const { busy, error, serverErrors, save } = useSave(onSaved);
-  const errors = { ...serverErrors, ...local };
+  const errors = visibleErrors({
+    submitted,
+    local: submitted ? validatePersonnel(form, period, { creating }).errors : {},
+    server: serverErrors,
+    edited,
+  });
+  const mark = (keys) => setEdited({ ...edited, ...Object.fromEntries(keys.map((key) => [key, true])) });
   const set = (key) => (event) => {
     const value = event.target.type === 'checkbox' ? event.target.checked : event.target.value;
     setForm({ ...form, [key]: value });
-    setLocal({ ...local, [key]: undefined });
+    mark([key]);
   };
+
+  function chooseLineItem(event) {
+    const id = event.target.value;
+    const item = lineItems.find((row) => String(row.id) === id);
+    const result = withLineItem(form, prefill, { id, name: item?.name, monthlyRate: monthlyRate(details[id]) });
+    setForm(result.form);
+    setPrefill(result.prefill);
+    mark(result.touched);
+  }
 
   function submit(event) {
     event.preventDefault();
+    setSubmitted(true);
     const checked = validatePersonnel(form, period, { creating });
-    setLocal(checked.errors);
     if (Object.keys(checked.errors).length) return;
+    setEdited({});
     if (creating) save('post', ENDPOINTS.programPersonnel(projectId), checked.body, 'Personnel added.');
     else save('patch', ENDPOINTS.personnelRecord(record.id), checked.body, 'Personnel saved.');
   }
+
+  const periodHint = period.start && period.end ? `Project period: ${formatDate(period.start)} – ${formatDate(period.end)}` : undefined;
 
   const input = (key, label, extra = {}, type = 'text') => (
     <Field id={`pn-${key}`} label={label} required={!extra.optional} error={errors[key]} {...extra}>
@@ -174,6 +211,8 @@ function PersonnelDialog({ projectId, data, teamCount, record, onClose, onSaved 
       ) : (
         <input
           {...a11y}
+          // The dates share one hint under their row.
+          aria-describedby={a11y['aria-describedby'] ?? (type === 'date' && periodHint ? 'pn-period-hint' : undefined)}
           className="program-input"
           type={type}
           value={form[key]}
@@ -193,60 +232,106 @@ function PersonnelDialog({ projectId, data, teamCount, record, onClose, onSaved 
     ? 'Add the person to the Team first (Team > Add member), then list them here.'
     : 'Everyone on the Team is listed already. Add the person to the Team first (Team > Add member).';
 
-  const periodHint = period.start && period.end ? `Project period: ${formatDate(period.start)} – ${formatDate(period.end)}` : undefined;
+  const chosen = lineItems.find((row) => String(row.id) === String(form.lib_category_id));
+  // Checked against the funder share, less what the other personnel on the line already take.
+  const preview = honorariumPreview(
+    form.monthly_honorarium,
+    form.effective_from,
+    form.effective_to,
+    chosen ? {
+      name: chosen.name,
+      funder: details[String(chosen.id)]?.funder,
+      funderLabel: formB?.labels?.funder,
+      taken: otherPersonnelTotal(data?.personnel, chosen.id, record?.id ?? null),
+    } : null,
+  );
 
   return (
     <Dialog title={creating ? 'Add personnel' : `Edit ${record.name}`} labelId="pn-title" busy={busy} onClose={onClose}>
       <form className="pu-form" onSubmit={submit} noValidate>
         {error && <div className="program-banner error" role="alert">{error}</div>}
-        <div className="program-form-grid">
-          {creating && (
-            <Field
-              id="pn-user_id"
-              label="Project member"
-              required
-              error={errors.user_id}
-              hint={members.length ? undefined : noMemberHint}
-              full
-            >
+
+        <section className="ps-section" aria-labelledby="pn-sec-person">
+          <SectionHead id="pn-sec-person" step={1}>Person</SectionHead>
+          <div className="program-form-grid">
+            {creating && (
+              <Field
+                id="pn-user_id"
+                label="Project member"
+                required
+                error={errors.user_id}
+                hint={members.length ? undefined : noMemberHint}
+              >
+                {(a11y) => (
+                  <select {...a11y} className="program-select" value={form.user_id} disabled={busy} onChange={set('user_id')}>
+                    <option value="">{members.length ? 'Choose a member' : 'Add the person to the Team first'}</option>
+                    {members.map((member) => (
+                      <option key={member.user_id} value={member.user_id}>{member.name}{member.role ? ` · ${member.role}` : ''}</option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            )}
+            <Field id="pn-lib_category_id" label="PS line item" required error={errors.lib_category_id} full={!creating}>
               {(a11y) => (
-                <select {...a11y} className="program-select" value={form.user_id} disabled={busy} onChange={set('user_id')}>
-                  <option value="">{members.length ? 'Choose a member' : 'Add the person to the Team first'}</option>
-                  {members.map((member) => (
-                    <option key={member.user_id} value={member.user_id}>{member.name}{member.role ? ` · ${member.role}` : ''}</option>
-                  ))}
+                <select {...a11y} className="program-select" value={form.lib_category_id} disabled={busy} onChange={chooseLineItem}>
+                  <option value="">{lineItems.length ? 'Choose a PS line item' : 'Add a PS line item to the budget first'}</option>
+                  {lineItems.map((item) => <option key={item.id} value={item.id}>{item.code ? `${item.code} · ` : ''}{item.name}</option>)}
                 </select>
               )}
             </Field>
-          )}
-          {input('position', 'Position (as written in Form B)', { full: true, hint: 'For example "Project Staff Level 3".' })}
-          <Field id="pn-lib_category_id" label="PS line item" required error={errors.lib_category_id} full>
-            {(a11y) => (
-              <select {...a11y} className="program-select" value={form.lib_category_id} disabled={busy} onChange={set('lib_category_id')}>
-                <option value="">{lineItems.length ? 'Choose a PS line item' : 'Add a PS line item to the budget first'}</option>
-                {lineItems.map((item) => <option key={item.id} value={item.id}>{item.code ? `${item.code} · ` : ''}{item.name}</option>)}
-              </select>
+            {input('position', 'Position (as written in Form B)', { full: true })}
+          </div>
+        </section>
+
+        <section className="ps-section" aria-labelledby="pn-sec-appointment">
+          <SectionHead id="pn-sec-appointment" step={2}>Appointment</SectionHead>
+          <div className="program-form-grid">
+            {input('special_order_no', 'Special Order number', { full: true, hint: 'For example SO No. 1111-OP s. 2025' })}
+            {input('effective_from', 'Effective from', {}, 'date')}
+            {input('effective_to', 'Effective to', {}, 'date')}
+          </div>
+          {periodHint && <FormHint id="pn-period-hint">{periodHint}</FormHint>}
+        </section>
+
+        <section className="ps-section" aria-labelledby="pn-sec-pay">
+          <SectionHead id="pn-sec-pay" step={3}>Pay</SectionHead>
+          <div className="program-form-grid">
+            {input('monthly_honorarium', 'Monthly honorarium (₱)', {}, 'money')}
+            {input('bank_account', 'Bank account number', {
+              optional: true,
+              hint: record?.bank_account_masked
+                ? `Stored: ${record.bank_account_masked}. Leave blank to keep it.`
+                : 'Stored encrypted; shown masked.',
+            })}
+            {record?.bank_account_masked && (
+              <div className="program-field full">
+                <label className="ps-check">
+                  <input type="checkbox" checked={form.remove_bank_account} disabled={busy || form.bank_account !== ''} onChange={set('remove_bank_account')} />
+                  Remove the stored bank account ({record.bank_account_masked})
+                </label>
+              </div>
             )}
-          </Field>
-          {input('special_order_no', 'Special Order number', { full: true, hint: 'For example "SO No. 1111-OP s. 2025".' })}
-          {input('effective_from', 'Effective from', { hint: periodHint }, 'date')}
-          {input('effective_to', 'Effective to', {}, 'date')}
-          {input('monthly_honorarium', 'Monthly honorarium (₱)', { hint: 'For example 7,500.00' }, 'money')}
-          {input('bank_account', 'Bank account number', {
-            optional: true,
-            hint: record?.bank_account_masked
-              ? `Stored: ${record.bank_account_masked}. Leave blank to keep it.`
-              : 'Stored encrypted; shown masked.',
-          })}
-          {record?.bank_account_masked && (
-            <div className="program-field full">
-              <label className="ps-check">
-                <input type="checkbox" checked={form.remove_bank_account} disabled={busy || form.bank_account !== ''} onChange={set('remove_bank_account')} />
-                Remove the stored bank account ({record.bank_account_masked})
-              </label>
-            </div>
-          )}
-        </div>
+          </div>
+          <div aria-live="polite">
+            {preview && (
+              <div className={`ps-counterpart pn-pay-total${preview.over ? ' is-over' : ''}`} role="status">
+                <span>{peso(preview.rate)} × {preview.months} {preview.months === 1 ? 'month' : 'months'} = <b>{peso(preview.total)}</b></span>
+                {preview.funder !== null && (
+                  <span>of {peso(preview.funder)} on {preview.name} ({preview.funderLabel} share)</span>
+                )}
+                {preview.left !== null && (
+                  <span>
+                    {preview.over && <span aria-hidden="true">⚠ </span>}
+                    {peso(preview.left)} left on this line item
+                    {preview.over && ' (this total is more)'}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : creating ? 'Add personnel' : 'Save'}</button>

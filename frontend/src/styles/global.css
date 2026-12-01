@@ -3481,6 +3481,7 @@ select.signin-input:disabled{
   padding:10px 14px;border-radius:10px;background:#FBF7F2;border:1px solid var(--pg-border);font-size:13px;color:var(--pg-ink);
 }
 .ps-counterpart b{font-weight:700;font-variant-numeric:tabular-nums}
+.ps-counterpart.is-over{color:var(--pg-risk);border-color:var(--pg-risk);background:#FDF3F2}
 .ps-over{margin:2px 0 0}
 .ps-more{border:1px solid var(--pg-border);border-radius:10px;min-width:0}
 .ps-more-toggle{
