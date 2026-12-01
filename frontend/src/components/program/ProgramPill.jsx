@@ -5,8 +5,13 @@ const PILL = {
   // No funds released yet (and none overdue): not a risk, so not red.
   'Awaiting release': ['neutral', '◷'],
   Closed: ['neutral', '✓'],
+  // Past the end date, not yet marked completed (health; the reason lists what is missing).
+  Closeout: ['amber', '◷'],
+  // Project statuses (lib/projectStatus.js STATUS_PILLS).
   Completed: ['neutral', '✓'],
-  Ongoing: ['healthy', '✓'],
+  Ongoing: ['healthy', '▶'],
+  Extended: ['healthy', '↗'],
+  'For closeout': ['amber', '◷'],
   Active: ['healthy', '✓'],
   Inactive: ['neutral', '⊘'],
   Overdue: ['risk', '✕'],

@@ -3,6 +3,8 @@ import { useAuth } from '../context/AuthContext';
 import { normalizeRole } from '../lib/roles';
 import { chooseProject, showProjectSwitch } from '../lib/projectChoice';
 import ActionMenu from './ActionMenu';
+import ProgramPill from './program/ProgramPill';
+import { statusPill } from '../lib/projectStatus';
 
 /**
  * The project line under a page title: "<title> · <code> · <detail>", with
@@ -30,9 +32,13 @@ export default function ProjectLine({ picker, project = picker.project, detail =
     navigate({ pathname: location.pathname, search }, { replace: true });
   }
 
+  const pill = project?.status ? statusPill(project) : null;
+
   return (
     <div className="program-sub project-line">
       <span>{parts.join(' · ')}</span>
+      {/* The project's status (lib/projectStatus.js): text plus icon, "Extended to …" when extended. */}
+      {pill && <ProgramPill value={project.status} label={pill.label} tone={pill.tone} icon={pill.icon} className="project-line-status" />}
       {canSwitch && (
         <ActionMenu
           fixed

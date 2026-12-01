@@ -3,6 +3,7 @@ import LeaderConflicts from '../../components/program/LeaderConflicts';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { downloadProgramProjectsCsv, fetchProgramProjects } from '../../api/program';
 import ProgramPill from '../../components/program/ProgramPill';
+import { PROJECT_STATUSES, statusPill, statusText } from '../../lib/projectStatus';
 import DownloadMenu from '../../components/DownloadMenu';
 import { reportDownloadOptions } from '../../lib/reportDownloads';
 import { projectsSummaryLine } from '../../lib/programOverview';
@@ -331,7 +332,7 @@ export default function ProgramProjects() {
         <td style="${right}">${escapeHtml(moneyOrDash(project.remaining))}</td>
         <td style="${cell}">${escapeHtml(projectPeriod(project.start_date, project.end_date))}<br>
           <span style="color:#6b625b">Last entry: ${escapeHtml(project.last_entry_date || 'none yet')}</span></td>
-        <td style="${cell}">${escapeHtml(project.status || DASH)}</td>
+        <td style="${cell}">${escapeHtml(statusText(project) || DASH)}</td>
         <td style="${cell}">${escapeHtml(closed ? DASH : project.health || DASH)}<br>
           <span style="color:#6b625b">${escapeHtml(project.health_note || '')}</span></td>
         <td style="${right}">${project.pending_approvals > 0 ? `${project.pending_approvals} pending` : 'No pending'}</td>
@@ -448,10 +449,7 @@ export default function ProgramProjects() {
             onChange={(event) => setFilter('status', event.target.value)}
           >
             <option value="">All statuses</option>
-            <option value="Ongoing">Ongoing</option>
-            <option value="Completed">Completed</option>
-            <option value="Planning">Planning</option>
-            <option value="Terminated">Terminated</option>
+            {PROJECT_STATUSES.map((value) => <option key={value} value={value}>{value}</option>)}
           </select>
         </div>
 
@@ -591,7 +589,7 @@ export default function ProgramProjects() {
                         <div>{projectPeriod(project.start_date, project.end_date)}</div>
                         {lastEntry && <div className="pp-meta">Last entry: {lastEntry}</div>}
                       </td>
-                      <td>{project.status ? <ProgramPill value={project.status} /> : null}</td>
+                      <td>{project.status ? <ProgramPill value={project.status} {...statusPill(project)} /> : null}</td>
                       <td className="pp-col-health">
                         {closed ? null : (
                           <>

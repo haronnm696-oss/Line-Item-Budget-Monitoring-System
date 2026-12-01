@@ -310,7 +310,7 @@ class ProjectLeaderService
         $requests = $this->budgetRequests($project);
 
         return [
-            'project' => [
+            'project' => $project->statusFields() + [
                 'id' => $project->id,
                 'code' => $project->code,
                 'title' => $project->title,
@@ -319,7 +319,6 @@ class ProjectLeaderService
                 'funder' => $project->fundingAgency ? ($project->fundingAgency->acronym ?: $project->fundingAgency->name) : null,
                 // The counterpart's owner (Form B field, else the IMPLEMENTING_AGENCY setting).
                 'implementing_agency' => ProjectFinancialService::implementingAgencyName($project),
-                'status' => ucfirst($this->financials->derivedStatus($project)),
                 'start_date' => $project->start_date?->toDateString(),
                 'end_date' => $project->end_date?->toDateString(),
             ],

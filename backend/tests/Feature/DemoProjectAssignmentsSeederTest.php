@@ -33,7 +33,7 @@ class DemoProjectAssignmentsSeederTest extends TestCase
         // A Project Leader leads one active project at a time: the dataset's
         // goat and nutrition projects (same demo leaders) are completed here,
         // so the dashboard projects can take their leaders.
-        Project::whereIn('code', ['MOST-RD-2026-002', 'MOST-RD-2026-003'])->update(['end_date' => '2026-06-30']);
+        Project::whereIn('code', ['MOST-RD-2026-002', 'MOST-RD-2026-003'])->update(['end_date' => '2026-06-30', 'status' => Project::STATUS_COMPLETED]);
         $this->seed(ProgramDashboardSeeder::class);
 
         $this->scramble();
@@ -117,7 +117,7 @@ class DemoProjectAssignmentsSeederTest extends TestCase
     public function test_a_demo_leader_who_already_leads_another_active_project_is_not_assigned(): void
     {
         // project.leader2 also leads an active dataset project again.
-        Project::where('code', 'MOST-RD-2026-002')->update(['end_date' => '2027-06-30']);
+        Project::where('code', 'MOST-RD-2026-002')->update(['end_date' => '2027-06-30', 'status' => Project::STATUS_ONGOING]);
         $goat = Project::where('code', 'RP-2026-009')->value('id');
         $before = $this->leaderEmails($goat);
 

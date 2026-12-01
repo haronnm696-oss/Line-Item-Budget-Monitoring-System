@@ -1,11 +1,12 @@
-// A Project Leader leads only ONE active project (planning or ongoing) at a
-// time; completed projects do not count. The server enforces it
-// (ProjectLeaderRule); these helpers make the screens follow the same rule.
+// A Project Leader leads only ONE active project at a time; Completed and
+// Terminated projects do not count (For closeout still does). The server
+// enforces it (ProjectLeaderRule); these helpers make the screens follow the
+// same rule.
 
-/** Active = not completed (status_key from GET /api/projects). */
+/** Active = not completed or terminated (status_key from GET /api/projects). */
 export function isActiveProject(project) {
   const status = String(project?.status_key ?? project?.status ?? '').toLowerCase();
-  return status !== 'completed';
+  return status !== 'completed' && status !== 'terminated';
 }
 
 const byDateDesc = (key) => (a, b) => String(b?.[key] ?? '').localeCompare(String(a?.[key] ?? '')) || (Number(b?.id) || 0) - (Number(a?.id) || 0);
@@ -68,12 +69,7 @@ export function leaderChoices(leaders, { projectId = null, selectedId = '', proj
   return [...rows.filter((row) => row.busyWith.length === 0), ...rows.filter((row) => row.busyWith.length > 0)];
 }
 
-/** A project is still active on `today` (YYYY-MM-DD) when its end date is not past; blank = active. */
-export function endDateActive(endDate, today) {
-  return !endDate || String(endDate) >= String(today);
-}
-
-/** A Project Leader with only completed projects. */
+/** A Project Leader with only completed or terminated projects. */
 export const NO_ACTIVE_PROJECT_TEXT = 'You do not lead an active project right now. Ask the Program Leader to assign you to one.';
 
 /** The leader_conflicts row of one person (Users and roles), or null. */

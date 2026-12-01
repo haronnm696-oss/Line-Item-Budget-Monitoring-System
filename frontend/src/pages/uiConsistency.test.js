@@ -180,9 +180,10 @@ test('Reports: every Download button has the same outlined style; no abbreviated
 
 test('empty states offer the page\'s main action, with the same rule as the header button', () => {
   assert.match(source('components/LoadState.jsx'), /\{emptyAction && <div className="pa-empty-action">\{emptyAction\}<\/div>\}/);
-  assert.match(source('pages/assistant/PurchaseRequests.jsx'), /emptyAction=\{projectId && libApproved\(picker\.project\) && \(/);
+  // canRecordSpending: LIB approved and the project not For closeout / Completed / Terminated.
+  assert.match(source('pages/assistant/PurchaseRequests.jsx'), /emptyAction=\{projectId && canRecordSpending\(picker\.project\) && \(/);
   assert.match(source('pages/leader/MyRequests.jsx'), /emptyAction=\{picker\.projectId && libApproved\(picker\.project\) && \(/);
-  assert.match(source('pages/leader/Transactions.jsx'), /emptyAction=\{isLeader && !hasFilters && picker\.projectId && libApproved\(picker\.project\) && \(/);
+  assert.match(source('pages/leader/Transactions.jsx'), /emptyAction=\{isLeader && !hasFilters && picker\.projectId && canRecordSpending\(picker\.project\) && \(/);
   // The button may sit in a fragment with its "no funds released" hint (releasedFunds.test.js).
-  assert.match(source('pages/assistant/AssistantExpenses.jsx'), /\{projectId && libApproved\(picker\.project\) && \(\s*(?:<>\s*)?<button[^\n]*>Record expense<\/button>/);
+  assert.match(source('pages/assistant/AssistantExpenses.jsx'), /\{projectId && canRecordSpending\(picker\.project\) && \(\s*(?:<>\s*)?<button[^\n]*>Record expense<\/button>/);
 });

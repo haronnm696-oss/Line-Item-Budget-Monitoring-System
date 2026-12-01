@@ -98,6 +98,8 @@ class ExpenseWorkflowService
         // Finance/Admin verifies against the documents; it does not encode.
         $this->requireRole($project, $actor, [self::ENCODER, self::LEADER], 'Only a Research Assistant or the Project Leader of this project can record expenses. Finance/Admin verifies them.');
         app(LibApprovalService::class)->requireApproved($project, 'Expenses');
+        app(ProjectLifecycleService::class)->requireOpenForSpending($project);
+        app(ProjectLifecycleService::class)->requireWithinPeriod($project, $data['expense_date'] ?? null);
         $linkId = $data['purchase_request_id'] ?? null;
         $this->requireNotHonoraria($project->id, $data['lib_category_id'] ?? null);
 
@@ -132,6 +134,7 @@ class ExpenseWorkflowService
     {
         $this->requireEncoder($expense, $actor, 'edit');
         $this->requireState($expense, ['draft', 'returned'], 'edited');
+        app(ProjectLifecycleService::class)->requireWithinPeriod($expense->project, $data['expense_date'] ?? null);
 
         [$updated, $request] = AuditLogger::transaction(function () use ($expense, $data, $actor) {
             $locked = $this->lock($expense);
@@ -208,6 +211,8 @@ class ExpenseWorkflowService
     {
         $this->requireEncoder($expense, $actor, 'submit');
         $this->requireState($expense, ['draft', 'returned'], 'submitted');
+        app(ProjectLifecycleService::class)->requireOpenForSpending($expense->project);
+        app(ProjectLifecycleService::class)->requireWithinPeriod($expense->project, $expense->expense_date);
         // Recorded by the project's Project Leader: no Project Leader step.
         $byLeader = $this->makerLeadsProject($expense->project_id, $expense->recorded_by);
 

@@ -13,6 +13,8 @@ import FundingWarnings from '../../components/program/FundingWarnings';
 import FormBTable from '../../components/projects/FormBTable';
 import PersonnelSection from '../../components/personnel/PersonnelSection';
 import ProjectDocumentsSection from '../../components/projects/ProjectDocumentsSection';
+import ProjectStatusCard from '../../components/program/ProjectStatusCard';
+import { statusPill } from '../../lib/projectStatus';
 import PurchaseRequestsSection from '../../components/projects/PurchaseRequestsSection';
 import { GRANT_NOT_ENTERED, agreementLines } from '../../lib/projectAgreement';
 import { formBBlocker } from '../../lib/formBPrint';
@@ -188,7 +190,7 @@ export default function ProgramProjectDetail() {
             <p className="pu-hint pd-grant-missing" role="note"><span aria-hidden="true">⚠ </span>{GRANT_NOT_ENTERED}</p>
           )}
           <div className="pd-pills">
-            <ProgramPill value={project.status} />
+            <ProgramPill value={project.status} {...statusPill(project)} />
             <ProgramPill value={project.health} />
             <span className="pd-reason">{project.health_reason}</span>
           </div>
@@ -246,6 +248,8 @@ export default function ProgramProjectDetail() {
           barLabel="Time elapsed"
         />
       </div>
+
+      <ProjectStatusCard projectId={project.id} lifecycle={data.lifecycle} onSaved={saved} />
 
       <ProjectDocumentsSection projectId={project.id} />
 
@@ -421,7 +425,7 @@ export default function ProgramProjectDetail() {
           </div>
         </div>
         {setup && !assignable && (
-          <p className="pu-hint" role="note"><span aria-hidden="true">ⓘ </span>Only Ongoing and Planning projects take new members.</p>
+          <p className="pu-hint" role="note"><span aria-hidden="true">ⓘ </span>Completed and terminated projects take no new members.</p>
         )}
         {team.length === 0 ? (
           <p className="pl-inbox-empty">No one is assigned yet.</p>

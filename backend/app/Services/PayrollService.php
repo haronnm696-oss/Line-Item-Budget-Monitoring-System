@@ -181,6 +181,7 @@ class PayrollService
     {
         $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can prepare payroll.');
         app(LibApprovalService::class)->requireApproved($project, 'Payroll');
+        app(ProjectLifecycleService::class)->requireOpenForSpending($project);
         // Payroll is funder money: nothing before the first release.
         $this->financials->requireReleased($project);
         [$from, $to] = $this->requirePeriod($from, $to);
@@ -266,6 +267,7 @@ class PayrollService
     {
         $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can compute payroll.');
         app(LibApprovalService::class)->requireApproved($project, 'Payroll');
+        app(ProjectLifecycleService::class)->requireOpenForSpending($project);
 
         $batch = $this->batchFor($project, $year, $month);
         if (! $batch || ! $batch->rows()->exists()) {
@@ -335,6 +337,7 @@ class PayrollService
     {
         $this->requireRole($batch->project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can submit payroll.');
         $this->requireState($batch, PayrollBatch::EDITABLE, 'submitted');
+        app(ProjectLifecycleService::class)->requireOpenForSpending($batch->project);
         if (! $batch->rows()->exists()) {
             throw ValidationException::withMessages(['rows' => ['There is no payroll in this batch to submit.']]);
         }

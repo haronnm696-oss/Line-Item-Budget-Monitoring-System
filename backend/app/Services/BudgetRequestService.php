@@ -55,6 +55,7 @@ class BudgetRequestService
         } elseif ($type === 'budget_realignment') {
             app(LibApprovalService::class)->requireApproved($project, 'Realignment requests');
         }
+        $this->requireLifecycleAllows($project, $type);
         $attributes = match ($type) {
             'disbursement' => $this->fundRelease($project, $data),
             'budget_realignment' => $this->realignment($project, $data),
@@ -132,6 +133,7 @@ class BudgetRequestService
         $this->requireReturned($approval, 'resubmitted');
 
         $project = $approval->project;
+        $this->requireLifecycleAllows($project, $approval->type);
         $removeDocumentIds = array_values(array_unique(array_map('intval', $removeDocumentIds)));
         $remove = $approval->documents()->whereIn('id', $removeDocumentIds)->get();
         if ($remove->count() !== count($removeDocumentIds)) {
@@ -292,6 +294,21 @@ class BudgetRequestService
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * Fund releases and realignments are new spending: refused once the
+     * project is For closeout, Completed or Terminated. Liquidation stays
+     * allowed while For closeout or Terminated (ProjectLifecycleService).
+     */
+    private function requireLifecycleAllows(Project $project, string $type): void
+    {
+        $lifecycle = app(ProjectLifecycleService::class);
+        if ($type === 'liquidation') {
+            $lifecycle->requireOpenForLiquidation($project);
+        } else {
+            $lifecycle->requireOpenForSpending($project);
+        }
+    }
 
     private function requireBudgetRequest(ApprovalRequest $approval): void
     {

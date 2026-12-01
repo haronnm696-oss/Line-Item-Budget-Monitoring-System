@@ -8,7 +8,7 @@ import { SUBMISSION_TABS, parseOpen } from '../../lib/assistantStatus';
 import LoadState from '../../components/LoadState';
 import ProjectLine from '../../components/ProjectLine';
 import LibBanner from '../../components/LibBanner';
-import { libApproved } from '../../lib/libStatus';
+import { canRecordSpending } from '../../lib/projectStatus';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import PurchaseRequestDialog from '../../components/assistant/PurchaseRequestDialog';
 import SubmissionTable from '../../components/assistant/SubmissionTable';
@@ -60,7 +60,7 @@ export default function PurchaseRequests() {
                 {STATUS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>
-            {libApproved(picker.project) && (
+            {canRecordSpending(picker.project) && (
               <button type="button" className="program-btn primary" onClick={() => { actions.setFeedback(null); setCreating(true); }}>New purchase request</button>
             )}
           </div>
@@ -79,7 +79,7 @@ export default function PurchaseRequests() {
           loadingText="Loading your purchase requests…"
           emptyText={status === 'all' ? 'You have not made a purchase request yet.' : 'No purchase request in this status.'}
           isEmpty={items.length === 0}
-          emptyAction={projectId && libApproved(picker.project) && (
+          emptyAction={projectId && canRecordSpending(picker.project) && (
             <button type="button" className="program-btn primary" onClick={() => { actions.setFeedback(null); setCreating(true); }}>New purchase request</button>
           )}
         >

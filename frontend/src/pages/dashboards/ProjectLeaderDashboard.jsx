@@ -153,9 +153,10 @@ function ProjectMeta({ project }) {
   const period = project.start_date && project.end_date
     ? `${formatDate(project.start_date, '—', { month: 'short', year: 'numeric' })} – ${formatDate(project.end_date, '—', { month: 'short', year: 'numeric' })}`
     : null;
+  // The status pill is on the project line above (ProjectLine).
   return (
     <p className="program-sub pl-meta">
-      {[project.funder, project.status, period].filter(Boolean).join(' · ')}
+      {[project.funder, period].filter(Boolean).join(' · ')}
     </p>
   );
 }

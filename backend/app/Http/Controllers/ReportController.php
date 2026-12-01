@@ -109,6 +109,12 @@ class ReportController extends Controller
         return response(Csv::render($rows), 200, Csv::headers($filename));
     }
 
+    /** "Extended · Extended to Mar 31, 2027" (Project::statusFields). */
+    private function statusText(array $project): string
+    {
+        return implode(' · ', array_filter([$project['status'] ?? null, $project['status_note'] ?? null]));
+    }
+
     protected function formCRows(array $summary): array
     {
         $project = $summary['project'];
@@ -118,6 +124,7 @@ class ReportController extends Controller
             ['Project Title', $project['title']],
             ['Project Leader', $project['project_leader']],
             ['Project Period', $project['period']],
+            ['Project Status', $this->statusText($project)],
             ['Generated', now()->toDateTimeString()],
             [],
             ['FUND RELEASES'],
@@ -176,6 +183,7 @@ class ReportController extends Controller
             ['Budget Utilization Report'],
             ['Project Code', $project['code']],
             ['Project Title', $project['title']],
+            ['Project Status', $this->statusText($project)],
             [],
             ['Category', 'Type', 'Allocated', 'Spent', 'Remaining', 'Utilization %'],
         ];

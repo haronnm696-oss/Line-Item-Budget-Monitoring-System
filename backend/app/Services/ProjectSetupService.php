@@ -570,6 +570,9 @@ class ProjectSetupService
             'funder_reference' => $project->funder_reference,
             'start_date' => $project->start_date?->toDateString(),
             'end_date' => $project->end_date?->toDateString(),
+            // Lifecycle status (Project::lifecycleStatus): a completed or
+            // terminated project may get any leader (the one-active rule).
+            'status_key' => $project->lifecycleStatus(),
             'project_leader_id' => $leader !== null ? (int) $leader : null,
             // From the Memorandum of Agreement (optional), with the period in words.
             'agreement' => $project->agreement(),

@@ -10,7 +10,9 @@ export function statusTone(status) {
     Pending: 'warn', Draft: 'warn', 'Pending review': 'warn',
     Rejected: 'over',
     Inactive: 'neutral', 'Not started': 'neutral',
-    Ongoing: 'ok', Completed: 'neutral', Planning: 'brand',
+    // Project statuses: Planning neutral, Ongoing / Extended green, For
+    // closeout amber, Completed grey, Terminated red (shown with their text).
+    Ongoing: 'ok', Extended: 'ok', 'For closeout': 'warn', Completed: 'neutral', Planning: 'neutral', Terminated: 'over',
   };
   return map[status] || 'neutral';
 }

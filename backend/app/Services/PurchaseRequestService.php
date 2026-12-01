@@ -129,6 +129,7 @@ class PurchaseRequestService
     {
         $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can create purchase requests.');
         app(LibApprovalService::class)->requireApproved($project, 'Purchase requests');
+        app(ProjectLifecycleService::class)->requireOpenForSpending($project);
         $items = array_values($data['items'] ?? []);
         $this->requireNotHonoraria($project->id, $items);
 
@@ -199,6 +200,7 @@ class PurchaseRequestService
     {
         $this->requireRole($request->project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can submit purchase requests.');
         $this->requireState($request, self::EDITABLE, 'submitted');
+        app(ProjectLifecycleService::class)->requireOpenForSpending($request->project);
 
         if (! $request->supportingDocuments()->exists()) {
             throw ValidationException::withMessages([

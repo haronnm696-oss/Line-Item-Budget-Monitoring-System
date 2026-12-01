@@ -92,7 +92,7 @@ export default function MyRequests() {
         </div>
       </div>
 
-      <LibBanner project={picker.project} what="Release and realignment requests" />
+      <LibBanner project={picker.project} what="Release and realignment requests" liquidation />
 
       {feedback && <div className={`program-banner ${feedback.tone}`} role="status" aria-live="polite">{feedback.text}</div>}
 

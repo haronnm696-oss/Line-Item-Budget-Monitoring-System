@@ -219,6 +219,12 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
         Route::patch('/program/funders/{fundingAgency}', [\App\Http\Controllers\ProgramFunderController::class, 'update']);
         Route::post('/program/projects', [ProgramProjectSetupController::class, 'store']);
         Route::patch('/program/projects/{project}', [ProgramProjectSetupController::class, 'update']);
+        // Project status lifecycle (ProjectLifecycleService): extension, completion, termination, reopen.
+        Route::get('/program/projects/{project}/status', [\App\Http\Controllers\ProgramProjectStatusController::class, 'show']);
+        Route::post('/program/projects/{project}/extension', [\App\Http\Controllers\ProgramProjectStatusController::class, 'extend']);
+        Route::post('/program/projects/{project}/complete', [\App\Http\Controllers\ProgramProjectStatusController::class, 'complete']);
+        Route::post('/program/projects/{project}/terminate', [\App\Http\Controllers\ProgramProjectStatusController::class, 'terminate']);
+        Route::post('/program/projects/{project}/reopen', [\App\Http\Controllers\ProgramProjectStatusController::class, 'reopen']);
         Route::post('/program/projects/{project}/tranches', [ProgramProjectSetupController::class, 'storeTranche']);
         Route::post('/program/projects/{project}/tranches/split', [ProgramProjectSetupController::class, 'splitTranches']);
         Route::post('/program/projects/{project}/tranches/renumber', [ProgramProjectSetupController::class, 'renumberTranches']);

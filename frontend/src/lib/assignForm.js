@@ -9,8 +9,11 @@
 
 export const ASSIGN_REQUIRED = 'Choose a user and a project.';
 
-/** Only these projects take new assignments (the server checks the same). */
-export const ASSIGNABLE_STATUSES = ['Ongoing', 'Planning'];
+/**
+ * Only these projects take new assignments: every status but Completed and
+ * Terminated (the server checks the same, ProjectLeaderRule::isActive).
+ */
+export const ASSIGNABLE_STATUSES = ['Ongoing', 'Planning', 'Extended', 'For closeout'];
 
 export function canAssignTo(project) {
   return ASSIGNABLE_STATUSES.includes(project?.status);

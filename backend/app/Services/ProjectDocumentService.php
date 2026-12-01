@@ -28,6 +28,8 @@ class ProjectDocumentService
         'form_a' => 'Form A (proposal)',
         'form_b' => 'Form B (line-item budget)',
         'form_c' => 'Form C (work plan)',
+        'extension' => 'No-cost extension',
+        'termination' => 'Termination',
         'other' => 'Other',
     ];
 
@@ -50,7 +52,9 @@ class ProjectDocumentService
 
         return [
             'access' => $access,
-            'types' => collect(self::LABELS)->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
+            // Extension and termination documents are uploaded from the Project status card.
+            'types' => collect(self::LABELS)->except(['extension', 'termination'])
+                ->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
             'documents' => $project->documents()->with('uploader')->orderBy('id')->get()
                 ->map(fn (Document $document) => DocumentController::row($document) + [
                     'type_label' => self::LABELS[$document->document_type] ?? $document->document_type,

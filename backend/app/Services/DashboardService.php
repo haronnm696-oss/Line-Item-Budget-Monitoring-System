@@ -66,9 +66,8 @@ class DashboardService
             ->get()
             ->map(function (Project $project) {
                 $metrics = $this->financials->financials($project);
-                $status = $this->financials->derivedStatus($project);
 
-                return [
+                return $project->statusFields() + [
                     'id' => $project->id,
                     'code' => $project->code,
                     'title' => $project->title,
@@ -82,8 +81,6 @@ class DashboardService
                     'remaining' => $metrics['remaining'],
                     'utilization_pct' => $metrics['utilization_pct'],
                     'period' => $this->period($project),
-                    'status' => ucfirst($status),
-                    'status_key' => $status,
                     'start_date' => $project->start_date?->toDateString(),
                     'end_date' => $project->end_date?->toDateString(),
                     'program' => $this->programLabel($project),
@@ -116,7 +113,6 @@ class DashboardService
         $budget = $metrics['budget'];
         $totalSpent = $metrics['spent'];
         $remaining = $metrics['remaining'];
-        $status = $this->financials->derivedStatus($project);
 
         $tranches = $this->trancheRows($project);
         $approvals = $this->pendingApprovalRows($project);
@@ -126,7 +122,7 @@ class DashboardService
         $leader = $this->projectLeader($project);
 
         return [
-            'project' => [
+            'project' => $project->statusFields() + [
                 'id' => $project->id,
                 'code' => $project->code,
                 'title' => $project->title,
@@ -138,8 +134,6 @@ class DashboardService
                 'form_b_blocker' => app(FormBReportService::class)->blocker($project),
                 'project_leader' => $leader?->name ?? 'Unassigned',
                 'period' => $this->period($project),
-                'status' => ucfirst($status),
-                'status_key' => $status,
                 'start_date' => $project->start_date?->toDateString(),
                 'end_date' => $project->end_date?->toDateString(),
                 'total_budget' => $budget,

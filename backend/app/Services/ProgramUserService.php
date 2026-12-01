@@ -128,10 +128,10 @@ class ProgramUserService
                     "assignments.$index.project_id" => 'This project is already in another row. One person has one role per project.',
                 ]);
             }
-            // A new account joins active projects only (planning or ongoing).
+            // A new account joins active projects only (not completed or terminated).
             if (! ProjectLeaderRule::isActive($project)) {
                 throw ValidationException::withMessages([
-                    "assignments.$index.project_id" => $project->title . ' has ended. Choose an active project.',
+                    "assignments.$index.project_id" => $project->title . ' is ' . strtolower(Project::statusLabel($project->lifecycleStatus())) . '. Choose an active project.',
                 ]);
             }
             $seen[$project->id] = true;
@@ -435,14 +435,14 @@ class ProgramUserService
         return Project::query()
             ->when($only, fn ($query) => $query->whereKey($only->id))
             ->orderBy('title')
-            ->get(['id', 'title', 'code', 'status', 'start_date', 'end_date'])
+            ->get(['id', 'title', 'code', 'status', 'start_date', 'end_date', 'extended_end_date'])
             ->map(fn (Project $project) => [
                 'id' => $project->id,
                 'title' => $project->title,
                 'code' => $project->code,
-                'status' => ucfirst((string) $project->status),
-                // Planning or ongoing (not past its end date). Registration
-                // approval offers and accepts active projects only.
+                'status' => Project::statusLabel($project->lifecycleStatus()),
+                // Not completed or terminated. Registration approval offers
+                // and accepts active projects only.
                 'active' => ProjectLeaderRule::isActive($project),
                 'leader' => $leaders->get($project->id),
             ])
@@ -979,11 +979,12 @@ class ProgramUserService
     }
 
     /**
-     * An ongoing project must keep at least one Project Leader.
+     * A running project (ongoing, extended or for closeout) must keep at
+     * least one Project Leader.
      */
     protected function ensureNotOnlyProjectLeader(Project $project, User $leaving, bool $nameProject = false): void
     {
-        if (app(ProjectFinancialService::class)->derivedStatus($project) !== 'ongoing') {
+        if (! in_array(app(ProjectFinancialService::class)->derivedStatus($project), ProjectLifecycleService::RUNNING, true)) {
             return;
         }
 

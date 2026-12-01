@@ -8,7 +8,7 @@ import { SUBMISSION_TABS, parseOpen } from '../../lib/assistantStatus';
 import LoadState from '../../components/LoadState';
 import ProjectLine from '../../components/ProjectLine';
 import LibBanner from '../../components/LibBanner';
-import { libApproved } from '../../lib/libStatus';
+import { canRecordSpending } from '../../lib/projectStatus';
 import RecordExpenseDialog from '../../components/leader/RecordExpenseDialog';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import SubmissionTable from '../../components/assistant/SubmissionTable';
@@ -56,7 +56,7 @@ export default function AssistantExpenses() {
           <ReleasedLine releases={funds.releases} />
         </div>
         {/* Until the LIB is approved, expenses cannot be recorded (LibBanner). */}
-        {projectId && libApproved(picker.project) && (
+        {projectId && canRecordSpending(picker.project) && (
           <div className="pl-head-actions">
             <button type="button" className="program-btn primary" disabled={funds.recordBlocked} onClick={() => { actions.setFeedback(null); setRecording(true); }}>Record expense</button>
             <NoReleaseHint show={funds.recordBlocked} />
@@ -94,7 +94,7 @@ export default function AssistantExpenses() {
               <div className="ld-empty-block">
                 <p className="ld-empty">{status === 'all' ? 'You have not recorded an expense yet.' : 'No expense in this status.'}</p>
                 {/* Same rule as the header button: only once the LIB is approved. */}
-                {projectId && libApproved(picker.project) && (
+                {projectId && canRecordSpending(picker.project) && (
                   <>
                     <button type="button" className="program-btn primary" disabled={funds.recordBlocked} onClick={() => { actions.setFeedback(null); setRecording(true); }}>Record expense</button>
                     <NoReleaseHint show={funds.recordBlocked} />
