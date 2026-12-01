@@ -19,6 +19,7 @@ import { moneyError, moneyNumber, moneyText } from '../../lib/moneyInput';
 import { DATE_BOUNDS, dateRangeError } from '../../lib/dateRange';
 import MoneyInput from '../MoneyInput';
 import FormField from '../FormField';
+import SectionHead from '../SectionHead';
 import { moneyLockHint } from '../../lib/libStatus';
 import { endDateActive, leaderChoices } from '../../lib/leaderRule';
 import { todayInManila } from '../../lib/datetime';
@@ -159,17 +160,6 @@ const PR_SIGNATORIES = [
 ];
 const PR_FIELDS = PR_SIGNATORIES.flatMap(([prefix, , named]) => [...(named ? [`${prefix}_name`] : []), `${prefix}_position`]);
 const PRINT_FIELDS = [...FORM_B_FIELDS, ...PR_FIELDS];
-
-/** A numbered section heading: small numbered circle, uppercase label, divider line. */
-function SectionHead({ id, step, children }) {
-  return (
-    <h3 className="ps-section-head" id={id}>
-      <span className="ps-step" aria-hidden="true">{step}</span>
-      <span className="ps-section-label">{children}</span>
-      <span className="ps-section-rule" aria-hidden="true" />
-    </h3>
-  );
-}
 
 const PROJECT_SAVE_ERROR ='The project could not be saved. Please try again; if it keeps failing, tell the system administrator.';
 

@@ -423,7 +423,7 @@ export default function ProgramProjectDetail() {
         )}
       </section>
 
-      <PersonnelSection key={teamVersion} projectId={project.id} teamCount={team.length} />
+      <PersonnelSection key={teamVersion} projectId={project.id} teamCount={team.length} formB={formB} />
 
       <PurchaseRequestsSection projectId={project.id} />
 
