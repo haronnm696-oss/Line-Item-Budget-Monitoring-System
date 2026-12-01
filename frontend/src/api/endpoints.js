@@ -98,8 +98,10 @@
  *          limited rows (Research Assistant): { id, user_id, name, position, effective_from, effective_to }
  *          Program Leader edits; Project Leader and Finance/Admin view; Researchers 403.
  *          The full bank account number is never returned here.
- *   POST   /api/program/projects/:id/personnel -> { user_id, position, lib_category_id (PS), special_order_no,
+ *   POST   /api/program/projects/:id/personnel -> { user_id, lib_category_id (PS), special_order_no,
  *            effective_from, effective_to (inside the project period), monthly_honorarium, bank_account? }
+ *            position is not sent (ignored if sent): the server sets it to the PS line item's name
+ *            (without a leading "One (1)") on create and whenever the line item changes.
  *   PATCH  /api/program/personnel/:id          -> same without user_id; bank_account absent = keep, null = remove
  *   DELETE /api/program/personnel/:id          (refused while a Special Order file is attached)
  *   POST   /api/program/personnel/:id/special-order -> multipart { file }   DELETE removes it

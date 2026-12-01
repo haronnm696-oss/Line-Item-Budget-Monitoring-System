@@ -56,12 +56,12 @@ export function monthlyRate(detail) {
 }
 
 /**
- * Choosing a PS line item. choice = { id, name, monthlyRate }.
- * Position takes the line item's name, and Monthly honorarium its monthly
- * rate, when the field is empty or still holds the previous prefill (a value
- * the user typed is never overwritten). `prefill` remembers what was filled
- * in: { position, monthly_honorarium }. Returns { form, prefill, touched }
- * (touched = the fields that changed).
+ * Choosing a PS line item. choice = { id, monthlyRate }.
+ * Monthly honorarium takes the line item's monthly rate when the field is
+ * empty or still holds the previous prefill (a value the user typed is never
+ * overwritten). `prefill` remembers what was filled in: { monthly_honorarium }.
+ * Returns { form, prefill, touched } (touched = the fields that changed).
+ * There is no Position field: the server sets it to the line item's name.
  */
 export function withLineItem(form, prefill, choice) {
   const next = { ...form, lib_category_id: String(choice?.id ?? '') };
@@ -69,11 +69,6 @@ export function withLineItem(form, prefill, choice) {
   const touched = ['lib_category_id'];
   const free = (key) => String(form[key] ?? '').trim() === '' || form[key] === prefill?.[key];
 
-  if (choice?.name && free('position')) {
-    next.position = choice.name;
-    used.position = choice.name;
-    touched.push('position');
-  }
   const rateText = choice?.monthlyRate != null ? moneyText(choice.monthlyRate) : '';
   if (rateText && free('monthly_honorarium')) {
     next.monthly_honorarium = rateText;

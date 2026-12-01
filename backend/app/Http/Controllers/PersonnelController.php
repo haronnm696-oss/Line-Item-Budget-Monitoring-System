@@ -69,7 +69,12 @@ class PersonnelController extends Controller
         return response()->json(['message' => 'Special Order removed.']);
     }
 
-    /** Effective dates must fall inside the project period. */
+    /**
+     * Effective dates must fall inside the project period. There is no
+     * `position` rule: the position is the PS line item's name, set by
+     * PersonnelService, so a position the client sends is left out of the
+     * validated data and ignored.
+     */
     private function rules(Project $project): array
     {
         $start = $project->start_date?->toDateString();
@@ -80,7 +85,6 @@ class PersonnelController extends Controller
         ]);
 
         return [
-            'position' => ['required', 'string', 'max:255'],
             'lib_category_id' => ['required', 'integer', Rule::exists((new LibCategory())->getTable(), 'id')
                 ->where('project_id', $project->id)->where('category_type', 'PS')],
             'special_order_no' => ['required', 'string', 'max:100'],
@@ -94,7 +98,6 @@ class PersonnelController extends Controller
     private function messages(): array
     {
         return [
-            'position.required' => 'Enter the position as written in Form B.',
             'lib_category_id.required' => 'Choose the PS line item.',
             'lib_category_id.exists' => 'Choose a Personal Services (PS) line item of this project.',
             'special_order_no.required' => 'Enter the Special Order number.',

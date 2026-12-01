@@ -44,7 +44,6 @@ class PersonnelTest extends TestCase
     {
         return array_merge([
             'user_id' => $this->assistant->id,
-            'position' => 'Project Staff Level 3',
             'lib_category_id' => $this->ps->id,
             'special_order_no' => 'SO No. 1111-OP s. 2025',
             'effective_from' => '2026-01-01',
@@ -128,7 +127,7 @@ class PersonnelTest extends TestCase
 
         $responses = [
             $this->actingAs($this->programLeader)->getJson($this->url())->getContent(),
-            $this->actingAs($this->programLeader)->patchJson("/api/program/personnel/{$id}", $this->body(['position' => 'Project Staff Level 2']))->getContent(),
+            $this->actingAs($this->programLeader)->patchJson("/api/program/personnel/{$id}", $this->body(['monthly_honorarium' => '8000.00']))->getContent(),
             $this->actingAs($this->projectLeader)->getJson($this->url())->getContent(),
             $this->actingAs($this->finance)->getJson($this->url())->getContent(),
             $this->actingAs($this->assistant)->getJson($this->url())->getContent(),
@@ -164,8 +163,9 @@ class PersonnelTest extends TestCase
         $this->actingAs($this->programLeader);
         $post = fn (array $overrides) => $this->postJson("/api/program/projects/{$this->project->id}/personnel", $this->body($overrides));
 
-        $post(['position' => '', 'special_order_no' => '', 'lib_category_id' => null, 'monthly_honorarium' => ''])
-            ->assertStatus(422)->assertJsonValidationErrors(['position', 'special_order_no', 'lib_category_id', 'monthly_honorarium']);
+        $post(['special_order_no' => '', 'lib_category_id' => null, 'monthly_honorarium' => ''])
+            ->assertStatus(422)->assertJsonValidationErrors(['special_order_no', 'lib_category_id', 'monthly_honorarium'])
+            ->assertJsonMissingValidationErrors(['position']);
         $post(['monthly_honorarium' => '-1'])->assertStatus(422)
             ->assertJsonPath('errors.monthly_honorarium.0', 'The monthly honorarium cannot be negative.');
         $post(['monthly_honorarium' => '100.555'])->assertStatus(422)
@@ -199,6 +199,77 @@ class PersonnelTest extends TestCase
             ->assertJsonPath('errors.effective_from.0', 'This person already has a personnel record for part of this period.');
         $post(['effective_from' => '2026-07-01', 'effective_to' => '2026-12-31', 'special_order_no' => 'SO No. 2222-OP s. 2026'])->assertCreated();
         $this->assertSame(2, ProjectPersonnel::where('user_id', $this->assistant->id)->count());
+    }
+
+    // ---------------------------------------------------------------- position
+
+    private function psItem(string $name): LibCategory
+    {
+        return AuditLogger::muted(fn () => LibCategory::create([
+            'project_id' => $this->project->id, 'category_type' => 'PS', 'expense_group' => 'Honoraria',
+            'line_item_name' => $name, 'allocated_amount' => 60000, 'funder_amount' => 60000,
+        ]));
+    }
+
+    public function test_the_position_is_the_line_item_name_on_create(): void
+    {
+        $id = $this->add();
+        $this->assertSame('Project Staff Level 3', ProjectPersonnel::find($id)->position);
+
+        // Without the Form B count: "One (1) Project Leader" => "Project Leader".
+        $leader = $this->psItem('One (1) Project Leader');
+        $other = $this->add(['user_id' => $this->finance->id, 'lib_category_id' => $leader->id]);
+        $this->assertSame('Project Leader', ProjectPersonnel::find($other)->position);
+        $this->actingAs($this->programLeader)->getJson($this->url())->assertOk()
+            ->assertJsonPath('personnel.1.position', 'Project Leader');
+    }
+
+    public function test_a_position_sent_by_the_client_is_ignored(): void
+    {
+        $id = $this->add(['position' => 'Chief Executive']);
+        $this->assertSame('Project Staff Level 3', ProjectPersonnel::find($id)->position);
+
+        $this->actingAs($this->programLeader)
+            ->patchJson("/api/program/personnel/{$id}", $this->body(['position' => 'Chief Executive', 'monthly_honorarium' => '8000']))
+            ->assertOk()->assertJsonPath('personnel.position', 'Project Staff Level 3');
+    }
+
+    public function test_changing_the_line_item_in_edit_updates_the_position(): void
+    {
+        $id = $this->add();
+        $level2 = $this->psItem('Project Staff Level 2');
+
+        $this->actingAs($this->programLeader)
+            ->patchJson("/api/program/personnel/{$id}", $this->body(['lib_category_id' => $level2->id]))
+            ->assertOk()->assertJsonPath('personnel.position', 'Project Staff Level 2');
+        $updated = AuditTrail::latest('id')->first();
+        $this->assertSame('Project Staff Level 3', $updated->old_values['position']);
+        $this->assertSame('Project Staff Level 2', $updated->new_values['position']);
+    }
+
+    public function test_old_records_keep_their_saved_position_until_the_line_item_changes(): void
+    {
+        $id = $this->add();
+        // A record saved before the position followed the line item.
+        DB::table('project_personnel')->where('id', $id)->update(['position' => 'Science Research Specialist I']);
+
+        // Editing anything else keeps it (and the line item name is not written over it).
+        $audit = AuditTrail::count();
+        $this->actingAs($this->programLeader)
+            ->patchJson("/api/program/personnel/{$id}", $this->body(['monthly_honorarium' => '8000']))
+            ->assertOk()->assertJsonPath('personnel.position', 'Science Research Specialist I');
+        $this->assertArrayNotHasKey('position', AuditTrail::latest('id')->first()->new_values);
+        $this->assertSame($audit + 1, AuditTrail::count());
+
+        // Same values again: still nothing written.
+        $this->patchJson("/api/program/personnel/{$id}", $this->body(['monthly_honorarium' => '8000']))->assertOk();
+        $this->assertSame($audit + 1, AuditTrail::count());
+        $this->assertSame('Science Research Specialist I', ProjectPersonnel::find($id)->position);
+
+        // A new line item: the position follows it.
+        $level2 = $this->psItem('Project Staff Level 2');
+        $this->patchJson("/api/program/personnel/{$id}", $this->body(['monthly_honorarium' => '8000', 'lib_category_id' => $level2->id]))
+            ->assertOk()->assertJsonPath('personnel.position', 'Project Staff Level 2');
     }
 
     // ---------------------------------------------------------------- audit
