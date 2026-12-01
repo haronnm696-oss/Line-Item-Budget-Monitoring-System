@@ -141,6 +141,12 @@ const ICONS = {
       <path d="M15 6l-6 6 6 6" />
     </svg>
   ),
+  // Header Back: left chevron, 18px, stroke 2, round caps.
+  back: (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M15 6l-6 6 6 6" />
+    </svg>
+  ),
   chevronRight: (
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M9 6l6 6-6 6" />
@@ -238,7 +244,7 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
   const profileRef = useRef(null);
   const greeting = useGreeting(user?.name);
   const pageName = currentNavItem(navGroups, location.pathname)?.label ?? PAGE_NAMES[location.pathname] ?? null;
-  // "← Back" (lib/backNav.js): the history entry the shell opened on is where in-app history starts.
+  // Header Back (lib/backNav.js): the history entry the shell opened on is where in-app history starts.
   const [entryIndex] = useState(() => historyIndex(window.history.state));
   const overview = overviewPath(navGroups);
   const backShown = showBackButton(location.pathname, overview);
@@ -279,7 +285,7 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
   }
 
   function goBack() {
-    const target = backTarget({ index: historyIndex(window.history.state), entryIndex, overview });
+    const target = backTarget({ index: historyIndex(window.history.state), entryIndex, pathname: location.pathname, overview });
     if (target === -1) navigate(-1);
     else navigate(navTo ? navTo(target) : target);
   }
@@ -383,10 +389,12 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
           </button>
 
           {backShown && (
-            <button type="button" className="program-icon-btn program-back-btn" onClick={goBack} aria-label="Go back">
-              <span aria-hidden="true">←</span>
-              <span className="program-back-text" aria-hidden="true">Back</span>
-            </button>
+            <>
+              <button type="button" className="program-icon-btn program-back-btn" onClick={goBack} aria-label="Back" title="Back">
+                {ICONS.back}
+              </button>
+              <span className="program-back-divider" aria-hidden="true" />
+            </>
           )}
 
           <span className="program-topbar-title" title={greeting}>{greeting}</span>

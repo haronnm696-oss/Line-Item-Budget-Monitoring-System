@@ -1843,10 +1843,21 @@ select.signin-input:disabled{
 .program-shell .program-icon-btn svg{width:18px;height:18px}
 .program-shell .program-icon-btn:hover{background:#FAF7F2;border-color:#DCD3C4}
 .program-shell .program-icon-btn.program-menu-btn{display:none}
-/* "← Back" (RoleShell): an icon button's height and look, wide enough for its word. */
+/* Header Back (RoleShell): a 36px round chevron button, no border at rest,
+   soft gold on hover and focus; focus ring = .program-shell :focus-visible. */
 .program-shell .program-icon-btn.program-back-btn{
-  width:auto;padding:0 13px 0 11px;gap:6px;
-  font-size:13.5px;font-weight:600;white-space:nowrap;
+  width:36px;height:36px;min-width:36px;min-height:36px;
+  border-radius:50%;border-color:transparent;background:transparent;
+  color:var(--brand-dark);
+}
+.program-shell .program-icon-btn.program-back-btn:hover,
+.program-shell .program-icon-btn.program-back-btn:focus-visible{
+  background:var(--gold-soft);border-color:transparent;transform:none;
+}
+/* 1px x 24px line between Back and the greeting, 12px each side (topbar gap 10px + 2px). */
+.program-back-divider{
+  flex:0 0 1px;width:1px;height:24px;margin:0 2px;align-self:center;
+  background:var(--line);
 }
 .program-icon-dot{
   position:absolute;top:9px;right:9px;width:6px;height:6px;border-radius:50%;
@@ -2416,6 +2427,7 @@ select.signin-input:disabled{
 @media (max-width: 900px){
   .program-shell{grid-template-columns:1fr}
   .program-shell .program-icon-btn.program-menu-btn{display:inline-flex}
+  .program-back-divider{display:none}
   .program-shell .program-content{padding:22px 16px 48px}
   .program-shell .program-topbar{padding:10px 14px}
   .program-topbar-date{display:none}
