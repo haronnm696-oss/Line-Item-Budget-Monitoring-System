@@ -82,14 +82,16 @@ class AcademicUnits
      * reporting every field error together, and return the validated data
      * with 'college' and 'department' set to the values to store.
      * $existing (Edit details): when the request has no "college" key the
-     * saved values are left alone.
+     * saved values are left alone (if $required, only while a college is saved).
      *
      * @throws ValidationException
      */
     public static function validateRequest(Request $request, array $rules, array $messages = [], bool $required = true, ?User $existing = null): array
     {
         $values = null;
-        $checkUnits = $existing === null || $request->has('college');
+        $checkUnits = $existing === null
+            || $request->has('college')
+            || ($required && self::clean($existing->college) === null);
         $validator = Validator::make($request->all(), $rules, $messages);
         $validator->after(function ($validator) use ($request, $required, $existing, $checkUnits, &$values) {
             if (! $checkUnits) {
@@ -130,6 +132,7 @@ class AcademicUnits
         $chosen = ['college' => $college, 'department' => $other ? $office : $department];
 
         if ($existing !== null
+            && ($chosen['college'] !== null || ! $required)
             && $chosen['college'] === self::clean($existing->college)
             && $chosen['department'] === self::clean($existing->department)) {
             return [[], $chosen];

@@ -1,14 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ACCOUNT_ROLE_OPTIONS, ALL_ACCOUNT_ROLE_OPTIONS } from '../../lib/roles';
-import { contactNumberCounter, contactNumberError, isEmailFormat } from '../../lib/authValidation';
+import { POSITION_MAX, contactNumberCounter, contactNumberError, isEmailFormat, positionError } from '../../lib/authValidation';
 import ContactNumberInput from '../ContactNumberInput';
 import AcademicUnitFields from '../AcademicUnitFields';
-import { FormLabel } from '../FormField';
+import FormField, { FormLabel } from '../FormField';
 import { academicUnitErrors, academicUnitPayload, unitFormFromUser } from '../../lib/academicUnits';
 import { useAcademicUnits } from '../../lib/useAcademicUnits';
-
-const MSU_EMPLOYEE_ID = /^MSU-\d{5}$/i;
 
 /**
  * "Manage" menu for one person: a real menu button (aria-haspopup="menu",
@@ -189,12 +187,17 @@ function FieldError({ id, message }) {
   return <p className="program-error" id={id}>{message}</p>;
 }
 
+/**
+ * Edit details: name, email, position, college / unit (required, the same
+ * rules as Create account) and contact number (optional). Opens with the
+ * saved values, including the college, department or office name; the
+ * employee ID is not edited here.
+ */
 export function EditDetailsDialog({ user, busy, error, fieldErrors = {}, onSave, onClose }) {
   const [form, setForm] = useState({
     name: user.name ?? '',
     position: user.position ?? '',
     email: user.email ?? '',
-    employee_id: user.employee_id ?? '',
     contact_number: user.contact_number ?? '',
   });
   const [local, setLocal] = useState({});
@@ -205,79 +208,73 @@ export function EditDetailsDialog({ user, busy, error, fieldErrors = {}, onSave,
   const [unitEdit, setUnitEdit] = useState(null);
   const unitForm = unitEdit ?? (units.status === 'ready' ? unitFormFromUser(user, units.data) : null);
 
+  function change(key, value) {
+    setForm({ ...form, [key]: value });
+    setLocal(({ [key]: _cleared, ...rest }) => rest);
+  }
+
   function submit(event) {
     event.preventDefault();
     const next = {};
     const email = form.email.trim().toLowerCase();
-    const employeeId = form.employee_id.trim().toUpperCase();
-    // Existing (legacy) values are accepted as they are; the format rules
-    // apply only when a value is changed. The server checks the same.
+    // An existing (legacy) email is accepted as it is; the format rule
+    // applies only when it is changed. The server checks the same.
     const emailChanged = email !== String(user.email ?? '').trim().toLowerCase();
-    const idChanged = employeeId !== String(user.employee_id ?? '').trim().toUpperCase();
     if (!form.name.trim()) next.name = 'Name is required.';
     if (!email) next.email = 'Email is required.';
     else if (emailChanged && !isEmailFormat(email)) next.email = 'Enter a valid email address.';
-    if (idChanged && !MSU_EMPLOYEE_ID.test(employeeId)) next.employee_id = 'A new employee ID must use the format MSU-00000.';
+    const positionMessage = positionError(form.position);
+    if (positionMessage) next.position = positionMessage;
     // Optional; an unchanged legacy number is kept, a new or changed one must match.
     const contactError = contactNumberError(form.contact_number, { original: user.contact_number ?? '' });
     if (contactError) next.contact_number = contactError;
-    if (unitForm) Object.assign(next, academicUnitErrors(unitForm, units.data, { required: false, original: user }));
+    if (unitForm) Object.assign(next, academicUnitErrors(unitForm, units.data, { original: user }));
+    else next.college = 'The list of colleges and units has not loaded yet.';
     setLocal(next);
     if (Object.keys(next).length) return;
     onSave({
       name: form.name.trim(),
-      position: form.position.trim() || null,
-      email: form.email.trim(),
-      employee_id: form.employee_id.trim() || null,
+      position: form.position.trim(),
+      email,
       contact_number: form.contact_number || null,
-      // Sent only once the list has loaded; otherwise the saved values are left alone.
-      ...(unitForm ? academicUnitPayload(unitForm, units.data) : {}),
+      ...academicUnitPayload(unitForm, units.data),
     });
   }
 
-  const field = (key, label, type = 'text', hint = null, placeholder = undefined, mark = {}) => (
-    <div className="program-field">
-      <FormLabel htmlFor={`pu-edit-${key}`} required={mark.required} optional={mark.optional}>{label}</FormLabel>
+  const textField = (key, label, type = 'text', autoComplete = undefined) => (
+    <FormField id={`pu-edit-${key}`} label={label} required error={errors[key]}>
       <input
         id={`pu-edit-${key}`}
         className="program-input"
         type={type}
         value={form[key]}
-        placeholder={placeholder}
+        autoComplete={autoComplete}
         disabled={busy}
         aria-invalid={Boolean(errors[key]) || undefined}
-        aria-describedby={errors[key] ? `pu-edit-${key}-error` : (hint ? `pu-edit-${key}-hint` : undefined)}
-        onChange={(event) => setForm({ ...form, [key]: event.target.value })}
+        onChange={(event) => change(key, event.target.value)}
       />
-      {hint && !errors[key] && <p className="pu-hint" id={`pu-edit-${key}-hint`}>{hint}</p>}
-      <FieldError id={`pu-edit-${key}-error`} message={errors[key]} />
-    </div>
+    </FormField>
   );
 
   return (
     <Dialog title={`Edit details · ${user.name}`} labelId="pu-edit-title" busy={busy} onClose={onClose}>
       <form onSubmit={submit} noValidate className="pu-form">
         {error && <div className="program-banner error" role="alert">{error}</div>}
-        {field('name', 'Name', 'text', null, undefined, { required: true })}
-        {field('position', 'Position / office', 'text', null, undefined, { optional: true })}
-        {field('email', 'Email', 'email', null, undefined, { required: true })}
-        {field('employee_id', 'Employee ID', 'text', null, 'MSU-00000')}
-        <div className="program-field">
-          <FormLabel htmlFor="pu-edit-contact_number" optional>Contact number</FormLabel>
-          <ContactNumberInput
-            id="pu-edit-contact_number"
+        {textField('name', 'Name', 'text', 'off')}
+        {textField('email', 'Email', 'email', 'off')}
+        <FormField id="pu-edit-position" label="Position" required error={errors.position}>
+          <input
+            id="pu-edit-position"
             className="program-input"
-            value={form.contact_number}
+            value={form.position}
+            maxLength={POSITION_MAX}
+            placeholder="e.g. Instructor I"
+            autoComplete="off"
             disabled={busy}
-            aria-invalid={Boolean(errors.contact_number) || undefined}
-            aria-describedby={errors.contact_number ? 'pu-edit-contact_number-error pu-edit-contact_number-count' : 'pu-edit-contact_number-count'}
-            onValueChange={(value) => setForm({ ...form, contact_number: value })}
+            aria-invalid={Boolean(errors.position) || undefined}
+            onChange={(event) => change('position', event.target.value)}
           />
-          <p className="pu-hint" id="pu-edit-contact_number-count">
-            {contactNumberCounter(form.contact_number)} · 11 digits starting with 09. An unchanged number is kept as it is.
-          </p>
-          <FieldError id="pu-edit-contact_number-error" message={errors.contact_number} />
-        </div>
+        </FormField>
         <AcademicUnitFields
           units={units}
           form={unitForm ?? { college: '', department: '', officeName: '' }}
@@ -286,8 +283,26 @@ export function EditDetailsDialog({ user, busy, error, fieldErrors = {}, onSave,
           disabled={busy}
           idPrefix="pu-edit"
           original={user}
-          required={false}
+          required
         />
+        <FormField
+          id="pu-edit-contact_number"
+          label="Contact number"
+          optional
+          hint={`${contactNumberCounter(form.contact_number)} · 11 digits starting with 09.`}
+          error={errors.contact_number}
+        >
+          {(a11y) => (
+            <ContactNumberInput
+              {...a11y}
+              className="program-input"
+              formatted
+              value={form.contact_number}
+              disabled={busy}
+              onValueChange={(value) => change('contact_number', value)}
+            />
+          )}
+        </FormField>
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>

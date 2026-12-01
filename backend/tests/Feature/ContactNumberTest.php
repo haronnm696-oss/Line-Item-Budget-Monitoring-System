@@ -94,9 +94,9 @@ class ContactNumberTest extends TestCase
     public function test_edit_details_keeps_an_unchanged_legacy_number_and_checks_a_changed_one(): void
     {
         $leader = $this->person('program-leader');
-        $legacy = $this->person('researcher', ['contact_number' => '+63 917 123 4567']);
+        $legacy = $this->person('researcher', ['contact_number' => '+63 917 123 4567', 'college' => 'College of Law']);
         $this->actingAs($leader);
-        $details = fn (array $extra = []) => array_merge(['name' => $legacy->name, 'email' => $legacy->email, 'employee_id' => $legacy->employee_id], $extra);
+        $details = fn (array $extra = []) => array_merge(['name' => $legacy->name, 'email' => $legacy->email, 'position' => 'Staff'], $extra);
 
         // Unchanged legacy number: allowed, kept as it is.
         $this->patchJson("/api/program/users/{$legacy->id}", $details(['contact_number' => '+63 917 123 4567', 'position' => 'Analyst']))->assertOk();

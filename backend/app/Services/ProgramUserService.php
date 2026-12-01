@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Notifications\AccountApprovedNotification;
 use App\Notifications\AccountRejectedNotification;
 use App\Notifications\AccountSetupNotification;
+use App\Notifications\EmailChangedNotification;
 use App\Notifications\ProgramLeaderTransferredNotification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -460,6 +461,10 @@ class ProgramUserService
             'email' => $user->email,
             'employee_id' => $user->employee_id,
             'position' => $user->position,
+            // Edit details opens with these filled in.
+            'college' => $user->college,
+            'department' => $user->department,
+            'contact_number' => $user->contact_number,
             'role' => $slug ? (AuthController::SLUG_TO_CODE[$slug] ?? null) : null,
             'role_slug' => $slug,
             'role_label' => self::ROLE_LABELS[$slug] ?? $user->primaryRole?->name,
@@ -494,23 +499,57 @@ class ProgramUserService
         ];
     }
 
+    public const EMAIL_CHANGED_NOTICE = 'Your LIB sign-in email was changed by the Program Leader.';
+
     /**
-     * Edit name, position/office, email and employee ID. One audit entry with
-     * only the fields that changed.
+     * Edit name, position, email, contact number and college / unit (the
+     * employee ID is not edited here). One audit entry with only the fields
+     * that changed, plus an "email_changed" entry (old and new address) when
+     * the email changed; then a notice to both addresses.
      */
     public function updateDetails(User $user, array $data, User $actor): User
     {
-        return AuditLogger::transaction(function () use ($user, $data, $actor) {
+        $emailChange = null;
+
+        $updated = AuditLogger::transaction(function () use ($user, $data, $actor, &$emailChange) {
             $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
-            $fields = ['name', 'position', 'email', 'employee_id', 'contact_number', 'college', 'department'];
+            $fields = ['name', 'position', 'email', 'contact_number', 'college', 'department'];
             $old = $locked->only($fields);
 
             $locked->update(array_intersect_key($data, array_flip($fields)));
 
             AuditLogger::write('updated', $locked, $old, $locked->fresh()->only($fields), $actor);
 
+            $oldEmail = (string) $old['email'];
+            $newEmail = (string) $locked->email;
+            if (strtolower($oldEmail) !== strtolower($newEmail)) {
+                AuditTrail::record($actor, 'email_changed', $locked, ['email' => $oldEmail], ['email' => $newEmail]);
+                $emailChange = [$oldEmail, $newEmail];
+            }
+
             return $locked->fresh()->load('primaryRole');
         });
+
+        if ($emailChange !== null) {
+            $this->sendEmailChangedNotices($updated, ...$emailChange);
+        }
+
+        return $updated;
+    }
+
+    /** "Your LIB sign-in email was changed" to the old and the new address; failures are logged. */
+    protected function sendEmailChangedNotices(User $user, string $oldEmail, string $newEmail): void
+    {
+        foreach ([$oldEmail, $newEmail] as $address) {
+            try {
+                Notification::route('mail', $address)->notify(new EmailChangedNotification($user->name, $newEmail));
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Email change notice could not be sent.', [
+                    'user_id' => $user->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
     }
 
     /** Sign the person out everywhere (database sessions and API tokens). */

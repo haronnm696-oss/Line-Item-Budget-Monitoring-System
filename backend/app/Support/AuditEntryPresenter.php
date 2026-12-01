@@ -82,6 +82,7 @@ class AuditEntryPresenter
         'activated' => 'Account activated',
         'deactivated' => 'Account deactivated',
         'role_changed' => 'Role changed',
+        'email_changed' => 'Sign-in email changed',
         'program_leader_transferred' => 'Program Leader role transferred',
         'rerouted' => 'Routed past the Project Leader step',
         'Password reset' => 'Password reset',

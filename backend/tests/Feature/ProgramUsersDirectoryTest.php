@@ -159,30 +159,32 @@ class ProgramUsersDirectoryTest extends TestCase
 
     // ---------------------------------------------------- manage actions
 
-    public function test_edit_details_validates_unique_email_and_employee_id_and_logs_one_entry(): void
+    public function test_edit_details_validates_a_unique_email_and_ignores_an_employee_id(): void
     {
         [$person, $other] = AuditLogger::muted(fn () => [
             $this->person('researcher', 'Sittie Dimaporo', 'MSU-11048', 'Research Aide I'),
             $this->person('researcher', 'Other Person', 'MSU-22222'),
         ]);
 
+        // Case-insensitive: the same address in capitals is still taken.
         $this->actingAs($this->leader)
-            ->patchJson("/api/program/users/{$person->id}", ['name' => 'Sittie Dimaporo', 'email' => $other->email, 'employee_id' => 'MSU-22222'])
+            ->patchJson("/api/program/users/{$person->id}", $this->details(['name' => 'Sittie Dimaporo', 'email' => strtoupper($other->email)]))
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['email', 'employee_id']);
+            ->assertJsonValidationErrors(['email' => 'Another account already uses this email.']);
         $this->assertSame(0, AuditTrail::count());
 
         $this->actingAs($this->leader)
-            ->patchJson("/api/program/users/{$person->id}", [
+            ->patchJson("/api/program/users/{$person->id}", $this->details([
                 'name' => 'Sittie A. Dimaporo',
                 'position' => 'Researcher',
-                'email' => ' SITTIE.D@msumain.edu.ph ',
-                'employee_id' => 'msu-11048',
-            ])
+                'email' => $person->email,
+                // No longer edited here: ignored, the saved one is kept.
+                'employee_id' => 'MSU-99999',
+            ]))
             ->assertOk();
 
         $person->refresh();
-        $this->assertSame(['Sittie A. Dimaporo', 'Researcher', 'sittie.d@msumain.edu.ph', 'MSU-11048'], [$person->name, $person->position, $person->email, $person->employee_id]);
+        $this->assertSame(['Sittie A. Dimaporo', 'Researcher', 'MSU-11048', 'College of Law'], [$person->name, $person->position, $person->employee_id, $person->college]);
 
         $entries = AuditTrail::all();
         $this->assertCount(1, $entries, 'exactly one audit entry');
@@ -191,7 +193,118 @@ class ProgramUsersDirectoryTest extends TestCase
         // Which fields were stored, not their order: MySQL's JSON type re-sorts keys.
         $stored = array_keys($entries[0]->new_values);
         sort($stored);
-        $this->assertSame(['email', 'name', 'position'], $stored, 'only changed fields');
+        $this->assertSame(['college', 'name', 'position'], $stored, 'only changed fields');
+    }
+
+    public function test_an_email_change_is_audited_and_both_addresses_get_a_notice(): void
+    {
+        $person = AuditLogger::muted(fn () => $this->person('researcher', 'Sittie Dimaporo', 'MSU-11048', 'Research Aide I'));
+        $oldEmail = $person->email;
+
+        $this->actingAs($this->leader)
+            ->patchJson("/api/program/users/{$person->id}", $this->details(['name' => $person->name, 'email' => ' SITTIE.D@Gmail.com ']))
+            ->assertOk()
+            ->assertJsonPath('user.email', 'sittie.d@gmail.com');
+
+        $entry = AuditTrail::where('action', 'email_changed')->sole();
+        $this->assertSame($this->leader->id, (int) $entry->user_id);
+        $this->assertSame($person->id, (int) $entry->model_id);
+        $this->assertSame(['email' => $oldEmail], $entry->old_values);
+        $this->assertSame(['email' => 'sittie.d@gmail.com'], $entry->new_values);
+
+        $sentTo = [];
+        Notification::assertSentOnDemand(
+            \App\Notifications\EmailChangedNotification::class,
+            function ($notification, $channels, $notifiable) use (&$sentTo) {
+                $sentTo[] = $notifiable->routes['mail'];
+                $this->assertSame(['mail'], $channels);
+                $this->assertContains('Your LIB sign-in email was changed by the Program Leader.', $notification->toMail($notifiable)->introLines);
+
+                return true;
+            }
+        );
+        sort($sentTo);
+        $expected = [$oldEmail, 'sittie.d@gmail.com'];
+        sort($expected);
+        $this->assertSame($expected, $sentTo, 'one notice to the old address and one to the new');
+
+        // Saving again without changing the email: no new entry, no notice.
+        $this->actingAs($this->leader)
+            ->patchJson("/api/program/users/{$person->id}", $this->details(['name' => $person->name, 'email' => 'sittie.d@gmail.com']))
+            ->assertOk();
+        $this->assertSame(1, AuditTrail::where('action', 'email_changed')->count());
+        Notification::assertSentTimes(\App\Notifications\EmailChangedNotification::class, 2);
+    }
+
+    public function test_edit_details_requires_position_with_the_registration_rule(): void
+    {
+        $person = AuditLogger::muted(fn () => $this->person('researcher', 'Faisal Sarip', 'MSU-03327', 'Staff'));
+        $send = fn (array $extra) => $this->actingAs($this->leader)
+            ->patchJson("/api/program/users/{$person->id}", $this->details(['name' => $person->name, 'email' => $person->email] + $extra));
+
+        $send(['position' => ''])->assertStatus(422)->assertJsonPath('errors.position.0', User::POSITION_MESSAGE);
+        $send(['position' => 'x'])->assertStatus(422)->assertJsonPath('errors.position.0', 'Position must be 2 to 100 characters.');
+        $send(['position' => str_repeat('a', 101)])->assertStatus(422)->assertJsonPath('errors.position.0', 'Position must be 2 to 100 characters.');
+        $send(['position' => 'faisal@msumain.edu.ph'])->assertStatus(422)->assertJsonPath('errors.position.0', User::POSITION_MESSAGE);
+        $send(['position' => 'Dean; DROP'])->assertStatus(422)->assertJsonPath('errors.position.0', "Position may use letters, numbers, spaces and . , - ' ( ) / & only.");
+        $send(['position' => 'R&D@Officer'])->assertStatus(422)->assertJsonPath('errors.position.0', User::POSITION_MESSAGE);
+        $this->assertSame('Staff', $person->fresh()->position);
+
+        $send(['position' => 'R&D Officer'])->assertOk();
+        $this->assertSame('R&D Officer', $person->fresh()->position);
+
+        $send(['position' => "Instructor I (Part-time), CNSM/OVCRE"])->assertOk();
+        $this->assertSame('Instructor I (Part-time), CNSM/OVCRE', $person->fresh()->position);
+    }
+
+    public function test_edit_details_requires_a_college_like_registration_and_keeps_saved_values_when_not_sent(): void
+    {
+        $person = AuditLogger::muted(fn () => $this->person('researcher', 'Faisal Sarip', 'MSU-03327', 'Staff'));
+        $base = ['name' => $person->name, 'email' => $person->email, 'position' => 'Staff'];
+        $send = fn (array $extra) => $this->actingAs($this->leader)->patchJson("/api/program/users/{$person->id}", array_merge($base, $extra));
+
+        // Nothing saved yet: required, even when an older client leaves it out.
+        $send([])->assertStatus(422)->assertJsonPath('errors.college.0', 'Select your college or unit.');
+        $send(['college' => ''])->assertStatus(422)->assertJsonPath('errors.college.0', 'Select your college or unit.');
+        $send(['college' => 'College of Engineering'])->assertStatus(422)->assertJsonPath('errors.department.0', 'Select your department.');
+        $send(['college' => 'College of Engineering', 'department' => 'Biology'])
+            ->assertStatus(422)->assertJsonPath('errors.department.0', 'Select a department of the College of Engineering.');
+        $send(['college' => 'Other office / unit'])->assertStatus(422)->assertJsonPath('errors.office_name.0', 'Enter the office or unit name.');
+        $this->assertNull($person->fresh()->college);
+
+        $send(['college' => 'Other office / unit', 'office_name' => 'Office of the Vice Chancellor for Research and Extension'])->assertOk();
+        $this->assertSame(['Other office / unit', 'Office of the Vice Chancellor for Research and Extension'], [$person->fresh()->college, $person->fresh()->department]);
+
+        // Saved: saving without the college fields keeps them.
+        $send(['position' => 'Analyst'])->assertOk();
+        $this->assertSame(['Analyst', 'Other office / unit', 'Office of the Vice Chancellor for Research and Extension'], [$person->fresh()->position, $person->fresh()->college, $person->fresh()->department]);
+
+        // Sent back unchanged (the dialog prefilled them): kept too.
+        $send(['college' => 'Other office / unit', 'office_name' => 'Office of the Vice Chancellor for Research and Extension', 'department' => null])->assertOk();
+        $this->assertSame('Office of the Vice Chancellor for Research and Extension', $person->fresh()->department);
+
+        // Clearing a saved college is refused, not stored.
+        $send(['college' => null, 'department' => null, 'office_name' => null])->assertStatus(422)->assertJsonValidationErrors('college');
+        $this->assertSame('Other office / unit', $person->fresh()->college);
+
+        $send(['college' => 'College of Engineering', 'department' => 'Civil Engineering'])->assertOk();
+        $this->assertSame(['College of Engineering', 'Civil Engineering'], [$person->fresh()->college, $person->fresh()->department]);
+    }
+
+    public function test_the_directory_row_carries_what_edit_details_prefills(): void
+    {
+        $person = AuditLogger::muted(function () {
+            $person = $this->person('researcher', 'Prefill Person', 'MSU-12121', 'Analyst');
+            $person->update(['college' => 'Other office / unit', 'department' => 'OVCRE', 'contact_number' => '09171234567']);
+
+            return $person;
+        });
+
+        $row = collect($this->list()['users'])->firstWhere('id', $person->id);
+        $this->assertSame(
+            ['Analyst', 'Other office / unit', 'OVCRE', '09171234567'],
+            [$row['position'], $row['college'], $row['department'], $row['contact_number']]
+        );
     }
 
     public function test_role_status_and_assignment_actions_each_write_exactly_one_entry(): void
@@ -303,11 +416,11 @@ class ProgramUsersDirectoryTest extends TestCase
 
     // ------------------------------------------ edit details: format rules
 
-    public function test_unchanged_legacy_email_and_employee_id_are_accepted(): void
+    public function test_an_unchanged_legacy_email_and_employee_id_are_kept(): void
     {
         $legacy = AuditLogger::muted(function () {
             $person = $this->person('project-leader', 'Project Leader Demo', 'MSU-DEMO02');
-            $person->update(['email' => 'project.leader@gmail.com']);
+            $person->update(['email' => 'project.leader@gmail.com', 'college' => 'College of Law']);
 
             return $person;
         });
@@ -317,45 +430,36 @@ class ProgramUsersDirectoryTest extends TestCase
                 'name' => 'Project Leader Demo',
                 'position' => 'Project Leader, CNSM',
                 'email' => 'project.leader@gmail.com',
-                'employee_id' => 'msu-demo02',
             ])
             ->assertOk();
 
         $legacy->refresh();
-        $this->assertSame(['project.leader@gmail.com', 'MSU-DEMO02', 'Project Leader, CNSM'], [$legacy->email, $legacy->employee_id, $legacy->position]);
+        $this->assertSame(['project.leader@gmail.com', 'MSU-DEMO02', 'Project Leader, CNSM', 'College of Law'], [$legacy->email, $legacy->employee_id, $legacy->position, $legacy->college]);
         $this->assertSame(['position'], array_keys(AuditTrail::sole()->new_values));
     }
 
-    public function test_a_changed_email_must_be_valid_and_a_changed_employee_id_must_use_the_msu_format(): void
+    public function test_a_changed_email_must_be_valid(): void
     {
         $person = AuditLogger::muted(function () {
             $person = $this->person('researcher', 'Legacy Person', 'MSU-DEMO04');
-            $person->update(['email' => 'legacy@gmail.com']);
+            $person->update(['email' => 'legacy@gmail.com', 'college' => 'College of Law']);
 
             return $person;
         });
 
         $this->actingAs($this->leader)
-            ->patchJson("/api/program/users/{$person->id}", ['name' => 'Legacy Person', 'email' => 'not-an-email', 'employee_id' => 'MSU-DEMO04'])
+            ->patchJson("/api/program/users/{$person->id}", ['name' => 'Legacy Person', 'position' => 'Staff', 'email' => 'not-an-email'])
             ->assertStatus(422)
             ->assertJsonValidationErrors('email')
             ->assertJsonMissingValidationErrors(['employee_id']);
 
-        foreach (['MSU-123', 'EMP-12345', ''] as $badId) {
-            $this->actingAs($this->leader)
-                ->patchJson("/api/program/users/{$person->id}", ['name' => 'Legacy Person', 'email' => 'legacy@gmail.com', 'employee_id' => $badId])
-                ->assertStatus(422)
-                ->assertJsonValidationErrors(['employee_id' => 'A new employee ID must use the format MSU-00000.'])
-                ->assertJsonMissingValidationErrors(['email']);
-        }
-
         $this->actingAs($this->leader)
-            ->patchJson("/api/program/users/{$person->id}", ['name' => 'Legacy Person', 'email' => 'legacy.person@msumain.edu.ph', 'employee_id' => 'msu-12345'])
+            ->patchJson("/api/program/users/{$person->id}", ['name' => 'Legacy Person', 'position' => 'Staff', 'email' => 'legacy.person@msumain.edu.ph'])
             ->assertOk();
 
         $person->refresh();
-        $this->assertSame(['legacy.person@msumain.edu.ph', 'MSU-12345'], [$person->email, $person->employee_id]);
-        $this->assertSame(1, AuditTrail::count());
+        $this->assertSame(['legacy.person@msumain.edu.ph', 'MSU-DEMO04'], [$person->email, $person->employee_id]);
+        $this->assertSame(['updated', 'email_changed'], AuditTrail::orderBy('id')->pluck('action')->all());
     }
 
     // ------------------------------------------- edit project assignments
@@ -507,6 +611,12 @@ class ProgramUsersDirectoryTest extends TestCase
     private function names(array $query): array
     {
         return array_column($this->list($query)['users'], 'name');
+    }
+
+    /** Edit details payload: the required position and college / unit, plus $data. */
+    private function details(array $data): array
+    {
+        return array_merge(['position' => 'Staff', 'college' => 'College of Law'], $data);
     }
 
     private function person(string $slug, string $name, string $employeeId, ?string $position = 'Staff'): User

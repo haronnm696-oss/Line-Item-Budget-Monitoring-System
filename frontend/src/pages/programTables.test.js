@@ -23,6 +23,41 @@ test('Add user has no Employee ID field and sends none', () => {
   assert.match(modal, /'First name, last name, email, position and role are required\.'/);
 });
 
+test('Edit details: no Employee ID; Position and College or unit are required like Create account', () => {
+  const manage = source('../components/program/ProgramUserManage.jsx');
+  const dialog = manage.slice(manage.indexOf('export function EditDetailsDialog'), manage.indexOf('export function ChangeRoleDialog'));
+  assert.doesNotMatch(dialog, /Employee ID|employee_id|MSU-00000/);
+  assert.doesNotMatch(manage, /MSU_EMPLOYEE_ID/);
+  // Shared FormField with the required marker; "Position", not "Position / office".
+  assert.match(dialog, /<FormField id="pu-edit-position" label="Position" required error=\{errors\.position\}>/);
+  assert.doesNotMatch(dialog, /Position \/ office/);
+  assert.match(dialog, /const positionMessage = positionError\(form\.position\);/);
+  // Shared AcademicUnitFields, required, with the same rule (no `required: false`).
+  assert.match(dialog, /<AcademicUnitFields[\s\S]*?original=\{user\}\s*required\s*\/>/);
+  assert.match(dialog, /academicUnitErrors\(unitForm, units\.data, \{ original: user \}\)/);
+  assert.doesNotMatch(dialog, /required: false|required=\{false\}/);
+  // Contact number: optional, prefilled and formatted; no "kept as it is" hint.
+  assert.match(dialog, /contact_number: user\.contact_number \?\? ''/);
+  assert.match(dialog, /label="Contact number"\s*optional/);
+  assert.match(dialog, /<ContactNumberInput[\s\S]*?formatted[\s\S]*?\/>/);
+  assert.doesNotMatch(dialog, /unchanged number is kept/);
+});
+
+test('Edit details opens with the saved college / office name: the directory rows carry them', () => {
+  const service = readFileSync(new URL('../../../backend/app/Services/ProgramUserService.php', import.meta.url), 'utf8');
+  const row = service.slice(service.indexOf('protected function directoryRow'), service.indexOf("'assignments' =>", service.indexOf('protected function directoryRow')));
+  for (const key of ['college', 'department', 'contact_number', 'position']) {
+    assert.match(row, new RegExp(`'${key}' => \\$user->${key},`), key);
+  }
+  // The dialog starts from those saved values.
+  const manage = source('../components/program/ProgramUserManage.jsx');
+  assert.match(manage, /unitFormFromUser\(user, units\.data\)/);
+});
+
+test('Policy no longer lists the employee ID as collected data', () => {
+  assert.doesNotMatch(source('./Policy.jsx'), /employee ID/i);
+});
+
 test('Projects table: the last column is "Actions" (the pending link and the row menu)', () => {
   const page = source('./program/ProgramProjects.jsx');
   assert.match(page, /<th className="pp-num">Actions<\/th>/);

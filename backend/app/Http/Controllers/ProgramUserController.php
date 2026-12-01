@@ -116,40 +116,33 @@ class ProgramUserController extends Controller
 
     public function updateDetails(Request $request, User $user)
     {
+        // The employee ID is no longer edited here: one sent anyway is ignored
+        // (the column and saved values stay).
         $request->merge([
             'email' => strtolower(trim((string) $request->input('email'))),
-            'employee_id' => strtoupper(trim((string) $request->input('employee_id'))) ?: null,
             'name' => trim((string) $request->input('name')),
             'position' => trim((string) $request->input('position')) ?: null,
         ] + ($request->has('contact_number') ? ['contact_number' => trim((string) $request->input('contact_number')) ?: null] : []));
 
         abort_if($user->role_id === null, 422, 'Pending registrations are reviewed above, not edited here.');
 
-        // Legacy values (e.g. "MSU-DEMO01") are kept as they are; the format
-        // rules apply only to a value that is changed.
-        $idChanged = $request->input('employee_id') !== (strtoupper(trim((string) $user->employee_id)) ?: null);
-        // Same for the contact number: a saved number that does not match is
-        // kept only while unchanged; a new or changed one must match.
+        // A saved contact number that does not match is kept only while
+        // unchanged; a new or changed one must match.
         $contactChanged = $request->input('contact_number') !== (trim((string) $user->contact_number) ?: null);
 
-        // College / department only when the form sends them; a saved pair not
-        // in the list is kept while unchanged (AcademicUnits::check).
+        // Position and college / unit: required, same rules as Create account.
+        // College fields not sent: the saved ones are kept (an older client);
+        // a saved pair not in the list is kept while unchanged (AcademicUnits::check).
+        // Email uniqueness is case-insensitive: emails are stored lowercase.
         $data = AcademicUnits::validateRequest($request, [
             'name' => ['required', 'string', 'max:255'],
-            'position' => ['nullable', 'string', 'max:255'],
+            'position' => User::positionRules(),
             'email' => ['required', 'email:rfc', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'employee_id' => array_merge(
-                [$idChanged ? 'required' : 'nullable', 'string', 'max:50', Rule::unique('users', 'employee_id')->ignore($user->id)],
-                $idChanged ? ['regex:/^MSU-\d{5}$/'] : []
-            ),
             // Optional; sent by the Edit details form (absent = left as it is).
             'contact_number' => $contactChanged ? array_merge(['sometimes'], User::contactNumberRules()) : ['sometimes', 'nullable', 'string', 'max:50'],
-        ], User::contactNumberMessages() + [
+        ], User::contactNumberMessages() + User::positionMessages() + [
             'email.unique' => 'Another account already uses this email.',
-            'employee_id.unique' => 'Another account already uses this employee ID.',
-            'employee_id.required' => 'A new employee ID must use the format MSU-00000.',
-            'employee_id.regex' => 'A new employee ID must use the format MSU-00000.',
-        ], required: false, existing: $user);
+        ], required: true, existing: $user);
 
         $user = $this->users->updateDetails($user, $data, $request->user());
 

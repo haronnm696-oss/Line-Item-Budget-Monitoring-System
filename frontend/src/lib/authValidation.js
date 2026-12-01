@@ -34,6 +34,17 @@ export function isValidContactNumber(value) {
   return CONTACT_NUMBER_RE.test(String(value ?? ''));
 }
 
+/**
+ * Display form of a contact number: "09171234567" → "0917 123 4567" (also
+ * while typing: "0917 12"). A saved value that is not all digits (an older
+ * "+63 917 …") is shown as it is. The stored value stays digits only.
+ */
+export function formatContactNumber(value) {
+  const text = String(value ?? '');
+  if (!/^\d+$/.test(text)) return text;
+  return [text.slice(0, 4), text.slice(4, 7), text.slice(7)].filter(Boolean).join(' ');
+}
+
 /** "7/11" under the field. */
 export function contactNumberCounter(value) {
   return `${String(value ?? '').length}/${CONTACT_NUMBER_LENGTH}`;
@@ -51,19 +62,19 @@ export function contactNumberError(value, { required = false, original } = {}) {
   return isValidContactNumber(text) ? '' : CONTACT_NUMBER_MESSAGE;
 }
 
-// Job position (Create account): 2-100 characters of letters, numbers,
-// spaces and . , - ' ( ) / only, never an email address. Same rule and
-// messages as the backend (User::positionRules).
+// Job position (Create account, Add user, Edit details): 2-100 characters of
+// letters, numbers, spaces and . , - ' ( ) / & only ("R&D Officer"), never an
+// email address. Same rule and messages as the backend (User::positionRules).
 export const POSITION_MAX = 100;
 export const POSITION_MESSAGE = 'Enter your job position, e.g. Instructor I';
-const POSITION_RE = /^[\p{L}\p{M}\p{N} .,\-'()/]+$/u;
+const POSITION_RE = /^[\p{L}\p{M}\p{N} .,\-'()/&]+$/u;
 
 /** '' when valid, else the message. */
 export function positionError(value) {
   const text = String(value ?? '').trim();
   if (!text || text.includes('@')) return POSITION_MESSAGE;
   if (text.length < 2 || text.length > POSITION_MAX) return 'Position must be 2 to 100 characters.';
-  return POSITION_RE.test(text) ? '' : "Position may use letters, numbers, spaces and . , - ' ( ) / only.";
+  return POSITION_RE.test(text) ? '' : "Position may use letters, numbers, spaces and . , - ' ( ) / & only.";
 }
 
 export function isValidLoginEmail(value) {
