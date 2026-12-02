@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Http\Controllers\DocumentController;
 use App\Models\ApprovalRequest;
 use App\Models\LibCategory;
+use App\Models\Liquidation;
 use App\Models\Project;
 use App\Models\ProjectTranche;
 use App\Models\User;
@@ -146,8 +147,8 @@ class BudgetRequestService
 
         $attributes = match ($approval->type) {
             'disbursement' => $this->fundRelease($project, $data),
-            'budget_realignment' => $this->realignment($project, $data),
-            'liquidation' => $this->liquidation($project, $data, $files, $kept),
+            'budget_realignment' => $this->realignment($project, $data, $approval->id),
+            'liquidation' => $this->liquidation($project, $data, $files, $kept, $approval),
         };
 
         $removed = AuditLogger::transaction(function () use ($approval, $data, $files, $remove, $actor, $attributes) {
@@ -234,7 +235,8 @@ class BudgetRequestService
         ];
     }
 
-    private function realignment(Project $project, array $data): array
+    /** $exceptId: the request being resubmitted (its own amount is not held twice). */
+    private function realignment(Project $project, array $data, ?int $exceptId = null): array
     {
         $from = LibCategory::query()->where('project_id', $project->id)->find($data['from_lib_category_id'] ?? 0);
         $to = LibCategory::query()->where('project_id', $project->id)->find($data['to_lib_category_id'] ?? 0);
@@ -250,12 +252,16 @@ class BudgetRequestService
         // share, or counterpart to counterpart.
         $source = ProjectFinancialService::source($data['funding_source'] ?? null);
         $balance = $this->financials->sourceBalance($project, $from->id, $source);
-        $available = $balance['available'] ?? 0.0;
+        // Other pending realignments out of the same line item and source
+        // already claim part of it.
+        $held = self::pendingRealignmentTotal($project, $from->id, $source, $exceptId);
+        $available = round(($balance['available'] ?? 0.0) - $held, 2);
         if ($amount > $available) {
             $labels = ProjectFinancialService::sourceLabels($project);
             $share = ! ($balance['has_counterpart'] ?? false) ? '' : ' (' . ($source === LibCategory::SOURCE_COUNTERPART ? $labels['implementing_agency'] . ' counterpart' : $labels['funder'] . ' share') . ')';
+            $pending = $held > 0 ? ', after ₱' . number_format($held, 2) . ' held by other pending realignment requests' : '';
             throw ValidationException::withMessages([
-                'amount' => ['The source line item has only ₱' . number_format($available, 2) . ' available' . $share . '.'],
+                'amount' => ['The source line item has only ₱' . number_format(max($available, 0), 2) . ' available' . $share . $pending . '.'],
             ]);
         }
 
@@ -271,7 +277,11 @@ class BudgetRequestService
         ];
     }
 
-    private function liquidation(Project $project, array $data, array $files, int $keptDocuments = 0): array
+    /**
+     * $current: the request being resubmitted (it does not count as another
+     * liquidation of its own release).
+     */
+    private function liquidation(Project $project, array $data, array $files, int $keptDocuments = 0, ?ApprovalRequest $current = null): array
     {
         if ($files === [] && $keptDocuments === 0) {
             throw ValidationException::withMessages(['files' => ['Attach at least one supporting document.']]);
@@ -282,15 +292,82 @@ class BudgetRequestService
         if (! $trancheId && ProjectTranche::query()->where('project_id', $project->id)->where('status', 'released')->exists()) {
             throw ValidationException::withMessages(['project_tranche_id' => [self::LIQUIDATION_RELEASE_REQUIRED]]);
         }
-        if ($trancheId && ! ProjectTranche::query()->where('project_id', $project->id)->whereKey($trancheId)->exists()) {
-            throw ValidationException::withMessages(['project_tranche_id' => ['Choose a release of this project.']]);
+        $amount = round((float) $data['amount'], 2);
+
+        if ($trancheId) {
+            $tranche = ProjectTranche::query()->where('project_id', $project->id)->find($trancheId);
+            if (! $tranche) {
+                throw ValidationException::withMessages(['project_tranche_id' => ['Choose a release of this project.']]);
+            }
+            // Only money that was actually released can be liquidated.
+            if ($tranche->status !== 'released') {
+                throw ValidationException::withMessages(['project_tranche_id' => [
+                    $tranche->releaseLabel() . ' has not been released yet; only a released release can be liquidated.',
+                ]]);
+            }
+            if ($this->hasOpenLiquidation($tranche, $current)) {
+                throw ValidationException::withMessages(['project_tranche_id' => [
+                    $tranche->releaseLabel() . ' already has a pending or approved liquidation.',
+                ]]);
+            }
+            if ($amount > round((float) $tranche->amount, 2)) {
+                throw ValidationException::withMessages(['amount' => [
+                    'The liquidation amount cannot be more than ' . $tranche->releaseLabel() . ' (₱' . number_format((float) $tranche->amount, 2) . ').',
+                ]]);
+            }
         }
 
         return [
             'project_tranche_id' => $trancheId,
             'title' => trim((string) ($data['title'] ?? '')) ?: 'Liquidation',
-            'amount' => round((float) $data['amount'], 2),
+            'amount' => $amount,
         ];
+    }
+
+    /**
+     * A pending or approved liquidation of this release: a liquidation
+     * request, or a liquidation record. Returned and withdrawn ones do not
+     * count, nor does $current (and its own liquidation record).
+     */
+    private function hasOpenLiquidation(ProjectTranche $tranche, ?ApprovalRequest $current): bool
+    {
+        $request = ApprovalRequest::query()
+            ->where('type', 'liquidation')
+            ->where('project_tranche_id', $tranche->id)
+            ->whereIn('status', ['pending', 'approved'])
+            ->when($current, fn ($q) => $q->whereKeyNot($current->id))
+            ->exists();
+        if ($request) {
+            return true;
+        }
+
+        return Liquidation::query()
+            ->where('project_tranche_id', $tranche->id)
+            ->whereIn('status', ['pending', 'approved'])
+            ->when($current?->liquidation_id, fn ($q, $id) => $q->whereKeyNot($id))
+            ->exists();
+    }
+
+    /**
+     * Money held by pending realignment requests out of one line item and
+     * funding source (older requests without a source moved funder money).
+     * $exceptId is left out.
+     */
+    public static function pendingRealignmentTotal(Project $project, int $fromId, string $source, ?int $exceptId = null): float
+    {
+        return round((float) ApprovalRequest::query()
+            ->where('project_id', $project->id)
+            ->where('type', 'budget_realignment')
+            ->where('status', 'pending')
+            ->when($exceptId, fn ($q) => $q->whereKeyNot($exceptId))
+            ->get(['id', 'payload', 'amount'])
+            ->filter(function (ApprovalRequest $request) use ($fromId, $source) {
+                $payload = $request->payload ?? [];
+
+                return (int) ($payload['from_lib_category_id'] ?? 0) === $fromId
+                    && ProjectFinancialService::source($payload['funding_source'] ?? null) === $source;
+            })
+            ->sum(fn (ApprovalRequest $request) => (float) (($request->payload ?? [])['amount'] ?? $request->amount ?? 0)), 2);
     }
 
     // ---------------------------------------------------------------- helpers

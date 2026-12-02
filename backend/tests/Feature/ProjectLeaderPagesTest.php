@@ -334,11 +334,16 @@ class ProjectLeaderPagesTest extends TestCase
 
         // Two requests decided by the Program Leader: 2 unseen until My requests is opened.
         $ids = [];
-        foreach (['Supplies top-up', 'Field travel'] as $title) {
+        // A release takes one open liquidation at a time: a second released release for the second one.
+        $releases = [
+            \App\Models\ProjectTranche::where('project_id', $this->project->id)->where('status', 'released')->value('id'),
+            $this->releaseFunds(null, 1000)->id,
+        ];
+        foreach (['Supplies top-up', 'Field travel'] as $i => $title) {
             $ids[] = $this->postJson("/api/projects/{$this->project->id}/budget-requests", [
                 'type' => 'liquidation', 'title' => $title, 'amount' => 1000, 'justification' => 'Liquidate the first tranche.',
                 // Funds are released (setUp), so a liquidation names its release.
-                'project_tranche_id' => \App\Models\ProjectTranche::where('project_id', $this->project->id)->where('status', 'released')->value('id'),
+                'project_tranche_id' => $releases[$i],
                 'files' => [UploadedFile::fake()->create('l.pdf', 20, 'application/pdf')],
             ], ['Accept' => 'application/json'])->assertCreated()->json('budget_request.id');
         }
