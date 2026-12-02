@@ -63,7 +63,34 @@ class ProjectLifecycleService
         return 'This project is ' . strtolower(Project::statusLabel($status)) . '; no new spending can be recorded.';
     }
 
-    /** 422 unless $date lies within the project period (start to the current end date). */
+    /**
+     * 422 when the project is Terminated and $date is after the termination
+     * date: spending submitted before the termination may still be approved,
+     * verified or decided by the Program Leader, but only when it is dated
+     * up to the termination. Returning or rejecting is never checked here.
+     * For a payroll batch, pass the first day of its last month (every
+     * month of the batch must be up to the termination month).
+     */
+    public function requireBeforeTermination(Project $project, $date, string $field): void
+    {
+        $fresh = Project::query()->whereKey($project->id)->first() ?? $project;
+        if ($fresh->lifecycleStatus() !== Project::STATUS_TERMINATED || ! $fresh->terminated_at || ! $date) {
+            return;
+        }
+        if (Carbon::parse($date)->startOfDay()->gt($fresh->terminated_at->copy()->startOfDay())) {
+            throw ValidationException::withMessages([$field => [self::afterTerminationMessage($fresh)]]);
+        }
+    }
+
+    public static function afterTerminationMessage(Project $project): string
+    {
+        return 'This project was terminated on ' . $project->terminated_at->format('M j, Y') . '; spending dated after that cannot be approved or verified.';
+    }
+
+    /**
+     * 422 unless $date lies within the project period: start to the current
+     * end date, or to the termination date once the project is Terminated.
+     */
     public function requireWithinPeriod(Project $project, $date, string $field = 'expense_date'): void
     {
         if (! $date) {
@@ -71,7 +98,9 @@ class ProjectLifecycleService
         }
         $day = Carbon::parse($date)->startOfDay();
         $start = $project->start_date;
-        $end = $project->currentEndDate();
+        $end = $project->lifecycleStatus() === Project::STATUS_TERMINATED && $project->terminated_at
+            ? $project->terminated_at
+            : $project->currentEndDate();
         if (($start && $day->lt($start)) || ($end && $day->gt($end))) {
             throw ValidationException::withMessages([$field => [
                 'The date must be within the project period (' . ($start?->format('M j, Y') ?? '—') . ' to ' . ($end?->format('M j, Y') ?? '—') . ').',

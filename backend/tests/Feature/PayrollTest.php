@@ -409,24 +409,30 @@ class PayrollTest extends TestCase
     public function test_rows_are_edited_only_while_the_batch_is_draft_or_returned(): void
     {
         $payroll = $this->onePayroll();
+        $otherPs = AuditLogger::muted(fn () => LibCategory::create([
+            'project_id' => $this->project->id, 'category_type' => 'PS',
+            'line_item_name' => 'Honoraria of consultants', 'allocated_amount' => 900000,
+        ]));
         $audit = AuditTrail::count();
 
+        // Only the PS line item changes; the honorarium stays the Special Order's.
         $this->actingAs($this->assistant)
-            ->patchJson("/api/payroll/{$payroll->id}", ['basic_rate' => 31000])
+            ->patchJson("/api/payroll/{$payroll->id}", ['lib_category_id' => $otherPs->id])
             ->assertOk()
-            ->assertJsonPath('payroll.gross', 31000)
-            ->assertJsonPath('payroll.net', 31000);
+            ->assertJsonPath('payroll.gross', 30000)
+            ->assertJsonPath('payroll.net', 30000);
         $this->assertSame($audit + 1, AuditTrail::count());
+        $this->assertSame((int) $otherPs->id, (int) $payroll->fresh()->lib_category_id);
 
         $batch = $this->batch();
         $this->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-        $this->patchJson("/api/payroll/{$payroll->id}", ['basic_rate' => 5])
+        $this->patchJson("/api/payroll/{$payroll->id}", ['lib_category_id' => $this->ps->id])
             ->assertStatus(422)
             ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be edited while it is submitted.');
 
         // Returned: editable again.
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/return", ['reason' => 'Check the honorarium.'])->assertOk();
-        $this->actingAs($this->assistant)->patchJson("/api/payroll/{$payroll->id}", ['basic_rate' => 30500])->assertOk();
+        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/return", ['reason' => 'Check the line item.'])->assertOk();
+        $this->actingAs($this->assistant)->patchJson("/api/payroll/{$payroll->id}", ['lib_category_id' => $this->ps->id])->assertOk();
     }
 
     // ------------------------------------------------------------ batch workflow

@@ -81,7 +81,8 @@
  *   POST   /api/projects/:id/payroll          -> { month, to?, lib_category_id (PS) } create + compute the period (RA / FIN);
  *          422 errors.period when it overlaps another batch
  *   POST   /api/projects/:id/payroll/compute  -> { month } recompute the draft / returned batch covering it (RA / FIN)
- *   PATCH  /api/payroll/:id                   -> { basic_rate?, lib_category_id? } while the batch is draft / returned
+ *   PATCH  /api/payroll/:id                   -> { lib_category_id? } while the batch is draft / returned
+ *          (basic_rate is refused: the honorarium comes from the Special Order)
  *   POST   /api/payroll-batches/:id/submit | endorse | return { reason } | verify | reject { reason }
  *          (the whole period at once; submit refused while batch.needs_recompute)
  *   Documents: GET/POST /api/payroll-batches/:id/documents (document_type payroll_file | other)

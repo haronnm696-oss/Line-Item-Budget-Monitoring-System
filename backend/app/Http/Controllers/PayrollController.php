@@ -83,16 +83,22 @@ class PayrollController extends Controller
         ] + $this->run($project, $batch->periodStart(), $batch->periodEnd()));
     }
 
-    /** PATCH /api/payroll/{payroll} { basic_rate?, lib_category_id? } — no allowance: honoraria have none. */
+    /**
+     * PATCH /api/payroll/{payroll} { lib_category_id? } — the PS line item
+     * only. The honorarium comes from the Special Order (basic_rate is
+     * refused) and honoraria have no allowance.
+     */
     public function update(Request $request, Payroll $payroll)
     {
         $data = $request->validate([
-            'basic_rate' => array_merge(['sometimes', 'gt:0'], MoneyInput::RULES),
+            // The honorarium always comes from the Special Order (personnel record).
+            'basic_rate' => ['prohibited'],
             'allowance' => ['prohibited'],
             'lib_category_id' => ['sometimes', 'integer', $this->psLineItem($payroll->project)],
         ], [
             'lib_category_id.exists' => 'Choose a Personal Services (PS) line item of this project.',
             'allowance.prohibited' => 'Project honoraria have no allowance.',
+            'basic_rate.prohibited' => 'The honorarium comes from the Special Order. Ask the Program Leader to correct the personnel record, then recompute the payroll.',
         ]);
 
         return response()->json(['message' => 'Payroll updated.', 'payroll' => $this->row($this->payroll->update($payroll, $data, $request->user()))]);
@@ -188,6 +194,7 @@ class PayrollController extends Controller
     {
         $batch->loadMissing(['preparedBy', 'submittedBy', 'plReviewedBy', 'verifiedBy']);
         $person = fn ($user) => $user ? ['id' => $user->id, 'name' => $user->name] : null;
+        $recompute = $this->payroll->recomputeReason($batch);
 
         return [
             'id' => $batch->id,
@@ -197,8 +204,10 @@ class PayrollController extends Controller
             'workflow_status' => $batch->workflow_status,
             'workflow_label' => PayrollService::LABELS[$batch->workflow_status] ?? $batch->workflow_status,
             'editable' => $batch->isEditable(),
-            // A draft / returned batch still carrying old allowances or deductions.
-            'needs_recompute' => $this->payroll->needsRecompute($batch),
+            // A draft / returned batch with old allowances or deductions, or
+            // amounts that differ from the Special Order (submit is refused).
+            'needs_recompute' => $recompute !== null,
+            'needs_recompute_message' => $recompute,
             // Line items this draft / returned batch would overspend (submit is refused while any).
             'over_balance' => $batch->isEditable() ? $this->payroll->overBalance($batch, false) : [],
             // Self-pay escalation to the Program Leader: 'approve' / 'verify' step, or null.

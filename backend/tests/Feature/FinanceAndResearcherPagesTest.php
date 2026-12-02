@@ -295,7 +295,7 @@ class FinanceAndResearcherPagesTest extends TestCase
             ['delete', "/api/documents/{$document->id}", []],
             ['post', "/api/projects/{$p}/payroll", ['month' => '2026-12', 'lib_category_id' => $this->ps->id]],
             ['post', "/api/projects/{$p}/payroll/compute", ['month' => '2026-11']],
-            ['patch', "/api/payroll/{$payrollRow->id}", ['basic_rate' => 1]],
+            ['patch', "/api/payroll/{$payrollRow->id}", ['lib_category_id' => $this->ps->id]],
             ['post', "/api/payroll-batches/{$batch->id}/endorse", []],
             ['post', "/api/payroll-batches/{$batch->id}/return", ['reason' => 'x']],
             ['post', "/api/payroll-batches/{$batch->id}/verify", []],

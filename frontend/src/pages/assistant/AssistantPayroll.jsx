@@ -27,8 +27,6 @@ import { peso } from '../../components/money';
 import { NoReleaseHint, ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 import PersonnelSection from '../../components/personnel/PersonnelSection';
-import MoneyInput from '../../components/MoneyInput';
-import { moneyNumber, moneyText, parseMoney } from '../../lib/moneyInput';
 import { MONTH_BOUNDS, MONTH_MAX, inDateRange } from '../../lib/dateRange';
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -42,7 +40,9 @@ const MONTH_OK = { test: (value) => MONTH_RE.test(value) && inDateRange(value) }
  * appointment is effective in the period, e.g. "(8,800 x 3 months) =
  * 26,400.00". Project honoraria have no deductions and no allowances, so
  * net = gross. Review the rows, upload the payroll file and submit; edit and
- * resubmit when it is returned. Nothing is computed here.
+ * resubmit when it is returned. Nothing is computed here. The honorarium
+ * always comes from the Special Order (read-only here); a row's PS line item
+ * is the only thing that can be changed.
  */
 export default function AssistantPayroll() {
   const { user } = useAuth();
@@ -85,6 +85,10 @@ export default function AssistantPayroll() {
   const zeroPay = notIncluded.filter((person) => person.reason === 'zero');
   const legacy = Boolean(run?.legacy_amounts);
   const needsRecompute = Boolean(batch?.needs_recompute);
+  // The server says why (old deductions / allowances, or amounts that differ from the Special Order).
+  const recomputeText = batch?.needs_recompute_message || 'Recompute this payroll before submitting.';
+  // Only the PS line item of a row can change, so editing is offered when there is a choice.
+  const canChangeLine = editable && psItems.length > 1;
   // Line items this batch would overspend: submit is refused until it fits.
   const overBalance = Array.isArray(batch?.over_balance) ? batch.over_balance : [];
 
@@ -195,7 +199,12 @@ export default function AssistantPayroll() {
 
               {needsRecompute && (
                 <div className="program-banner error" role="alert">
-                  <b><span aria-hidden="true">⚠</span> Recompute this payroll before submitting.</b> It was computed with deductions or allowances, which project honoraria do not have.
+                  <b><span aria-hidden="true">⚠</span> {recomputeText}</b>
+                  {editable && (
+                    <div>
+                      <button type="button" className="program-btn" disabled={busy !== null} onClick={recompute}>{busy === 'compute' ? 'Computing…' : 'Recompute'}</button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -276,11 +285,12 @@ export default function AssistantPayroll() {
                         <thead>
                           <tr>
                             <th scope="col">Name</th>
+                            <th scope="col" className="num">Monthly honorarium</th>
                             <th scope="col">Computation</th>
                             <th scope="col" className="num">Gross</th>
                             {legacy && <th scope="col" className="num">Recorded deductions</th>}
                             <th scope="col" className="num">Net</th>
-                            {editable && <th scope="col"><span className="pa-sr-only">Actions</span></th>}
+                            {canChangeLine && <th scope="col"><span className="pa-sr-only">Actions</span></th>}
                           </tr>
                         </thead>
                         <tbody>
@@ -290,12 +300,16 @@ export default function AssistantPayroll() {
                                 <div className="project-name">{row.name}</div>
                                 <div className="project-code">{[row.position, row.category].filter(Boolean).join(' · ')}</div>
                               </td>
+                              <td className="num">
+                                <div>{peso(row.basic)}</div>
+                                <div className="project-code">From the Special Order</div>
+                              </td>
                               <td>{row.computation}</td>
                               <td className="num">{peso(row.gross)}</td>
                               {legacy && <td className="num">{peso(row.recorded_deductions)}</td>}
                               <td className="num ld-amount">{peso(row.net)}</td>
-                              {editable && (
-                                <td><button type="button" className="program-btn sm" onClick={() => setEditingRow(row)}>Edit</button></td>
+                              {canChangeLine && (
+                                <td><button type="button" className="program-btn sm" onClick={() => setEditingRow(row)} aria-label={`Change the PS line item of ${row.name}`}>Line item</button></td>
                               )}
                             </tr>
                           ))}
@@ -304,6 +318,9 @@ export default function AssistantPayroll() {
                     </div>
                     {legacy && (
                       <p className="ld-muted">Recorded before deductions and allowances were removed; a verified payroll stays as recorded.</p>
+                    )}
+                    {editable && (
+                      <p className="ld-hint">The honorarium comes from the Special Order. If it is wrong, ask the Program Leader to correct the personnel record, then recompute.</p>
                     )}
 
                     {editable && (
@@ -356,7 +373,7 @@ export default function AssistantPayroll() {
 
       {actions.dialog}
       {editingRow && (
-        <RowDialog row={editingRow} onClose={() => setEditingRow(null)} onDone={(text) => { setEditingRow(null); actions.setFeedback({ tone: 'ok', text }); reload(); }} />
+        <RowDialog row={editingRow} psItems={psItems} onClose={() => setEditingRow(null)} onDone={(text) => { setEditingRow(null); actions.setFeedback({ tone: 'ok', text }); reload(); }} />
       )}
     </div>
   );
@@ -395,24 +412,28 @@ function OwnDocuments({ docs, onRemoved, onError }) {
   );
 }
 
-/** Edit one row's monthly honorarium; the server recomputes honorarium x months (net = gross). */
-function RowDialog({ row, onClose, onDone }) {
-  const [basic, setBasic] = useState(moneyText(row.basic));
+/**
+ * Change one row's PS line item. The honorarium is shown read-only: it comes
+ * from the Special Order (the server refuses any other amount).
+ */
+function RowDialog({ row, psItems, onClose, onDone }) {
+  const [line, setLine] = useState(String(row.lib_category_id ?? psItems[0]?.id ?? ''));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const months = Number(row.months) || 1;
 
   async function save(event) {
     event.preventDefault();
-    if (parseMoney(basic).error || !(moneyNumber(basic) > 0)) {
-      setError(parseMoney(basic).error ?? 'Enter a monthly honorarium above zero.');
+    if (!line) {
+      setError('Choose a Personal Services (PS) line item.');
       return;
     }
     setBusy(true);
     setError('');
     try {
-      await apiWrite('patch', ENDPOINTS.payrollEntry(row.id), { basic_rate: moneyNumber(basic) });
-      onDone(`Updated ${row.name}'s payroll row; the amount was recomputed (honorarium x ${months} ${months === 1 ? 'month' : 'months'}).`);
+      await apiWrite('patch', ENDPOINTS.payrollEntry(row.id), { lib_category_id: Number(line) });
+      const name = psItems.find((item) => String(item.id) === line)?.name ?? 'the chosen line item';
+      onDone(`${row.name}'s payroll row is now charged to ${name}.`);
     } catch (failure) {
       setError(errorText(failure, 'Could not save. Please try again.'));
       setBusy(false);
@@ -424,21 +445,28 @@ function RowDialog({ row, onClose, onDone }) {
       <form className="program-modal" role="dialog" aria-modal="true" aria-labelledby="ra-row-title" onClick={(event) => event.stopPropagation()} onSubmit={save} noValidate>
         <div className="program-modal-head">
           <div>
-            <div className="program-modal-title" id="ra-row-title">Edit payroll row</div>
+            <div className="program-modal-title" id="ra-row-title">Change PS line item</div>
             <div className="program-card-sub">{row.name}{row.position ? ` · ${row.position}` : ''} · {row.computation}</div>
           </div>
           <button type="button" className="program-icon-btn" onClick={onClose} aria-label="Close" disabled={busy}>×</button>
         </div>
         <div className="program-form-grid">
           <div className="program-field">
-            <FormLabel htmlFor="ra-row-basic" required>Monthly honorarium (₱), for {months} {months === 1 ? 'month' : 'months'}</FormLabel>
-            <MoneyInput id="ra-row-basic" value={basic} onChange={(event) => setBasic(event.target.value)} disabled={busy} />
+            <span className="program-label">Monthly honorarium, for {months} {months === 1 ? 'month' : 'months'}</span>
+            <div><b>{peso(row.basic)}</b></div>
+            <p className="ld-hint">From the Special Order</p>
+          </div>
+          <div className="program-field">
+            <FormLabel htmlFor="ra-row-line" required>PS line item</FormLabel>
+            <select id="ra-row-line" className="program-select" value={line} onChange={(event) => setLine(event.target.value)} disabled={busy}>
+              {psItems.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
           </div>
         </div>
         {error && <div className="field-err" role="alert">{error}</div>}
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
-          <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save and recompute'}</button>
+          <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
         </div>
       </form>
     </div>

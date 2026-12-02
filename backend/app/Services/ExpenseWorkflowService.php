@@ -378,6 +378,7 @@ class ExpenseWorkflowService
         $this->requireRole($expense->project, $actor, ['project-leader'], 'Only the Project Leader of this project can approve expenses.');
         $this->requireNotMaker($expense, $actor, 'You cannot approve or return an expense you recorded.');
         $this->requireState($expense, ['submitted'], 'approved');
+        app(ProjectLifecycleService::class)->requireBeforeTermination($expense->project, $expense->expense_date, 'expense_date');
 
         $expense = AuditLogger::transaction(function () use ($expense, $actor) {
             // Checked again under the project lock: a race may not pass the released total.
@@ -421,6 +422,7 @@ class ExpenseWorkflowService
         $this->requireNotMaker($expense, $actor, 'You cannot verify or reject an expense you recorded.');
         $this->requireNotEndorser($expense, $actor);
         $this->requireState($expense, ['endorsed'], 'verified');
+        app(ProjectLifecycleService::class)->requireBeforeTermination($expense->project, $expense->expense_date, 'expense_date');
 
         $expense = AuditLogger::transaction(function () use ($expense, $actor) {
             // Checked again under the project lock: a race may not pass the released total.
@@ -537,6 +539,7 @@ class ExpenseWorkflowService
         $this->requireNotEndorser($expense, $actor);
 
         if ($decision === 'approved') {
+            app(ProjectLifecycleService::class)->requireBeforeTermination($expense->project, $expense->expense_date, 'expense_date');
             $this->requireReleasedFor($expense, true);
 
             return $this->move($expense, 'verified', $actor, 'verified', ['endorsed'], [

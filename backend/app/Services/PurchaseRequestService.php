@@ -256,6 +256,8 @@ class PurchaseRequestService
     {
         $this->checkLeader($request, $actor, 'approve');
         $this->requireState($request, ['submitted'], 'approved');
+        // No approval once the project is For closeout, Completed or Terminated (returning stays allowed).
+        app(ProjectLifecycleService::class)->requireOpenForSpending($request->project);
         $request = AuditLogger::transaction(function () use ($request, $actor) {
             // The released total and the balance may have changed since the
             // submit; the release cap is checked under the project lock.

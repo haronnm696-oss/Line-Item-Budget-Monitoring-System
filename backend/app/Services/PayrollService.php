@@ -72,6 +72,11 @@ class PayrollService
 
     public const NEEDS_RECOMPUTE = 'Recompute this payroll before submitting: it was computed with deductions or allowances, which project honoraria do not have.';
 
+    public const NEEDS_RECOMPUTE_SPECIAL_ORDER = 'Recompute this payroll before submitting: some amounts differ from the Special Order (the honorarium in the personnel record).';
+
+    /** Largest gap between a row's gross pay and the Special Order amount still treated as equal. */
+    private const GROSS_TOLERANCE = 0.005;
+
     public function __construct(private PayrollCalculator $calculator, private PersonnelService $personnel, private ProjectFinancialService $financials)
     {
     }
@@ -305,9 +310,10 @@ class PayrollService
     }
 
     /**
-     * Edit one row (batch draft or returned): the monthly honorarium (applied
-     * to every month the row pays) and / or its PS line item. Any allowance
-     * or deduction left from before is cleared.
+     * Edit one row (batch draft or returned): its PS line item only. The
+     * honorarium always comes from the Special Order (personnel record);
+     * to change it, the Program Leader corrects the record and the batch is
+     * recomputed. Any allowance or deduction left from before is cleared.
      */
     public function update(Payroll $payroll, array $data, User $actor): Payroll
     {
@@ -317,11 +323,8 @@ class PayrollService
         return AuditLogger::transaction(function () use ($payroll, $data, $actor) {
             $this->requireState($this->lockRecord($payroll->batch), PayrollBatch::EDITABLE, 'edited');
             $locked = $this->lockRecord($payroll);
-            $segments = array_key_exists('basic_rate', $data)
-                ? [['honorarium' => (float) $data['basic_rate'], 'months' => $locked->monthsPaid()]]
-                : $locked->segments();
 
-            return $this->recompute($locked, $segments, array_intersect_key($data, array_flip(['lib_category_id'])), 'updated', $actor);
+            return $this->recompute($locked, $locked->segments(), array_intersect_key($data, array_flip(['lib_category_id'])), 'updated', $actor);
         });
     }
 
@@ -341,8 +344,8 @@ class PayrollService
         if (! $batch->rows()->exists()) {
             throw ValidationException::withMessages(['rows' => ['There is no payroll in this batch to submit.']]);
         }
-        if ($this->needsRecompute($batch)) {
-            throw ValidationException::withMessages(['rows' => [self::NEEDS_RECOMPUTE]]);
+        if ($why = $this->recomputeReason($batch)) {
+            throw ValidationException::withMessages(['rows' => [$why]]);
         }
         // Release, then the release cap, then each line item's balance.
         $this->requireReleasedFunds($batch, false);
@@ -454,6 +457,7 @@ class PayrollService
     {
         $this->checkLeader($batch, $actor, 'approve');
         $this->requireState($batch, ['submitted'], 'approved');
+        $this->requireBeforeTermination($batch);
 
         $batch = AuditLogger::transaction(function () use ($batch, $actor) {
             // Checked again under the project lock: a race may not pass the released total.
@@ -494,6 +498,7 @@ class PayrollService
     {
         $this->checkVerifier($batch, $actor, 'verify');
         $this->requireState($batch, ['endorsed'], 'verified');
+        $this->requireBeforeTermination($batch);
         $batch = AuditLogger::transaction(function () use ($batch, $actor) {
             // Verifying makes it spent: it must still fit what has been
             // released (under the project lock) and its line items.
@@ -555,6 +560,10 @@ class PayrollService
         $this->requireNotMaker($batch, $actor, 'You cannot approve or verify a payroll you prepared.');
         if (in_array((int) $actor->id, $batch->paidUserIds(), true)) {
             abort(403, 'You cannot decide on a payroll that includes your pay.');
+        }
+
+        if ($decision === 'approved') {
+            $this->requireBeforeTermination($batch);
         }
 
         if ($step === 'approve') {
@@ -725,12 +734,52 @@ class PayrollService
             ->all();
     }
 
-    /** True when a draft / returned row still carries an allowance or deductions. */
+    /**
+     * True when a draft / returned batch must be recomputed before it is
+     * submitted (see recomputeReason()). Submitted, approved and verified
+     * batches are never flagged: they stay as recorded.
+     */
     public function needsRecompute(PayrollBatch $batch): bool
     {
-        return $batch->isEditable() && $batch->rows()
-            ->where(fn ($q) => $q->where('allowance', '>', 0)->orWhere('total_deductions', '>', 0))
-            ->exists();
+        return $this->recomputeReason($batch) !== null;
+    }
+
+    /**
+     * Why a draft / returned batch must be recomputed, or null: a row still
+     * carries an allowance or deductions (NEEDS_RECOMPUTE), or a row's gross
+     * pay differs from what the Special Orders give for the period
+     * (payees(), same calculator; a person no longer paid counts as 0.00).
+     */
+    public function recomputeReason(PayrollBatch $batch): ?string
+    {
+        if (! $batch->isEditable()) {
+            return null;
+        }
+        $rows = $batch->rows()->get();
+        if ($rows->contains(fn (Payroll $row) => (float) $row->allowance > 0 || (float) $row->total_deductions > 0)) {
+            return self::NEEDS_RECOMPUTE;
+        }
+        if ($rows->isEmpty()) {
+            return null;
+        }
+
+        $payees = $this->payees($batch->project, $batch->periodStart(), $batch->periodEnd());
+        $differs = $rows->contains(function (Payroll $row) use ($payees) {
+            $expected = (float) ($payees->get((int) $row->personnel_id)['result']['gross'] ?? 0);
+
+            return abs(round((float) $row->gross_pay, 2) - $expected) > self::GROSS_TOLERANCE;
+        });
+
+        return $differs ? self::NEEDS_RECOMPUTE_SPECIAL_ORDER : null;
+    }
+
+    /**
+     * Terminated project: every month of the batch must be up to the month
+     * of the termination (checked with the batch's last month).
+     */
+    private function requireBeforeTermination(PayrollBatch $batch): void
+    {
+        app(ProjectLifecycleService::class)->requireBeforeTermination($batch->project, $batch->periodEnd(), 'period');
     }
 
     /**
