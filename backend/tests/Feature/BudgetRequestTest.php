@@ -118,9 +118,12 @@ class BudgetRequestTest extends TestCase
 
     public function test_a_liquidation_needs_documents_and_stores_them(): void
     {
+        // A liquidation names a released release.
+        $released = $this->releaseFunds()->id;
         $this->actingAs($this->projectLeader);
         $this->postJson("/api/projects/{$this->project->id}/budget-requests", [
             'type' => 'liquidation', 'amount' => 180000, 'justification' => 'Liquidation of the first tranche.',
+            'project_tranche_id' => $released,
         ])->assertStatus(422)->assertJsonPath('errors.files.0', 'Attach at least one supporting document.');
 
         $audit = AuditTrail::count();
@@ -128,6 +131,7 @@ class BudgetRequestTest extends TestCase
             'type' => 'liquidation',
             'title' => 'Liquidation report, tranche 1',
             'amount' => 180000,
+            'project_tranche_id' => $released,
             'justification' => 'Liquidation of the first tranche.',
             'files' => [
                 $this->uniqueUpload('liquidation.pdf', 200),
@@ -146,12 +150,12 @@ class BudgetRequestTest extends TestCase
         $this->actingAs($this->outsider)->getJson("/api/approvals/{$id}/documents")->assertForbidden();
 
         $this->actingAs($this->projectLeader)->post("/api/projects/{$this->project->id}/budget-requests", [
-            'type' => 'liquidation', 'amount' => 1, 'justification' => 'x',
+            'type' => 'liquidation', 'amount' => 1, 'justification' => 'x', 'project_tranche_id' => $released,
             'files' => [UploadedFile::fake()->create('notes.txt', 5, 'text/plain')],
         ], ['Accept' => 'application/json'])->assertStatus(422)->assertJsonValidationErrors(['files.0']);
     }
 
-    public function test_a_liquidation_needs_its_release_once_funds_have_been_released(): void
+    public function test_a_liquidation_always_names_a_released_release(): void
     {
         $this->actingAs($this->projectLeader);
         $url = "/api/projects/{$this->project->id}/budget-requests";
@@ -160,8 +164,9 @@ class BudgetRequestTest extends TestCase
             'justification' => 'Receipts for the first release.', 'files' => [$this->uniqueUpload('l.pdf', 40)],
         ], $extra), ['Accept' => 'application/json']);
 
-        // Nothing released yet: the release stays optional (as before).
-        $send()->assertCreated();
+        // Nothing released yet: nothing to liquidate.
+        $send()->assertStatus(422)
+            ->assertJsonPath('errors.project_tranche_id.0', 'Nothing has been released yet, so there is nothing to liquidate.');
 
         // A release has been released: the liquidation must name a release.
         $released = AuditLogger::muted(fn () => ProjectTranche::create([

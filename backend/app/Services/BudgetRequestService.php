@@ -13,6 +13,7 @@ use App\Notifications\WorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -39,6 +40,8 @@ class BudgetRequestService
     ];
 
     public const LIQUIDATION_RELEASE_REQUIRED = 'Choose the release this liquidation is for.';
+
+    public const NOTHING_RELEASED = 'Nothing has been released yet, so there is nothing to liquidate.';
 
     public function __construct(private ProjectFinancialService $financials)
     {
@@ -288,33 +291,35 @@ class BudgetRequestService
         }
 
         $trancheId = $data['project_tranche_id'] ?? null;
-        // Once funds have been released, a liquidation names the release it liquidates.
-        if (! $trancheId && ProjectTranche::query()->where('project_id', $project->id)->where('status', 'released')->exists()) {
+        // A liquidation accounts for released money: nothing released, nothing to liquidate.
+        if (! ProjectTranche::query()->where('project_id', $project->id)->where('status', 'released')->exists()) {
+            throw ValidationException::withMessages(['project_tranche_id' => [self::NOTHING_RELEASED]]);
+        }
+        // So a liquidation always names the release it liquidates.
+        if (! $trancheId) {
             throw ValidationException::withMessages(['project_tranche_id' => [self::LIQUIDATION_RELEASE_REQUIRED]]);
         }
         $amount = round((float) $data['amount'], 2);
 
-        if ($trancheId) {
-            $tranche = ProjectTranche::query()->where('project_id', $project->id)->find($trancheId);
-            if (! $tranche) {
-                throw ValidationException::withMessages(['project_tranche_id' => ['Choose a release of this project.']]);
-            }
-            // Only money that was actually released can be liquidated.
-            if ($tranche->status !== 'released') {
-                throw ValidationException::withMessages(['project_tranche_id' => [
-                    $tranche->releaseLabel() . ' has not been released yet; only a released release can be liquidated.',
-                ]]);
-            }
-            if ($this->hasOpenLiquidation($tranche, $current)) {
-                throw ValidationException::withMessages(['project_tranche_id' => [
-                    $tranche->releaseLabel() . ' already has a pending or approved liquidation.',
-                ]]);
-            }
-            if ($amount > round((float) $tranche->amount, 2)) {
-                throw ValidationException::withMessages(['amount' => [
-                    'The liquidation amount cannot be more than ' . $tranche->releaseLabel() . ' (₱' . number_format((float) $tranche->amount, 2) . ').',
-                ]]);
-            }
+        $tranche = ProjectTranche::query()->where('project_id', $project->id)->find($trancheId);
+        if (! $tranche) {
+            throw ValidationException::withMessages(['project_tranche_id' => ['Choose a release of this project.']]);
+        }
+        // Only money that was actually released can be liquidated.
+        if ($tranche->status !== 'released') {
+            throw ValidationException::withMessages(['project_tranche_id' => [
+                $tranche->releaseLabel() . ' has not been released yet; only a released release can be liquidated.',
+            ]]);
+        }
+        if ($this->hasOpenLiquidation($tranche, $current)) {
+            throw ValidationException::withMessages(['project_tranche_id' => [
+                $tranche->releaseLabel() . ' already has a pending or approved liquidation.',
+            ]]);
+        }
+        if ($amount > round((float) $tranche->amount, 2)) {
+            throw ValidationException::withMessages(['amount' => [
+                'The liquidation amount cannot be more than ' . $tranche->releaseLabel() . ' (₱' . number_format((float) $tranche->amount, 2) . ').',
+            ]]);
         }
 
         return [
@@ -346,6 +351,43 @@ class BudgetRequestService
             ->whereIn('status', ['pending', 'approved'])
             ->when($current?->liquidation_id, fn ($q, $id) => $q->whereKeyNot($id))
             ->exists();
+    }
+
+    /**
+     * Liquidation status per release of the project: "approved" or "pending"
+     * from liquidation requests and older liquidation records with that
+     * status (the same ones hasOpenLiquidation() counts); releases with
+     * neither are left out. One query for every release (UNION ALL).
+     *
+     * @return array<int, string>  release id => "approved" | "pending"
+     */
+    public static function liquidationStatuses(Project $project): array
+    {
+        $requests = DB::table('approval_requests')
+            ->select('project_tranche_id', 'status')
+            ->where('project_id', $project->id)
+            ->where('type', 'liquidation')
+            ->whereNotNull('project_tranche_id')
+            ->whereIn('status', ['pending', 'approved']);
+
+        $rows = DB::table('liquidations')
+            ->select('project_tranche_id', 'status')
+            ->where('project_id', $project->id)
+            ->whereNotNull('project_tranche_id')
+            ->whereIn('status', ['pending', 'approved'])
+            ->unionAll($requests)
+            ->get();
+
+        $statuses = [];
+        foreach ($rows as $row) {
+            $id = (int) $row->project_tranche_id;
+            // Approved wins over pending.
+            if (($statuses[$id] ?? null) !== 'approved') {
+                $statuses[$id] = $row->status;
+            }
+        }
+
+        return $statuses;
     }
 
     /**

@@ -257,10 +257,12 @@ class DashboardService
         $project->loadMissing('tranches');
         // Only the next unreleased release can be overdue (same rule as the Program Leader's).
         $overdueId = ProgramDashboardService::overdueRelease($project)?->id;
+        // One query for every release: "approved" | "pending" (absent: none).
+        $liquidations = BudgetRequestService::liquidationStatuses($project);
 
         // Listed by planned date; each keeps its stored number.
         $items = ProjectTranche::sortByPlannedDate($project->tranches)
-            ->map(function (ProjectTranche $tranche) use ($overdueId) {
+            ->map(function (ProjectTranche $tranche) use ($overdueId, $liquidations) {
                 $displayStatus = $tranche->status;
                 if ($tranche->status !== 'released' && $overdueId !== null && $tranche->id === $overdueId) {
                     $displayStatus = 'overdue';
@@ -281,6 +283,8 @@ class DashboardService
                     'released_at' => $tranche->released_at?->toDateString(),
                     'notes' => $tranche->notes,
                     'is_released' => $tranche->status === 'released',
+                    // A pending or approved liquidation already accounts for this release (one at a time).
+                    'liquidation_status' => $liquidations[(int) $tranche->id] ?? null,
                 ];
             })
             ->values()

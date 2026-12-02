@@ -100,15 +100,72 @@ export function releaseField(items, { loading = false, failed = false } = {}) {
 
 export const LIQUIDATION_RELEASE_REQUIRED = 'Choose the release this liquidation is for.';
 
-/**
- * Once at least one release has been released, a liquidation must name its
- * release (the server checks the same). Before that it stays optional.
- */
-export function liquidationNeedsRelease(field) {
+/** The server's message (BudgetRequestService::NOTHING_RELEASED). */
+export const NOTHING_RELEASED_TEXT = 'Nothing has been released yet, so there is nothing to liquidate.';
+
+/** True when at least one release of the field has been released. */
+export function hasReleasedRelease(field) {
   return (field?.releases ?? []).some((release) => release.is_released);
 }
 
-/** With no releases scheduled, a fund release or a liquidation cannot be sent (a realignment can). */
+/**
+ * A liquidation always names a released release (the server checks the
+ * same), so it waits until something is released. A fund release waits
+ * until releases are scheduled. A realignment never waits. Nothing is said
+ * while the list is loading or failed to load (it has its own message).
+ */
+export function liquidationNeedsRelease(field) {
+  return field?.state !== 'loading' && field?.state !== 'error' && !hasReleasedRelease(field);
+}
+
+/** The message that keeps this type from being sent, or null. */
+export function releaseBlockText(type, field) {
+  if (type === 'fund_release' && field?.state === 'none') return NO_RELEASES_TEXT;
+  if (type === 'liquidation' && liquidationNeedsRelease(field)) return NOTHING_RELEASED_TEXT;
+  return null;
+}
+
+/** True when the release list keeps this type from being sent (see releaseBlockText). */
 export function releaseBlocksSend(type, field) {
-  return field.state === 'none' && (type === 'fund_release' || type === 'liquidation');
+  return releaseBlockText(type, field) !== null;
+}
+
+const LIQUIDATION_SUFFIX = { pending: ' (liquidation pending)', approved: ' (liquidated)' };
+
+/**
+ * The liquidation Release options: released releases only (items from
+ * GET /api/projects/:id/tranches). A release with a pending or approved
+ * liquidation (`liquidation_status`) is disabled with a suffix, except
+ * `ownTrancheId`, the release of the returned liquidation being edited.
+ *
+ * @returns {Array<object & {disabled: boolean, suffix: string}>}
+ */
+export function liquidationReleaseOptions(items, ownTrancheId = null) {
+  const own = ownTrancheId == null || ownTrancheId === '' ? null : String(ownTrancheId);
+  return (Array.isArray(items) ? items : [])
+    .filter((release) => release.is_released)
+    .map((release) => {
+      const status = String(release.id) === own ? null : (release.liquidation_status ?? null);
+      return { ...release, disabled: Boolean(LIQUIDATION_SUFFIX[status]), suffix: LIQUIDATION_SUFFIX[status] ?? '' };
+    });
+}
+
+const releasePeso = (release) => `₱${moneyText(Number(release.amount) || 0)}`;
+
+/** "Release 1: ₱250,000.00", shown under the amount; '' with no release chosen. */
+export function liquidationAmountHint(release) {
+  return release ? `${release.name}: ${releasePeso(release)}` : '';
+}
+
+/** The server's message when the amount is more than the chosen release, else null. */
+export function liquidationAmountError(amount, release) {
+  if (!release) return null;
+  const value = moneyNumber(amount);
+  const limit = Math.round((Number(release.amount) || 0) * 100) / 100;
+  return value > limit ? `The liquidation amount cannot be more than ${release.name} (${releasePeso(release)}).` : null;
+}
+
+/** The server's message for a release that already has a pending or approved liquidation. */
+export function liquidationTakenText(release) {
+  return `${release.name} already has a pending or approved liquidation.`;
 }

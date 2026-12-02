@@ -6,7 +6,8 @@ import { errorText, fetchDocuments, fieldErrors, resubmitBudgetRequest, submitBu
 import { useAuth } from '../../context/AuthContext';
 import { useApiData } from '../../lib/useApiData';
 import {
-  LIQUIDATION_RELEASE_REQUIRED, documentsAfter, initialForm, liquidationNeedsRelease, pendingTrancheIds, releaseBlocksSend, releaseField, requestFields,
+  LIQUIDATION_RELEASE_REQUIRED, documentsAfter, initialForm, liquidationAmountError, liquidationAmountHint, liquidationReleaseOptions,
+  liquidationTakenText, pendingTrancheIds, releaseBlockText, releaseField, requestFields,
 } from '../../lib/budgetRequestForm';
 import { peso } from '../money';
 import { formatDate } from '../../lib/datetime';
@@ -28,7 +29,10 @@ const TYPES = [
  * POST /api/budget-requests/:id/resubmit). Fund release picks an unreleased
  * release ("Release 2"; API fields say tranche); realignment moves money between line items and may not exceed
  * the source's available amount (balancing query; the server checks too);
- * liquidation needs at least one document. Any type may carry supporting
+ * liquidation names a released release with no pending or approved
+ * liquidation (its own release stays selectable on a resubmit), for at most
+ * that release's amount, and needs at least one document; with nothing
+ * released it cannot be sent. Any type may carry supporting
  * documents (e.g. a work plan). On a resubmit the type stays, and the
  * maker's existing documents can be kept or removed.
  */
@@ -60,10 +64,14 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
   const pendingTranches = pendingTrancheIds(requests, editing ? request.id : null);
   const releases = releaseField(tranches.data?.items, { loading: tranches.status === 'loading', failed: tranches.status === 'error' });
   const { unreleased } = releases;
-  // No releases scheduled: fund release and liquidation wait for the Program Leader.
-  const blockedByReleases = releaseBlocksSend(type, releases);
-  // A liquidation names its release once anything has been released.
-  const releaseRequired = type === 'liquidation' && liquidationNeedsRelease(releases);
+  // Fund release waits for scheduled releases; liquidation for a released one.
+  const releaseBlock = releaseBlockText(type, releases);
+  const blockedByReleases = releaseBlock !== null;
+  // Liquidation: released releases only; one with a pending or approved
+  // liquidation is disabled, except the release of the request being edited.
+  const liquidationOptions = liquidationReleaseOptions(tranches.data?.items, editing ? request.edit.project_tranche_id : null);
+  const liquidationRelease = type === 'liquidation' ? liquidationOptions.find((t) => String(t.id) === trancheId) ?? null : null;
+  const overRelease = liquidationAmountError(amount, liquidationRelease);
   // A reminder, not a block: an earlier released release has no approved liquidation.
   const liquidationWarning = requestFormWarning(type, tranches.data?.summary);
   const lineItems = balancing.data?.line_items ?? [];
@@ -89,8 +97,10 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
     if (type === 'liquidation') {
       if (parseMoney(amount).error) next.amount = parseMoney(amount).error;
       else if (!(moneyNumber(amount) > 0)) next.amount = 'Enter the amount liquidated.';
+      else if (overRelease) next.amount = overRelease;
       if (documentCount === 0) next.files = 'Attach at least one supporting document.';
-      if (releaseRequired && !trancheId) next.project_tranche_id = LIQUIDATION_RELEASE_REQUIRED;
+      if (!trancheId) next.project_tranche_id = LIQUIDATION_RELEASE_REQUIRED;
+      else if (liquidationRelease?.disabled) next.project_tranche_id = liquidationTakenText(liquidationRelease);
     }
     return next;
   }
@@ -278,23 +288,38 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
             </div>
             <div className="program-field">
               <FormLabel htmlFor="ld-liq-amount" required>Amount liquidated (₱)</FormLabel>
-              <MoneyInput id="ld-liq-amount" value={amount} onChange={set('amount')} disabled={busy} />
+              <MoneyInput
+                id="ld-liq-amount"
+                value={amount}
+                onChange={set('amount')}
+                disabled={busy}
+                aria-invalid={Boolean(overRelease || errors.amount) || undefined}
+                aria-describedby={liquidationRelease ? 'ld-liq-amount-hint' : undefined}
+              />
+              {liquidationRelease && (
+                <div id="ld-liq-amount-hint" className="ld-hint">{liquidationAmountHint(liquidationRelease)}</div>
+              )}
+              {overRelease && !errors.amount && <div className="field-err" role="alert">{overRelease}</div>}
               {err('amount')}
             </div>
             <div className="program-field">
-              <FormLabel htmlFor="ld-liq-tranche" required={releaseRequired} optional={!releaseRequired}>Release</FormLabel>
+              <FormLabel htmlFor="ld-liq-tranche" required>Release</FormLabel>
               <select
                 id="ld-liq-tranche"
                 className="program-select"
                 value={trancheId}
                 onChange={set('trancheId')}
-                disabled={busy || loadingOptions || releases.state === 'none'}
-                aria-required={releaseRequired || undefined}
+                disabled={busy || loadingOptions || blockedByReleases}
+                aria-required="true"
                 aria-invalid={Boolean(errors.project_tranche_id) || undefined}
+                aria-describedby={releaseBlock ? 'ld-liq-release-block' : undefined}
               >
-                <option value="">{releases.state === 'none' ? releases.placeholder : releaseRequired ? 'Choose a release' : 'None'}</option>
-                {releases.releases.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                <option value="">{loadingOptions ? 'Loading…' : releaseBlock ? 'No released release' : 'Choose a release'}</option>
+                {liquidationOptions.map((t) => (
+                  <option key={t.id} value={t.id} disabled={t.disabled}>{t.name} · {peso(t.amount)}{t.suffix}</option>
+                ))}
               </select>
+              {releaseBlock && <p id="ld-liq-release-block" className="ld-waiting" role="status"><span aria-hidden="true">⚠</span> {releaseBlock}</p>}
               {err('project_tranche_id')}
             </div>
           </div>
@@ -375,7 +400,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
 
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
-          <button type="submit" className="program-btn primary" disabled={busy || preparing || overAvailable || blockedByReleases || (editing && documents === null)}>
+          <button type="submit" className="program-btn primary" disabled={busy || preparing || overAvailable || Boolean(overRelease) || blockedByReleases || (editing && documents === null)}>
             {busy ? 'Sending…' : editing ? 'Resubmit to Program Leader' : 'Send to Program Leader'}
           </button>
         </div>
