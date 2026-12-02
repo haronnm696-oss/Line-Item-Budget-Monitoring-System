@@ -573,6 +573,17 @@ class ProgramDashboardService
             abort(409, 'This approval request has already been reviewed.');
         }
 
+        // Approving releases or moves money: refused once the project's
+        // status no longer allows it. A return is always allowed.
+        if ($decision === 'approved' && $approval->project) {
+            $lifecycle = app(ProjectLifecycleService::class);
+            if (in_array($approval->type, ['disbursement', 'budget_realignment'], true)) {
+                $lifecycle->requireOpenForSpending($approval->project);
+            } elseif ($approval->type === 'liquidation') {
+                $lifecycle->requireOpenForLiquidation($approval->project);
+            }
+        }
+
         $moved = AuditLogger::transaction(function () use ($approval, $decision, $remarks, $actor) {
             $locked = ApprovalRequest::query()
                 ->with(['liquidation'])
@@ -1304,11 +1315,21 @@ class ProgramDashboardService
             }
 
             // Within one source; older requests without one moved funder money.
-            $column = LibCategory::SOURCE_COLUMN[ProjectFinancialService::source($payload['funding_source'] ?? null)];
+            $source = ProjectFinancialService::source($payload['funding_source'] ?? null);
+            $column = LibCategory::SOURCE_COLUMN[$source];
 
-            if ((float) $from->{$column} < $amount) {
+            // What is still free on the source line in that source: allocated
+            // minus spent minus pending (not just the allocated column), so a
+            // realignment never takes money already spent or committed.
+            $balance = $this->financials->sourceBalance($approval->project, $from->id, $source);
+            $available = round((float) ($balance['available'] ?? 0), 2);
+            if ($available + 0.001 < $amount) {
                 throw ValidationException::withMessages([
-                    'payload' => ['The source line item does not have enough allocated budget.'],
+                    'payload' => [
+                        'This realignment cannot be approved: ' . $from->line_item_name . ' has only ₱'
+                        . number_format(max($available, 0), 2) . ' available (allocated minus spent and pending), less than the ₱'
+                        . number_format($amount, 2) . ' requested. Return it so the Project Leader can lower the amount.',
+                    ],
                 ]);
             }
 

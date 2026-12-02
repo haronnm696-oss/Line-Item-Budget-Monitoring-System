@@ -367,10 +367,10 @@ class ProjectLifecycleTest extends TestCase
 
     public function test_liquidation_is_allowed_for_closeout_and_terminated_but_refused_once_completed(): void
     {
-        $tranche = $this->releaseFunds();
+        // A release takes one open liquidation at a time: each attempt liquidates its own release.
         $liquidate = fn (string $name) => $this->actingAs($this->projectLeader)->post("/api/projects/{$this->project->id}/budget-requests", [
-            'type' => 'liquidation', 'amount' => 1200, 'justification' => 'Receipts for Release 1.',
-            'project_tranche_id' => $tranche->id, 'files' => [$this->uniqueUpload($name)],
+            'type' => 'liquidation', 'amount' => 1200, 'justification' => 'Receipts for the release.',
+            'project_tranche_id' => $this->releaseFunds()->id, 'files' => [$this->uniqueUpload($name)],
         ], ['Accept' => 'application/json']);
         $states = $this->closedStates();
 

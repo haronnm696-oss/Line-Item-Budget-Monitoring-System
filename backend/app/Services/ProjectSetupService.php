@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Support\ExpenseGroups;
 use App\Support\LineItemComputation;
 use App\Support\ReleaseWording;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -122,6 +123,7 @@ class ProjectSetupService
             $wasActive = ProjectLeaderRule::isActive($locked);
             $currentLeaderIds = ProjectLeaderRule::leadersOf($locked)->pluck('id')->map(fn ($id) => (int) $id)->all();
             $this->lib->requireMoneyEditable($locked, $data);
+            $this->requireValidPeriod($locked, $data);
 
             if (array_key_exists('total_approved_budget', $data)) {
                 $allocated = (float) $locked->libCategories()->sum('allocated_amount');
@@ -163,6 +165,43 @@ class ProjectSetupService
 
             return $locked->fresh();
         });
+    }
+
+    /**
+     * The period after a partial update stays valid:
+     *  - a start date sent alone must be before the stored end date;
+     *  - a start date can never be after the recorded extended end date;
+     *  - with an extension recorded, the end date must stay before the
+     *    extended end date (currentEndDate() would otherwise be earlier
+     *    than end_date). Moving the end further is a new extension.
+     */
+    private function requireValidPeriod(Project $project, array $data): void
+    {
+        $sendsStart = array_key_exists('start_date', $data);
+        $sendsEnd = array_key_exists('end_date', $data);
+        if (! $sendsStart && ! $sendsEnd) {
+            return;
+        }
+        $start = $sendsStart ? Carbon::parse($data['start_date'])->startOfDay() : $project->start_date;
+        $end = $sendsEnd ? Carbon::parse($data['end_date'])->startOfDay() : $project->end_date;
+        $extended = $project->extended_end_date;
+
+        if ($sendsStart && ! $sendsEnd && $end && $start->gte($end)) {
+            throw ValidationException::withMessages(['start_date' => [
+                'The start date must be before the end date (' . $end->format('M j, Y') . ').',
+            ]]);
+        }
+        if ($sendsStart && $extended && $start->gt($extended)) {
+            throw ValidationException::withMessages(['start_date' => [
+                'The start date cannot be after the extended end date (' . $extended->format('M j, Y') . ').',
+            ]]);
+        }
+        if ($sendsEnd && $extended && $end->gte($extended)) {
+            throw ValidationException::withMessages(['end_date' => [
+                'The end date must be before the extended end date (' . $extended->format('M j, Y') . '). '
+                . 'To move the end date later, record a new extension in the Project status card.',
+            ]]);
+        }
     }
 
     // ---------------------------------------------------------------- line items
