@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PROJECT_DETAILS_SAVED, projectListMenuItems } from './projectListMenu.js';
+import { PROJECT_DETAILS_SAVED, SAVED_NOTICE_MS, menuPlacement, projectListMenuItems } from './projectListMenu.js';
 
 const project = { id: 7, code: 'RP-2026/010', title: 'Seaweed study' };
 
@@ -35,6 +35,45 @@ test('row menu: keys are unique', () => {
   assert.equal(new Set(keys).size, keys.length);
 });
 
-test('saved message', () => {
+test('saved message, gone after about 4 seconds', () => {
   assert.equal(PROJECT_DETAILS_SAVED, '✓ Project details saved.');
+  assert.equal(SAVED_NOTICE_MS, 4000);
+});
+
+// A 44px ⋯ button at the right edge of a 1200 × 800 window.
+const button = (top) => ({ top, bottom: top + 44, right: 1180 });
+const place = (top, menuHeight, viewportHeight = 800) => menuPlacement({
+  rect: button(top), menuHeight, viewportWidth: 1200, viewportHeight,
+});
+
+test('menu placement: below the button when the real height fits', () => {
+  // 5 items × 44px + divider + padding ≈ 245px; 800 − 144 − 4 − 8 = 644 free below.
+  assert.deepEqual(place(100, 245), { right: 20, top: 148 });
+});
+
+test('menu placement: opens upward when it does not fit below (not a fixed 220px guess)', () => {
+  // 120px free below: a 245px menu goes up, its bottom 4px above the button.
+  const up = place(624, 245);
+  assert.equal(up.top, undefined);
+  assert.equal(up.bottom, 800 - 624 + 4);
+  assert.equal(up.transformOrigin, 'bottom right');
+  assert.equal(up.maxHeight, undefined);
+  // The old check (564 + 220 = 784, not > 800) kept this one below, where it
+  // ran to 568 + 245 = 813 px, past the window. The real height opens it upward.
+  assert.ok(place(520, 245).bottom != null);
+  // A shorter menu that does fit stays below.
+  assert.equal(place(520, 100).top, 568);
+});
+
+test('menu placement: fits neither way → the roomier side, with a max height and scrolling', () => {
+  const tight = place(150, 400, 500);
+  // Below: 500 − 194 − 12 = 294; above: 150 − 12 = 138 → below, capped.
+  assert.equal(tight.top, 198);
+  assert.equal(tight.maxHeight, 294);
+  assert.equal(tight.overflowY, 'auto');
+});
+
+test('menu placement: never closer than 8px to the right edge', () => {
+  const placement = menuPlacement({ rect: { top: 100, bottom: 144, right: 1198 }, menuHeight: 200, viewportWidth: 1200, viewportHeight: 800 });
+  assert.equal(placement.right, 8);
 });

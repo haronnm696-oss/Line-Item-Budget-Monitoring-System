@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { CODE_CHECK_DELAY_MS, codeCheckMessage, codeKey, counterpartPreview, moreDetailsFilled, visibleErrors } from './projectForm.js';
+import { CODE_CHECK_DELAY_MS, codeCheckMessage, codeKey, counterpartPreview, moreDetailsFilled, projectSubtitle, visibleErrors } from './projectForm.js';
 import { ENDPOINTS } from '../api/endpoints.js';
 
 // No JSX renderer is set up for node:test: the dialog's layout is checked as source.
@@ -84,12 +84,34 @@ test('the dialog only shows field errors after the first submit', () => {
   assert.match(dialog, /setSubmitted\(true\);\s*if \(Object\.keys\(validate\(\)\)\.length\) return;/);
 });
 
-test('header: only the title and the ✕, no subtitle', () => {
-  assert.match(dialog, /<Dialog title=\{creating \? 'New project' : 'Edit project details'\} labelId="ps-project-title" busy=\{busy\} onClose=\{onClose\}>/);
+test('header: the title and the ✕; Edit adds "{code} · {title}" as one grey line, New project has none', () => {
+  assert.match(dialog, /<Dialog title=\{creating \? 'New project' : 'Edit project details'\} subtitle=\{projectLine\} labelId="ps-project-title" busy=\{busy\} onClose=\{onClose\}>/);
+  assert.match(dialog, /const projectLine = creating \? null : projectSubtitle\(project\);/);
   const head = dialog.slice(dialog.indexOf('<Dialog title='), dialog.indexOf('<section'));
-  assert.doesNotMatch(head, /<p\b|program-sub|subtitle/);
+  assert.doesNotMatch(head, /<p\b/);
   const frame = setup.slice(setup.indexOf('export function Dialog'), setup.indexOf('/** Label + control'));
-  assert.match(frame, /<div className="program-modal-head">\s*<div className="program-modal-title" id=\{labelId\}>\{title\}<\/div>\s*<button[^>]*aria-label="Close"[^>]*>×<\/button>\s*<\/div>/);
+  // No subtitle: the header is unchanged (title, then ✕).
+  assert.match(frame, /\) : \(\s*<div className="program-modal-title" id=\{labelId\}>\{title\}<\/div>\s*\)\}\s*<button[^>]*aria-label="Close"[^>]*>×<\/button>\s*<\/div>/);
+  // With one: the title, then the grey line with the full text on hover.
+  assert.match(frame, /<div className="program-modal-heading">\s*<div className="program-modal-title" id=\{labelId\}>\{title\}<\/div>\s*<div className="program-card-sub program-modal-sub" title=\{subtitle\}>\{subtitle\}<\/div>/);
+  const css = readFileSync(new URL('../styles/global.css', import.meta.url), 'utf8');
+  assert.match(css, /\.program-modal-heading\{flex:1;min-width:0\}/);
+  assert.match(css, /\.program-modal-sub\{white-space:nowrap;overflow:hidden;text-overflow:ellipsis\}/);
+});
+
+test('projectSubtitle: "{code} · {title}", a blank part left out, null when both are blank', () => {
+  assert.equal(projectSubtitle({ code: 'RP-2026-010', title: 'Seaweed study' }), 'RP-2026-010 · Seaweed study');
+  assert.equal(projectSubtitle({ code: '  ', title: 'Seaweed study' }), 'Seaweed study');
+  assert.equal(projectSubtitle({ code: 'RP-2026-010', title: null }), 'RP-2026-010');
+  assert.equal(projectSubtitle({}), null);
+  assert.equal(projectSubtitle(null), null);
+});
+
+test('both Edit details callers pass the project, so the line shows on the project page and on the list', () => {
+  const detail = readFileSync(new URL('../pages/program/ProgramProjectDetail.jsx', import.meta.url), 'utf8');
+  assert.match(detail, /<ProjectFormDialog mode="edit" projectId=\{project\.id\} project=\{project\}/);
+  const list = readFileSync(new URL('../pages/program/ProgramProjects.jsx', import.meta.url), 'utf8');
+  assert.match(list, /<ProjectFormDialog\s+mode="edit"\s+projectId=\{project\.id\}\s+project=\{project\}/);
 });
 
 test('sections in order: 1 Project, 2 Funding, 3 Schedule, then More details', () => {

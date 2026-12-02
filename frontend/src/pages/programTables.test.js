@@ -79,7 +79,7 @@ test('Edit details from the list: the same ProjectFormDialog in edit mode, with 
   const page = source('./program/ProgramProjects.jsx');
   const edit = page.slice(page.indexOf('function EditDetailsDialog'), page.indexOf('function RowActions'));
   assert.match(edit, /fetchProgramProject\(project\.id\)/);
-  assert.match(edit, /<ProjectFormDialog\s+mode="edit"\s+projectId=\{project\.id\}\s+setup=\{state\.setup\}\s+footerLink=\{\{ to: `\/program-projects\/\$\{project\.id\}`/);
+  assert.match(edit, /<ProjectFormDialog\s+mode="edit"\s+projectId=\{project\.id\}\s+project=\{project\}\s+setup=\{state\.setup\}\s+footerLink=\{\{ to: `\/program-projects\/\$\{project\.id\}`/);
   assert.match(edit, />Loading…</);
   assert.match(edit, />Try again</);
   // After a save: notice, list reload (same URL params), focus back on the row's ⋯ button.
@@ -105,6 +105,21 @@ test('ProjectFormDialog footerLink: optional (none by default), passed only by t
   assert.equal((list.match(/footerLink=/g) ?? []).length, 1);
   const css = source('../styles/global.css');
   assert.match(css, /\.ps-footer-link\{[^}]*min-height:44px;margin-right:auto/);
+});
+
+test('Projects saved notice: a fixed toast region (always in the page, aria-live) that clears after SAVED_NOTICE_MS', () => {
+  const page = source('./program/ProgramProjects.jsx');
+  assert.match(page, /<div className="pp-toast-region" role="status" aria-live="polite">\s*\{notice && <div className="program-banner ok pp-toast">\{notice\}<\/div>\}\s*<\/div>/);
+  assert.match(page, /window\.setTimeout\(\(\) => setNotice\(''\), SAVED_NOTICE_MS\)/);
+  assert.match(page, /return \(\) => window\.clearTimeout\(timer\);\s*\}, \[notice\]\);/);
+  const css = source('../styles/global.css');
+  assert.match(css, /\.pp-toast-region\{\s*position:fixed;top:80px;right:16px;z-index:60;/);
+});
+
+test('Projects row menu: placed from its measured height (menuPlacement), no hard-coded 220', () => {
+  const page = source('./program/ProgramProjects.jsx');
+  assert.doesNotMatch(page, /\b220\b/);
+  assert.match(page, /useLayoutEffect\(\(\) => \{[\s\S]*?menuPlacement\(\{\s*rect,\s*menuHeight: menu\.scrollHeight,/);
 });
 
 test('Audit log: a long record name is one line with an ellipsis and the full name in a tooltip', () => {

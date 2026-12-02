@@ -1622,6 +1622,9 @@ select.signin-input:disabled{
 .program-modal.wide{max-width:760px}
 .program-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
 .program-modal-title{font-size:18px;font-weight:700}
+/* Title plus one grey line under it (Dialog `subtitle`): a long line ends with an ellipsis. */
+.program-modal-heading{flex:1;min-width:0}
+.program-modal-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .program-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .program-form-grid .full{grid-column:1 / -1}
 .program-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--pg-card-border)}
@@ -2396,6 +2399,12 @@ button.pp-menu-item{
 }
 .pp-menu-icon{flex:none;margin-right:8px;color:var(--pg2-muted)}
 .pp-menu-divider{height:1px;margin:6px 4px;background:#EDE4D6}
+/* "✓ Project details saved." on the Projects list: fixed top-right like the
+   Profile toast, so it shows wherever the list is scrolled (gone after ~4 s). */
+.pp-toast-region{
+  position:fixed;top:80px;right:16px;z-index:60;max-width:calc(100vw - 32px);pointer-events:none;
+}
+.pp-toast{font-weight:600;box-shadow:0 4px 12px rgba(34,29,26,.18);animation:slideIn .25s ease}
 /* "Open project page →" on the left of a dialog footer (Edit details from the Projects list). */
 .ps-footer-link{
   display:inline-flex;align-items:center;gap:4px;min-height:44px;margin-right:auto;padding:0 4px;

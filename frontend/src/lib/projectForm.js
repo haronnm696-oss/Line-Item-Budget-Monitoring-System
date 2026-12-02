@@ -7,6 +7,15 @@ import { moneyError, moneyNumber } from './moneyInput.js';
  */
 
 /**
+ * The grey line under "Edit project details": "{code} · {title}", either part
+ * left out when blank; null when there is neither.
+ */
+export function projectSubtitle(project) {
+  const parts = [project?.code, project?.title].map((part) => String(part ?? '').trim()).filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
+}
+
+/**
  * The MSU counterpart shown under the funding fields: Total − Grant.
  * null when either amount is not a valid number above zero (the box is hidden);
  * { over: true } when the grant is more than the total budget.

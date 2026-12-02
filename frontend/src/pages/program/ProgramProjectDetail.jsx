@@ -492,7 +492,7 @@ export default function ProgramProjectDetail() {
       </section>
 
       {setup && dialog?.kind === 'details' && (
-        <ProjectFormDialog mode="edit" projectId={project.id} setup={setup} onClose={() => setDialog(null)} onSaved={saved} />
+        <ProjectFormDialog mode="edit" projectId={project.id} project={project} setup={setup} onClose={() => setDialog(null)} onSaved={saved} />
       )}
       {dialog?.kind === 'reviewLib' && lib?.approval_id && (
         <ApprovalPanel approvalId={lib.approval_id} onClose={() => setDialog(null)} onDecided={saved} />

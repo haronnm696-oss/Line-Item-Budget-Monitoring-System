@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import LeaderConflicts from '../../components/program/LeaderConflicts';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { downloadProgramProjectsCsv, fetchProgramProject, fetchProgramProjects } from '../../api/program';
@@ -8,7 +8,8 @@ import DownloadMenu from '../../components/DownloadMenu';
 import { reportDownloadOptions } from '../../lib/reportDownloads';
 import { projectsSummaryLine } from '../../lib/programOverview';
 import { Dialog, FundersDialog, ProjectFormDialog } from '../../components/program/ProjectSetup';
-import { PROJECT_DETAILS_SAVED, projectListMenuItems } from '../../lib/projectListMenu';
+import { PROJECT_DETAILS_SAVED, SAVED_NOTICE_MS, menuPlacement, projectListMenuItems } from '../../lib/projectListMenu';
+import { projectSubtitle } from '../../lib/projectForm';
 import { formatPct, peso } from '../../components/money';
 import { formatDateTime, formatInManila, todayInManila } from '../../lib/datetime';
 import Tip, { SPENT_RULE } from '../../components/Tip';
@@ -146,6 +147,7 @@ function EditDetailsDialog({ project, detailState, onClose, onSaved }) {
       <ProjectFormDialog
         mode="edit"
         projectId={project.id}
+        project={project}
         setup={state.setup}
         footerLink={{ to: `/program-projects/${project.id}`, state: detailState }}
         onClose={onClose}
@@ -155,7 +157,7 @@ function EditDetailsDialog({ project, detailState, onClose, onSaved }) {
   }
 
   return (
-    <Dialog title="Edit project details" labelId="pp-edit-title" onClose={onClose}>
+    <Dialog title="Edit project details" subtitle={projectSubtitle(project)} labelId="pp-edit-title" onClose={onClose}>
       {state.status === 'loading' ? (
         <div className="program-empty" role="status">Loading…</div>
       ) : (
@@ -173,24 +175,30 @@ function EditDetailsDialog({ project, detailState, onClose, onSaved }) {
 
 function RowActions({ project, detailState, onEdit }) {
   const [open, setOpen] = useState(false);
-  const [position, setPosition] = useState(null);
   const buttonRef = useRef(null);
   const menuRef = useRef(null);
 
   function openMenu() {
-    const rect = buttonRef.current?.getBoundingClientRect();
-    if (rect) {
-      // Fixed position so the table's horizontal scroll never clips the menu.
-      const openUp = rect.bottom + 220 > window.innerHeight;
-      setPosition({
-        right: Math.max(8, window.innerWidth - rect.right),
-        ...(openUp
-          ? { bottom: window.innerHeight - rect.top + 4 }
-          : { top: rect.bottom + 4 }),
-      });
-    }
     setOpen(true);
   }
+
+  // Fixed position so the table's horizontal scroll never clips the menu. It
+  // is placed after it renders (before paint), from its real height: it opens
+  // upward when it does not fit below, and scrolls if it fits neither way.
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!open || !menu || !rect) return;
+    const placement = menuPlacement({
+      rect,
+      menuHeight: menu.scrollHeight,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+    });
+    for (const [key, value] of Object.entries(placement)) {
+      menu.style[key] = typeof value === 'number' ? `${value}px` : value;
+    }
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -254,7 +262,6 @@ function RowActions({ project, detailState, onEdit }) {
           className="pp-menu"
           role="menu"
           aria-label={`Actions for ${project.title}`}
-          style={position ?? undefined}
         >
           {items.map((item) => {
             const content = (
@@ -360,6 +367,13 @@ export default function ProgramProjects() {
       });
     return () => { alive = false; };
   }, [queryKey, reloadKey]);
+
+  // "✓ Project details saved." goes away by itself.
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(''), SAVED_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   function editDetails(project) {
     setNotice('');
@@ -560,8 +574,10 @@ export default function ProgramProjects() {
         />
       )}
 
-      <div aria-live="polite">
-        {notice && <div className="program-banner ok">{notice}</div>}
+      {/* Fixed at the top, so it shows wherever the list is scrolled; always in
+          the page so screen readers announce it when it appears. */}
+      <div className="pp-toast-region" role="status" aria-live="polite">
+        {notice && <div className="program-banner ok pp-toast">{notice}</div>}
       </div>
 
       {error && (

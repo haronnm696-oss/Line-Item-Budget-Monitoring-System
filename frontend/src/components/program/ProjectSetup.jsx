@@ -14,7 +14,7 @@ import {
 } from '../../lib/lineItemForm';
 import { leadingCountHint } from '../../lib/lineItemComputation';
 import { durationInWords, grantFieldError, periodErrors } from '../../lib/projectAgreement';
-import { CODE_CHECK_DELAY_MS, codeCheckMessage, codeKey, counterpartPreview, moreDetailsFilled, visibleErrors } from '../../lib/projectForm';
+import { CODE_CHECK_DELAY_MS, codeCheckMessage, codeKey, counterpartPreview, moreDetailsFilled, projectSubtitle, visibleErrors } from '../../lib/projectForm';
 import { amountFromPercent, percentError, percentFromAmount } from '../../lib/releasePlan';
 import { moneyError, moneyNumber, moneyText } from '../../lib/moneyInput';
 import { DATE_BOUNDS, dateRangeError } from '../../lib/dateRange';
@@ -37,7 +37,8 @@ import { createSubmitGuard } from '../../lib/submitGuard';
 // Open dialogs, innermost last: Escape closes only the top one.
 const openDialogs = [];
 
-export function Dialog({ title, labelId, busy, onClose, className = '', children }) {
+/** `subtitle` (optional): one grey line under the title, cut with an ellipsis (full text on hover). */
+export function Dialog({ title, subtitle = null, labelId, busy, onClose, className = '', children }) {
   const panelRef = useRef(null);
   const latest = useRef({ busy, onClose });
   useEffect(() => { latest.current = { busy, onClose }; });
@@ -74,7 +75,14 @@ export function Dialog({ title, labelId, busy, onClose, className = '', children
     >
       <div ref={panelRef} className={`program-modal${className ? ` ${className}` : ''}`} onClick={(event) => event.stopPropagation()}>
         <div className="program-modal-head">
-          <div className="program-modal-title" id={labelId}>{title}</div>
+          {subtitle ? (
+            <div className="program-modal-heading">
+              <div className="program-modal-title" id={labelId}>{title}</div>
+              <div className="program-card-sub program-modal-sub" title={subtitle}>{subtitle}</div>
+            </div>
+          ) : (
+            <div className="program-modal-title" id={labelId}>{title}</div>
+          )}
           <button type="button" className="program-icon-btn" onClick={onClose} aria-label="Close" disabled={busy}>×</button>
         </div>
         {children}
@@ -169,8 +177,10 @@ const PROJECT_SAVE_ERROR ='The project could not be saved. Please try again; if 
  * the left of the footer. Only the Projects list passes it; the project page
  * itself does not.
  */
-export function ProjectFormDialog({ mode, projectId = null, setup = null, footerLink = null, onClose, onSaved }) {
+export function ProjectFormDialog({ mode, projectId = null, project = null, setup = null, footerLink = null, onClose, onSaved }) {
   const creating = mode === 'create';
+  // Edit: "{code} · {title}" under the heading, so it is clear which project is open.
+  const projectLine = creating ? null : projectSubtitle(project);
   const options = useApiData(ENDPOINTS.programProjectOptions);
   const funders = options.data?.funders ?? [];
   const leaders = options.data?.leaders ?? [];
@@ -298,7 +308,7 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, footer
   );
 
   return (
-    <Dialog title={creating ? 'New project' : 'Edit project details'} labelId="ps-project-title" busy={busy} onClose={onClose}>
+    <Dialog title={creating ? 'New project' : 'Edit project details'} subtitle={projectLine} labelId="ps-project-title" busy={busy} onClose={onClose}>
       <form className="pu-form" onSubmit={submit} noValidate>
         {error && <div className="program-banner error" role="alert">{error}</div>}
         {options.status === 'error' && <div className="program-banner error" role="alert">Could not load funders and Project Leaders. Close and try again.</div>}
