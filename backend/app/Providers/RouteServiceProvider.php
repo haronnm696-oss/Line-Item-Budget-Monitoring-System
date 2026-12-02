@@ -56,8 +56,14 @@ class RouteServiceProvider extends ServiceProvider
      */
     protected function configureRateLimiting()
     {
+        // A page makes about 5 API calls (9 right after sign-in), so signed-in
+        // users get 300 a minute, keyed by user id. Guests stay at 60 by IP.
         RateLimiter::for('api', function (Request $request) {
-            return Limit::perMinute(60)->by(optional($request->user())->id ?: $request->ip());
+            $user = $request->user();
+
+            return $user
+                ? Limit::perMinute(300)->by('user:' . $user->id)
+                : Limit::perMinute(60)->by('ip:' . $request->ip());
         });
 
         // Form B import (preview and import) and its template, per user.
