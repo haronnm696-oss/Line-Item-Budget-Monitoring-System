@@ -314,6 +314,8 @@ export const ENDPOINTS = {
   programTransferLeader: '/api/program/transfer-program-leader',
   programAssignments: '/api/program/assignments',
   programAssignment: (userId, projectId) => `/api/program/assignments/${userId}/${projectId}`,
+  // { items, summary }. Each item has is_released and liquidation_status:
+  // "approved" | "pending" (a liquidation request or older record) | null.
   projectTranches: (projectId) => `/api/projects/${projectId}/tranches`,
   projectBurnRate: (projectId) => `/api/projects/${projectId}/burn-rate`,
   projectCompliance: (projectId) => `/api/projects/${projectId}/compliance`,

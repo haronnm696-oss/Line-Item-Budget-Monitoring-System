@@ -167,21 +167,22 @@ class BudgetRequestReturnTest extends TestCase
             'amount' => 500, 'justification' => 'Lowered.',
         ])->assertOk()->assertJsonPath('budget_request.amount', 500)->assertJsonPath('budget_request.payload.amount', 500);
 
-        // Liquidation: needs at least one document after removals.
+        // Liquidation (of a released release): needs at least one document after removals.
+        $released = $this->releaseFunds()->id;
         $liq = $this->actingAs($this->projectLeader)->post("/api/projects/{$this->project->id}/budget-requests", [
             'type' => 'liquidation', 'amount' => 1200, 'justification' => 'Receipts for October.',
-            'files' => [$this->uniqueUpload('october.pdf')],
+            'project_tranche_id' => $released, 'files' => [$this->uniqueUpload('october.pdf')],
         ], ['Accept' => 'application/json'])->assertCreated()->json('budget_request.id');
         $this->returnIt($liq, 'Wrong receipt.');
         $docId = ApprovalRequest::find($liq)->documents()->value('id');
 
         $this->actingAs($this->projectLeader)->postJson("/api/budget-requests/{$liq}/resubmit", [
-            'amount' => 1200, 'justification' => 'Fixed.', 'remove_document_ids' => [$docId],
+            'amount' => 1200, 'project_tranche_id' => $released, 'justification' => 'Fixed.', 'remove_document_ids' => [$docId],
         ])->assertStatus(422)->assertJsonValidationErrors(['files']);
         $this->assertTrue(ApprovalRequest::find($liq)->isReturned());
 
         $this->actingAs($this->projectLeader)->post("/api/budget-requests/{$liq}/resubmit", [
-            'amount' => 1300, 'justification' => 'Fixed.', 'remove_document_ids' => [$docId],
+            'amount' => 1300, 'project_tranche_id' => $released, 'justification' => 'Fixed.', 'remove_document_ids' => [$docId],
             'files' => [$this->uniqueUpload('october-fixed.pdf')],
         ], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('budget_request.amount', 1300);
         $docs = ApprovalRequest::find($liq)->documents()->pluck('file_name')->all();
@@ -264,7 +265,8 @@ class BudgetRequestReturnTest extends TestCase
         $a = $this->fundRelease();
         $b = $this->realignment();
         $c = $this->actingAs($this->projectLeader)->post("/api/projects/{$this->project->id}/budget-requests", [
-            'type' => 'liquidation', 'amount' => 900, 'justification' => 'Receipts.', 'files' => [$this->uniqueUpload('r.pdf')],
+            'type' => 'liquidation', 'amount' => 900, 'justification' => 'Receipts.',
+            'project_tranche_id' => $this->releaseFunds()->id, 'files' => [$this->uniqueUpload('r.pdf')],
         ], ['Accept' => 'application/json'])->assertCreated()->json('budget_request.id');
         $this->assertConsistent(['pending' => 3, 'approved' => 0, 'returned' => 0, 'withdrawn' => 0]);
 
