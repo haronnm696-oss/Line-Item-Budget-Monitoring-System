@@ -152,7 +152,7 @@ class ResearchAssistantService
      *
      * @param  array{document_type?: string|null, record?: string|null}  $filters
      */
-    public function documents(Project $project, array $filters): array
+    public function documents(Project $project, array $filters, User $user): array
     {
         $classes = [
             'expense' => Expense::class,
@@ -160,6 +160,13 @@ class ResearchAssistantService
             'purchase_request' => PurchaseRequest::class,
         ];
         $wanted = ! empty($filters['record']) ? [$filters['record'] => $classes[$filters['record']]] : $classes;
+        // Payroll documents show personnel pay: only for those who may see it.
+        if (! $user->canSeePersonnelPay($project)) {
+            unset($wanted['payroll']);
+        }
+        if ($wanted === []) {
+            return ['documents' => []];
+        }
 
         $documents = Document::query()
             ->with(['uploader', 'documentable'])

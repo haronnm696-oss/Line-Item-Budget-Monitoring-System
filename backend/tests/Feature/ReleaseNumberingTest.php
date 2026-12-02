@@ -196,9 +196,11 @@ class ReleaseNumberingTest extends TestCase
     public function test_a_released_release_keeps_its_number_in_the_audit_trail_my_requests_and_the_csv(): void
     {
         $later = $this->addRelease(300000, '2027-03-01');   // Release 1
-        $this->addRelease(200000, '2026-12-01');             // Release 2, planned earlier
+        $earlier = $this->addRelease(200000, '2026-12-01');  // Release 2, planned earlier
+        // Releases go out in planned-date order: Release 2 first (set up directly, no audit entry).
+        AuditLogger::muted(fn () => $earlier->update(['status' => 'released', 'released_at' => '2026-12-01']));
 
-        $id = $this->actingAs($this->projectLeader)
+        $id =$this->actingAs($this->projectLeader)
             ->postJson("/api/projects/{$this->project->id}/budget-requests", [
                 'type' => 'fund_release', 'project_tranche_id' => $later->id, 'justification' => 'Fieldwork in March.',
             ])->assertCreated()->assertJsonPath('budget_request.title', 'Release 1')->json('budget_request.id');
@@ -218,8 +220,9 @@ class ReleaseNumberingTest extends TestCase
 
         // Audit trail: the release and the approved request.
         $entries = collect($this->actingAs($this->programLeader)->getJson('/api/program/audit')->assertOk()->json('entries'));
-        $releaseEntry = $entries->first(fn ($e) => $e['record']['type'] === 'Release · Released');
-        $this->assertSame('Release 1', $releaseEntry['record']['label']);
+        // Release 1 reads Released under its own number (Release 2, released first, reads Released too).
+        $released = $entries->filter(fn ($e) => $e['record']['type'] === 'Release · Released')->pluck('record.label')->unique()->sort()->values()->all();
+        $this->assertSame(['Release 1', 'Release 2'], $released);
         $approved = $entries->first(fn ($e) => $e['action']['code'] === 'approved'
             && str_starts_with($e['record']['type'], 'Approval request'));
         $this->assertSame('Release 1', $approved['record']['label']);

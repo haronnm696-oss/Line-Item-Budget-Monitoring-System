@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * A planned fund release of a project. The table and API keep the name
@@ -101,6 +102,44 @@ class ProjectTranche extends Model
             (int) ($t->release_number ?? PHP_INT_MAX),
             (int) $t->id,
         ])->values();
+    }
+
+    /**
+     * The project's next release still to be released, in sortByPlannedDate
+     * order, or null when all are released. Funds are released in this order:
+     * only this release can be requested or approved for release.
+     */
+    public static function nextToRelease(int $projectId): ?self
+    {
+        return static::nextToReleaseIn(
+            static::query()->where('project_id', $projectId)->where('status', '!=', 'released')->get()
+        );
+    }
+
+    /**
+     * nextToRelease() over releases already loaded (one project's), so lists
+     * of projects do not query per project. The one rule for "next release":
+     * the overdue one, the one shown as next, and the one that can be requested.
+     *
+     * @param  Collection<int, self>  $tranches
+     */
+    public static function nextToReleaseIn(Collection $tranches): ?self
+    {
+        return static::sortByPlannedDate($tranches->reject(fn (self $t) => $t->isReleased()))->first();
+    }
+
+    /**
+     * Refuse a fund release of $tranche while an earlier release is not yet
+     * released: "Release {N} must be released first." (422).
+     */
+    public static function requireNextToRelease(self $tranche): void
+    {
+        $next = static::nextToRelease((int) $tranche->project_id);
+        if ($next && (int) $next->id !== (int) $tranche->id) {
+            throw ValidationException::withMessages([
+                'project_tranche_id' => [$next->releaseLabel() . ' must be released first.'],
+            ]);
+        }
     }
 
     /**

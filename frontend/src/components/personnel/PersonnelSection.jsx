@@ -137,7 +137,7 @@ export default function PersonnelSection({ projectId, teamCount, formB = null })
           title={`Remove ${dialog.record.name} from personnel`}
           text={dialog.record.special_order_document
             ? 'Remove the uploaded Special Order file first.'
-            : 'They stay assigned to the project; payroll no longer includes them. Verified payroll is not changed.'}
+            : 'They stay assigned to the project; payroll no longer includes them. Someone who already has payroll on this project cannot be removed: change the effective-to date to end the appointment instead.'}
           url={dialog.url}
           onClose={() => setDialog(null)}
           onSaved={done}

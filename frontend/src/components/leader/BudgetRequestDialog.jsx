@@ -6,7 +6,7 @@ import { errorText, fetchDocuments, fieldErrors, resubmitBudgetRequest, submitBu
 import { useAuth } from '../../context/AuthContext';
 import { useApiData } from '../../lib/useApiData';
 import {
-  LIQUIDATION_RELEASE_REQUIRED, documentsAfter, initialForm, liquidationAmountError, liquidationAmountHint, liquidationReleaseOptions,
+  LIQUIDATION_RELEASE_REQUIRED, documentsAfter, fundReleaseOptions, initialForm, liquidationAmountError, liquidationAmountHint, liquidationReleaseOptions,
   liquidationTakenText, pendingTrancheIds, releaseBlockText, releaseField, requestFields,
 } from '../../lib/budgetRequestForm';
 import { peso } from '../money';
@@ -196,10 +196,12 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
             <FormLabel htmlFor="ld-tranche" required>Release</FormLabel>
             <select id="ld-tranche" className="program-select" value={trancheId} onChange={set('trancheId')} disabled={busy || loadingOptions || releases.state === 'none'}>
               <option value="">{loadingOptions ? 'Loading…' : releases.placeholder}</option>
-              {unreleased.map((t) => (
-                <option key={t.id} value={t.id} disabled={pendingTranches.has(String(t.id))}>
+              {/* Releases go out in order: only the next unreleased one can be chosen. */}
+              {fundReleaseOptions(unreleased).map((t) => (
+                <option key={t.id} value={t.id} disabled={!t.isNext || pendingTranches.has(String(t.id))}>
                   {t.name} · {peso(t.amount)} · planned {formatDate(t.planned_release_date)}
-                  {pendingTranches.has(String(t.id)) ? ' (request pending)' : ''}
+                  {t.afterText}
+                  {t.isNext && pendingTranches.has(String(t.id)) ? ' (request pending)' : ''}
                 </option>
               ))}
             </select>

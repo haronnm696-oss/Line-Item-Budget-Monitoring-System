@@ -64,6 +64,6 @@ class ResearchAssistantController extends Controller
             'record' => ['nullable', Rule::in(ResearchAssistantService::TYPES)],
         ]);
 
-        return response()->json($this->assistant->documents($project, $data));
+        return response()->json($this->assistant->documents($project, $data, $request->user()));
     }
 }

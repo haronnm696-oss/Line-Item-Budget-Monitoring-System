@@ -151,6 +151,7 @@ class PurchaseRequestService
     public function update(PurchaseRequest $request, array $data, User $actor): PurchaseRequest
     {
         $this->requireRole($request->project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can edit purchase requests.');
+        $this->requireRequester($request, $actor, 'edit');
         $this->requireState($request, self::EDITABLE, 'edited');
 
         return AuditLogger::transaction(function () use ($request, $data, $actor) {
@@ -184,7 +185,7 @@ class PurchaseRequestService
     public function delete(PurchaseRequest $request, User $actor): void
     {
         $this->requireRole($request->project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can delete purchase requests.');
-        $this->requireRequester($request, $actor);
+        $this->requireRequester($request, $actor, 'delete');
         $this->requireState($request, ['draft'], 'deleted');
 
         AuditLogger::transaction(function () use ($request, $actor) {
@@ -199,6 +200,7 @@ class PurchaseRequestService
     public function submit(PurchaseRequest $request, User $actor): PurchaseRequest
     {
         $this->requireRole($request->project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can submit purchase requests.');
+        $this->requireRequester($request, $actor, 'submit');
         $this->requireState($request, self::EDITABLE, 'submitted');
         app(ProjectLifecycleService::class)->requireOpenForSpending($request->project);
 
@@ -660,10 +662,11 @@ class PurchaseRequestService
         $this->requireNotSame($request->requested_by, $actor, 'You cannot approve or return a purchase request you made.');
     }
 
-    private function requireRequester(PurchaseRequest $request, User $actor): void
+    /** A draft or returned request belongs to its maker: only they edit, submit or delete it. */
+    private function requireRequester(PurchaseRequest $request, User $actor, string $verb): void
     {
         if ((int) $request->requested_by !== (int) $actor->id) {
-            abort(403, 'You can only delete purchase requests you made.');
+            abort(403, "You can only {$verb} purchase requests you made.");
         }
     }
 

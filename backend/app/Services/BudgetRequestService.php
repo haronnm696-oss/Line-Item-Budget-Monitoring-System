@@ -223,6 +223,8 @@ class BudgetRequestService
         if ($tranche->status === 'released') {
             throw ValidationException::withMessages(['project_tranche_id' => ['The funds for this release have already been released.']]);
         }
+        // Releases go out in order: only the next unreleased one.
+        ProjectTranche::requireNextToRelease($tranche);
         $pending = ApprovalRequest::query()
             ->where('project_tranche_id', $tranche->id)->where('type', 'disbursement')->where('status', 'pending')
             ->exists();

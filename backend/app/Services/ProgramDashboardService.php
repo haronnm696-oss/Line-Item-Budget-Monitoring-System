@@ -876,10 +876,11 @@ class ProgramDashboardService
             return ['status' => 'Closed', 'overdue' => false];
         }
 
-        $tranches = $project->tranches->sortBy('sequence')->values();
+        // The final release is the last by planned date (the order releases go out in).
+        $tranches = ProjectTranche::sortByPlannedDate($project->tranches);
         $last = $tranches->last();
         $earlierReleased = $last
-            ? $tranches->where('sequence', '<', $last->sequence)
+            ? $tranches->reject(fn (ProjectTranche $tranche) => $tranche->id === $last->id)
                 ->every(fn (ProjectTranche $tranche) => $tranche->status === 'released')
             : false;
 
@@ -954,23 +955,21 @@ class ProgramDashboardService
         return Carbon::now(self::TIMEZONE)->toDateString();
     }
 
-    /** The lowest-numbered release not yet released, or null when all are released. */
+    /**
+     * The next release not yet released, by planned date
+     * (ProjectTranche::nextToRelease, from the loaded releases), or null when
+     * all are released. The same release can be requested next.
+     */
     public static function nextUnreleasedRelease(Project $project): ?ProjectTranche
     {
         $project->loadMissing('tranches');
 
-        return $project->tranches
-            ->reject(fn (ProjectTranche $tranche) => $tranche->isReleased())
-            ->sortBy(fn (ProjectTranche $tranche) => [
-                (int) ($tranche->release_number ?? $tranche->sequence),
-                (int) $tranche->id,
-            ])
-            ->first();
+        return ProjectTranche::nextToReleaseIn($project->tranches);
     }
 
     /**
      * The one overdue release, or null. Only the next unreleased release
-     * (lowest number) can be overdue: it is overdue when its planned date is
+     * (by planned date) can be overdue: it is overdue when its planned date is
      * before today (Philippine time). Later unreleased releases stay
      * "Scheduled" even if their planned date has passed.
      *
@@ -1339,6 +1338,11 @@ class ProgramDashboardService
         }
 
         if ($approval->type === 'disbursement' && $approval->tranche) {
+            // Releases go out in order: an earlier unreleased release blocks
+            // this approval (the transaction rolls back). A return is allowed.
+            if (! $approval->tranche->isReleased()) {
+                ProjectTranche::requireNextToRelease($approval->tranche);
+            }
             $approval->tranche->update([
                 'status' => 'released',
                 'released_at' => $approval->tranche->released_at ?? now()->toDateString(),
