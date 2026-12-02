@@ -3892,8 +3892,7 @@ button.pp-menu-item{
 }
 .fin-note{margin:12px 0 0;padding:12px 14px;border-radius:10px;background:var(--pg-page);font-size:12.5px;color:var(--pg-muted);line-height:1.5}
 .res-cat{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--pg-neutral-bg);color:var(--pg-neutral);font-size:11.5px;font-weight:700;letter-spacing:.03em}
-/* Finance Overview: 4 KPI cards (To verify is the wider hero), RA-style rows without a pill. */
-.ld-page .pl-kpi-grid.fin-kpi-grid{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))}
+/* Finance Overview: 4 equal KPI cards (To verify keeps the hero color), RA-style rows without a pill. */
 .fin-recent-row{grid-template-columns:minmax(0,1fr) 110px 130px}
 .fin-no-receipt{display:inline-block;margin-top:4px;font-size:12px;font-weight:650;color:var(--pg-risk)}
 @media (max-width: 1100px){
