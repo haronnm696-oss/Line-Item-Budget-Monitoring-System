@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import LeaderConflicts from '../../components/program/LeaderConflicts';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { downloadProgramProjectsCsv, fetchProgramProjects } from '../../api/program';
+import { downloadProgramProjectsCsv, fetchProgramProject, fetchProgramProjects } from '../../api/program';
 import ProgramPill from '../../components/program/ProgramPill';
 import { PROJECT_STATUSES, statusPill, statusText } from '../../lib/projectStatus';
 import DownloadMenu from '../../components/DownloadMenu';
 import { reportDownloadOptions } from '../../lib/reportDownloads';
 import { projectsSummaryLine } from '../../lib/programOverview';
-import { FundersDialog, ProjectFormDialog } from '../../components/program/ProjectSetup';
+import { Dialog, FundersDialog, ProjectFormDialog } from '../../components/program/ProjectSetup';
+import { PROJECT_DETAILS_SAVED, projectListMenuItems } from '../../lib/projectListMenu';
 import { formatPct, peso } from '../../components/money';
 import { formatDateTime, formatInManila, todayInManila } from '../../lib/datetime';
 import Tip, { SPENT_RULE } from '../../components/Tip';
@@ -85,7 +86,92 @@ function SplitBar({ label, bucket, tone }) {
   );
 }
 
-function RowActions({ project, detailState }) {
+function PencilIcon() {
+  return (
+    <svg className="pp-menu-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false">
+      <path
+        d="M10.6 2.6a1.4 1.4 0 0 1 2 0l.8.8a1.4 1.4 0 0 1 0 2L6 12.8 2.8 13.2l.4-3.2 7.4-7.4Z"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <path d="M9.4 3.8l2.8 2.8" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}
+
+/**
+ * Edit details from the list: loads the project's `setup` (the same GET as
+ * the project page), then shows the project page's own ProjectFormDialog.
+ */
+function EditDetailsDialog({ project, detailState, onClose, onSaved }) {
+  const [state, setState] = useState({ status: 'loading', setup: null, error: '' });
+  const [attempt, setAttempt] = useState(0);
+  const retryRef = useRef(null);
+
+  // The shell opened while loading (nothing to focus yet): focus Try again on a failure.
+  useEffect(() => {
+    if (state.status === 'error') retryRef.current?.focus();
+  }, [state.status]);
+
+  useEffect(() => {
+    // Starts as loading (the dialog is keyed by project); Try again resets it.
+    let alive = true;
+    fetchProgramProject(project.id)
+      .then((payload) => {
+        if (!alive) return;
+        if (payload?.setup) setState({ status: 'ready', setup: payload.setup, error: '' });
+        else setState({ status: 'error', setup: null, error: 'Could not load the project details.' });
+      })
+      .catch((requestError) => {
+        if (!alive) return;
+        setState({
+          status: 'error',
+          setup: null,
+          error: requestError?.response?.status === 404
+            ? 'This project does not exist or was removed.'
+            : 'Could not load the project details.',
+        });
+      });
+    return () => { alive = false; };
+  }, [project.id, attempt]);
+
+  function retry() {
+    setState({ status: 'loading', setup: null, error: '' });
+    setAttempt((value) => value + 1);
+  }
+
+  if (state.status === 'ready') {
+    return (
+      <ProjectFormDialog
+        mode="edit"
+        projectId={project.id}
+        setup={state.setup}
+        footerLink={{ to: `/program-projects/${project.id}`, state: detailState }}
+        onClose={onClose}
+        onSaved={onSaved}
+      />
+    );
+  }
+
+  return (
+    <Dialog title="Edit project details" labelId="pp-edit-title" onClose={onClose}>
+      {state.status === 'loading' ? (
+        <div className="program-empty" role="status">Loading…</div>
+      ) : (
+        <>
+          <div className="program-banner error" role="alert">{state.error}</div>
+          <div className="program-modal-actions">
+            <button type="button" className="program-btn" onClick={onClose}>Cancel</button>
+            <button ref={retryRef} type="button" className="program-btn primary" onClick={retry}>Try again</button>
+          </div>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+function RowActions({ project, detailState, onEdit }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState(null);
   const buttonRef = useRef(null);
@@ -146,12 +232,7 @@ function RowActions({ project, detailState }) {
   }, [open]);
 
   const close = () => setOpen(false);
-  const items = [
-    { label: 'View details', to: `/program-projects/${project.id}`, state: detailState },
-    { label: 'Export Form B', to: `/program-reports?project=${encodeURIComponent(project.code ?? '')}&report=form-b&format=pdf` },
-    { label: 'View approvals', to: `/program-approvals?project=${project.id}` },
-    { label: 'View audit log', to: `/program-audit?project=${project.id}` },
-  ];
+  const items = projectListMenuItems(project, { detailState, onEdit: () => onEdit(project) });
 
   return (
     <>
@@ -159,6 +240,7 @@ function RowActions({ project, detailState }) {
         ref={buttonRef}
         type="button"
         className="pp-more"
+        data-row-actions={project.id}
         aria-label={`Actions for ${project.title}`}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -174,18 +256,42 @@ function RowActions({ project, detailState }) {
           aria-label={`Actions for ${project.title}`}
           style={position ?? undefined}
         >
-          {items.map((item) => (
-            <Link
-              key={item.label}
-              role="menuitem"
-              className="pp-menu-item"
-              to={item.to}
-              state={item.state}
-              onClick={close}
-            >
-              {item.label}
-            </Link>
-          ))}
+          {items.map((item) => {
+            const content = (
+              <>
+                {item.icon === 'pencil' && <PencilIcon />}
+                {item.label}
+              </>
+            );
+            return (
+              <Fragment key={item.key}>
+                {item.onSelect ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="pp-menu-item"
+                    onClick={() => {
+                      close();
+                      item.onSelect();
+                    }}
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <Link
+                    role="menuitem"
+                    className="pp-menu-item"
+                    to={item.to}
+                    state={item.state}
+                    onClick={close}
+                  >
+                    {content}
+                  </Link>
+                )}
+                {item.divider && <div className="pp-menu-divider" role="separator" />}
+              </Fragment>
+            );
+          })}
         </div>
       )}
     </>
@@ -202,6 +308,11 @@ export default function ProgramProjects() {
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [creating, setCreating] = useState(false);
+  // Edit details from a row's ⋯ menu: the project being edited.
+  const [editing, setEditing] = useState(null);
+  const [notice, setNotice] = useState('');
+  // Bumped after a save: the list reloads with the same filters, search and sort.
+  const [reloadKey, setReloadKey] = useState(0);
 
   const search = params.get('q') ?? '';
   const status = params.get('status') ?? '';
@@ -248,7 +359,27 @@ export default function ProgramProjects() {
         if (alive) setLoading(false);
       });
     return () => { alive = false; };
-  }, [queryKey]);
+  }, [queryKey, reloadKey]);
+
+  function editDetails(project) {
+    setNotice('');
+    setEditing(project);
+  }
+
+  // Focus goes back to the ⋯ button of the row whose details were edited.
+  function closeEdit() {
+    const id = editing?.id;
+    setEditing(null);
+    window.requestAnimationFrame(() => {
+      document.querySelector(`[data-row-actions="${id}"]`)?.focus();
+    });
+  }
+
+  function detailsSaved() {
+    closeEdit();
+    setNotice(PROJECT_DETAILS_SAVED);
+    setReloadKey((value) => value + 1);
+  }
 
   function setFilter(key, value) {
     const next = new URLSearchParams(params);
@@ -418,6 +549,20 @@ export default function ProgramProjects() {
           onSaved={(_, data) => navigate(`/program-projects/${data.project.id}`, { state: detailState })}
         />
       )}
+
+      {editing && (
+        <EditDetailsDialog
+          key={editing.id}
+          project={editing}
+          detailState={detailState}
+          onClose={closeEdit}
+          onSaved={detailsSaved}
+        />
+      )}
+
+      <div aria-live="polite">
+        {notice && <div className="program-banner ok">{notice}</div>}
+      </div>
 
       {error && (
         <div className="program-banner error" role="alert">{error}</div>
@@ -611,7 +756,7 @@ export default function ProgramProjects() {
                               {project.pending_approvals} pending
                             </Link>
                           )}
-                          <RowActions project={project} detailState={detailState} />
+                          <RowActions project={project} detailState={detailState} onEdit={editDetails} />
                         </div>
                       </td>
                     </tr>

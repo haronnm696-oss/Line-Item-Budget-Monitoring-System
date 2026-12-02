@@ -64,6 +64,49 @@ test('Projects table: the last column is "Actions" (the pending link and the row
   assert.doesNotMatch(page, /<th className="pp-num">Approvals<\/th>/);
 });
 
+test('Projects row menu: items come from projectListMenuItems; an onSelect item is a role="menuitem" button that closes the menu', () => {
+  const page = source('./program/ProgramProjects.jsx');
+  assert.match(page, /projectListMenuItems\(project, \{ detailState, onEdit: \(\) => onEdit\(project\) \}\)/);
+  assert.match(page, /type="button"\s+role="menuitem"\s+className="pp-menu-item"\s+onClick=\{\(\) => \{\s+close\(\);\s+item\.onSelect\(\);/);
+  assert.match(page, /\{item\.divider && <div className="pp-menu-divider" role="separator" \/>\}/);
+  // The pencil is decorative and follows the text colour.
+  const icon = page.slice(page.indexOf('function PencilIcon'), page.indexOf('function EditDetailsDialog'));
+  assert.match(icon, /aria-hidden="true"/);
+  assert.match(icon, /stroke="currentColor"/);
+});
+
+test('Edit details from the list: the same ProjectFormDialog in edit mode, with the footer link; loading and Try again', () => {
+  const page = source('./program/ProgramProjects.jsx');
+  const edit = page.slice(page.indexOf('function EditDetailsDialog'), page.indexOf('function RowActions'));
+  assert.match(edit, /fetchProgramProject\(project\.id\)/);
+  assert.match(edit, /<ProjectFormDialog\s+mode="edit"\s+projectId=\{project\.id\}\s+setup=\{state\.setup\}\s+footerLink=\{\{ to: `\/program-projects\/\$\{project\.id\}`/);
+  assert.match(edit, />Loading…</);
+  assert.match(edit, />Try again</);
+  // After a save: notice, list reload (same URL params), focus back on the row's ⋯ button.
+  assert.match(page, /setNotice\(PROJECT_DETAILS_SAVED\)/);
+  assert.match(page, /\}, \[queryKey, reloadKey\]\);/);
+  assert.match(page, /document\.querySelector\(`\[data-row-actions="\$\{id\}"\]`\)\?\.focus\(\)/);
+  assert.match(page, /data-row-actions=\{project\.id\}/);
+});
+
+test('ProjectFormDialog footerLink: optional (none by default), passed only by the Projects list', () => {
+  const setup = source('../components/program/ProjectSetup.jsx');
+  assert.match(setup, /export function ProjectFormDialog\(\{[^}]*footerLink = null[^}]*\}\)/);
+  assert.match(setup, /\{footerLink && \(\s+<Link className="ps-footer-link" to=\{footerLink\.to\} state=\{footerLink\.state\}>\s+Open project page <span aria-hidden="true">→<\/span>/);
+  // The project page's Edit details dialog has no footer link.
+  const detail = source('./program/ProgramProjectDetail.jsx');
+  assert.match(detail, /<ProjectFormDialog mode="edit"/);
+  assert.doesNotMatch(detail, /footerLink/);
+  // The New project dialog on the list has none either.
+  const list = source('./program/ProgramProjects.jsx');
+  const createBlock = list.match(/<ProjectFormDialog\s+mode="create"[\s\S]*?\/>/);
+  assert.ok(createBlock, 'the New project dialog');
+  assert.doesNotMatch(createBlock[0], /footerLink/);
+  assert.equal((list.match(/footerLink=/g) ?? []).length, 1);
+  const css = source('../styles/global.css');
+  assert.match(css, /\.ps-footer-link\{[^}]*min-height:44px;margin-right:auto/);
+});
+
 test('Audit log: a long record name is one line with an ellipsis and the full name in a tooltip', () => {
   const list = source('../components/AuditLogList.jsx');
   assert.match(list, /<div className="au-record-line" title=\{row\.recordText\}>\{row\.record\}<\/div>/);

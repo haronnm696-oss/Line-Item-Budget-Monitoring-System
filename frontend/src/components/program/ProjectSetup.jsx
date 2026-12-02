@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useReducer, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { funderDialogReducer, funderSummary, initialFunderDialog, saveFunder } from '../../lib/funderDialog';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiGet, apiWrite } from '../../api/http';
@@ -163,7 +164,12 @@ const PRINT_FIELDS = [...FORM_B_FIELDS, ...PR_FIELDS];
 
 const PROJECT_SAVE_ERROR ='The project could not be saved. Please try again; if it keeps failing, tell the system administrator.';
 
-export function ProjectFormDialog({ mode, projectId = null, setup = null, onClose, onSaved }) {
+/**
+ * `footerLink` (optional, { to, state? }): an "Open project page →" link on
+ * the left of the footer. Only the Projects list passes it; the project page
+ * itself does not.
+ */
+export function ProjectFormDialog({ mode, projectId = null, setup = null, footerLink = null, onClose, onSaved }) {
   const creating = mode === 'create';
   const options = useApiData(ENDPOINTS.programProjectOptions);
   const funders = options.data?.funders ?? [];
@@ -417,6 +423,11 @@ export function ProjectFormDialog({ mode, projectId = null, setup = null, onClos
           )}
         </section>
         <div className="program-modal-actions">
+          {footerLink && (
+            <Link className="ps-footer-link" to={footerLink.to} state={footerLink.state}>
+              Open project page <span aria-hidden="true">→</span>
+            </Link>
+          )}
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : creating ? 'Create project' : 'Save details'}</button>
         </div>
