@@ -133,6 +133,7 @@ class ExpenseWorkflowService
     public function update(Expense $expense, array $data, User $actor): Expense
     {
         $this->requireEncoder($expense, $actor, 'edit');
+        $this->requireRecorder($expense, $actor, 'edit');
         $this->requireState($expense, ['draft', 'returned'], 'edited');
         app(ProjectLifecycleService::class)->requireWithinPeriod($expense->project, $data['expense_date'] ?? null);
 
@@ -186,9 +187,7 @@ class ExpenseWorkflowService
     public function delete(Expense $expense, User $actor): void
     {
         $this->requireEncoder($expense, $actor, 'delete');
-        if ((int) $expense->recorded_by !== (int) $actor->id) {
-            abort(403, 'You can only delete expenses you recorded.');
-        }
+        $this->requireRecorder($expense, $actor, 'delete');
         $this->requireState($expense, ['draft', 'returned'], 'deleted');
 
         AuditLogger::transaction(function () use ($expense, $actor) {
@@ -210,6 +209,7 @@ class ExpenseWorkflowService
     public function submit(Expense $expense, User $actor): Expense
     {
         $this->requireEncoder($expense, $actor, 'submit');
+        $this->requireRecorder($expense, $actor, 'submit');
         $this->requireState($expense, ['draft', 'returned'], 'submitted');
         app(ProjectLifecycleService::class)->requireOpenForSpending($expense->project);
         app(ProjectLifecycleService::class)->requireWithinPeriod($expense->project, $expense->expense_date);
@@ -351,6 +351,18 @@ class ExpenseWorkflowService
             return $leader;
         }
         abort(403, "Only a Research Assistant or the Project Leader of this project can {$verb} expenses.");
+    }
+
+    /**
+     * A draft or returned expense belongs to whoever recorded it: only that
+     * person edits, submits or deletes it (another Research Assistant of the
+     * project may not). 403 "You can only {verb} expenses you recorded."
+     */
+    private function requireRecorder(Expense $expense, User $actor, string $verb): void
+    {
+        if ((int) $expense->recorded_by !== (int) $actor->id) {
+            abort(403, "You can only {$verb} expenses you recorded.");
+        }
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Http\Controllers\DocumentController;
 use App\Models\Document;
 use App\Models\LibCategory;
+use App\Models\Payroll;
 use App\Models\Project;
 use App\Models\ProjectPersonnel;
 use App\Models\ProjectUser;
@@ -35,6 +36,9 @@ class PersonnelService
     public const EDIT = 'edit';
     public const VIEW = 'view';
     public const LIMITED = 'limited';
+
+    /** Refusal when removing someone who has payroll on the project (any status). */
+    public const HAS_PAYROLL = 'This person has payroll on this project, so the record cannot be removed. Change the effective-to date to end the appointment instead.';
 
     public function access(Project $project, User $user): ?string
     {
@@ -120,6 +124,15 @@ class PersonnelService
 
     public function remove(ProjectPersonnel $record, User $actor): void
     {
+        // Someone already on payroll keeps their record (the pay history
+        // points at it); ending the appointment is done with effective_to.
+        $paid = Payroll::query()
+            ->where('project_id', $record->project_id)
+            ->where('personnel_id', $record->user_id)
+            ->exists();
+        if ($paid) {
+            throw ValidationException::withMessages(['personnel' => [self::HAS_PAYROLL]]);
+        }
         if ($record->specialOrder()) {
             throw ValidationException::withMessages(['special_order' => ['Remove the uploaded Special Order first.']]);
         }

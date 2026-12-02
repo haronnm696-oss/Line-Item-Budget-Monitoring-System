@@ -18,7 +18,7 @@ final class ReleaseLiquidation
 {
     /**
      * Released releases of the project with no approved liquidation, by
-     * release number. $exceptId leaves out the release being requested.
+     * planned date (ProjectTranche::sortByPlannedDate). $exceptId leaves out the release being requested.
      *
      * @return Collection<int, ProjectTranche>
      */
@@ -42,10 +42,9 @@ final class ReleaseLiquidation
                 ->whereIn('project_tranche_id', $ids)->pluck('project_tranche_id'))
             ->map(fn ($id) => (int) $id)->unique()->all();
 
-        return $released
-            ->reject(fn (ProjectTranche $t) => in_array((int) $t->id, $liquidated, true))
-            ->sortBy(fn (ProjectTranche $t) => [(int) ($t->release_number ?? $t->sequence), (int) $t->id])
-            ->values();
+        return ProjectTranche::sortByPlannedDate(
+            $released->reject(fn (ProjectTranche $t) => in_array((int) $t->id, $liquidated, true))
+        );
     }
 
     /** "Release 1 is not yet liquidated." / "Release 1 and Release 2 are not yet liquidated." / null. */

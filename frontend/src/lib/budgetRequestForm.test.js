@@ -2,10 +2,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  LIQUIDATION_RELEASE_REQUIRED, NOTHING_RELEASED_TEXT, NO_RELEASES_TEXT, documentsAfter, initialForm, liquidationAmountError,
+  LIQUIDATION_RELEASE_REQUIRED, NOTHING_RELEASED_TEXT, NO_RELEASES_TEXT, documentsAfter, fundReleaseOptions, initialForm, liquidationAmountError,
   liquidationAmountHint, liquidationNeedsRelease, liquidationReleaseOptions, liquidationTakenText, pendingTrancheIds,
   releaseBlockText, releaseBlocksSend, releaseField, requestFields, statusLabel,
 } from './budgetRequestForm.js';
+
+test('fund release: only the next unreleased release can be chosen; later ones say after which', () => {
+  const unreleased = [
+    { id: 7, name: 'Release 2', is_released: false },
+    { id: 9, name: 'Release 3', is_released: false },
+    { id: 4, name: 'Release 4', is_released: false },
+  ];
+  const options = fundReleaseOptions(unreleased);
+  assert.deepEqual(options.map((o) => o.isNext), [true, false, false]);
+  assert.deepEqual(options.map((o) => o.afterText), ['', ' (after Release 2)', ' (after Release 2)']);
+  assert.deepEqual(fundReleaseOptions([]), []);
+  assert.deepEqual(fundReleaseOptions(undefined), []);
+
+  // The dialog disables every release that is not next.
+  const dialog = readFileSync(new URL('../components/leader/BudgetRequestDialog.jsx', import.meta.url), 'utf8');
+  assert.match(dialog, /fundReleaseOptions\(unreleased\)/);
+  assert.match(dialog, /disabled=\{!t\.isNext/);
+});
 
 test('statuses read Returned / Withdrawn; a legacy rejected row reads Returned', () => {
   assert.equal(statusLabel('returned'), 'Returned');

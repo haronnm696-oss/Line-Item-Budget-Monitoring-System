@@ -292,12 +292,15 @@ class ProgramDashboardTest extends TestCase
         $this->assertFalse(\App\Services\ProgramDashboardService::hasOverdueRelease($future));
         $this->assertSame('awaiting_release', $service->burnRate($future->fresh(), 1000000, 0)['status']);
 
-        // Release 1 in the future, Release 2 already past: Release 1 is next and not late, so none.
+        // Release 1 in the future, Release 2 already past: releases go out by planned
+        // date, so Release 2 is next and overdue (not the lowest number).
         $outOfOrder = $make([1 => ['due', '2026-12-01'], 2 => ['due', '2026-10-01']]);
-        [$program, , $health] = $statuses($outOfOrder);
+        [$program, $leader, $health, $reason] = $statuses($outOfOrder);
         // Rows are listed by planned date, so compare without key order.
-        $this->assertEquals([1 => 'Scheduled', 2 => 'Scheduled'], $program);
-        $this->assertSame('Awaiting release', $health);
+        $this->assertEquals([1 => 'Scheduled', 2 => 'Overdue'], $program);
+        $this->assertEquals([1 => 'due', 2 => 'overdue'], $leader);
+        $this->assertSame(['At risk', 'Release overdue'], [$health, $reason]);
+        $this->assertSame(2, \App\Services\ProgramDashboardService::overdueRelease($outOfOrder)->release_number);
     }
 
     public function test_a_release_is_overdue_by_the_philippine_date(): void

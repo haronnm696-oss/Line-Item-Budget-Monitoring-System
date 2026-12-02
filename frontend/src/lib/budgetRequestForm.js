@@ -98,6 +98,23 @@ export function releaseField(items, { loading = false, failed = false } = {}) {
   return { state: 'some', placeholder: 'Choose a release', releases, unreleased };
 }
 
+/**
+ * Fund release options: releases go out in order, so only the next
+ * unreleased release can be requested (the server refuses the others:
+ * "Release N must be released first."). `unreleased` is in the server's
+ * order (GET /tranches lists by planned date, ProjectTranche::sortByPlannedDate),
+ * so the first one is next. Each later one is disabled and carries
+ * `afterText` " (after Release N)", N being the next release's name.
+ */
+export function fundReleaseOptions(unreleased) {
+  const list = Array.isArray(unreleased) ? unreleased : [];
+  const next = list[0] ?? null;
+  return list.map((release) => {
+    const isNext = release === next;
+    return { ...release, isNext, afterText: isNext ? '' : ` (after ${next.name})` };
+  });
+}
+
 export const LIQUIDATION_RELEASE_REQUIRED = 'Choose the release this liquidation is for.';
 
 /** The server's message (BudgetRequestService::NOTHING_RELEASED). */
