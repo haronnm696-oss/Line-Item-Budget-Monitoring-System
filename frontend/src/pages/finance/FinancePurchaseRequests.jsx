@@ -9,7 +9,10 @@ import { useUrlQuery } from '../../lib/useUrlQuery';
 import { formatDate } from '../../lib/datetime';
 import { DATE_BOUNDS, dateRangeError } from '../../lib/dateRange';
 import LoadState from '../../components/LoadState';
-import { FormLabel } from '../../components/FormField';
+import ErrorSummary from '../../components/ErrorSummary';
+import { FieldError, FormLabel } from '../../components/FormField';
+import { errorList, invalidProps } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import ProjectLine from '../../components/ProjectLine';
 import StagePill from '../../components/assistant/StagePill';
 import PurchaseRequestItemsTable from '../../components/PurchaseRequestItemsTable';
@@ -135,36 +138,37 @@ function NumbersDialog({ request, onClose, onDone }) {
     [`${key}_no`, request[`${key}_no`] ?? ''],
     [`${key}_date`, request[`${key}_date`] ?? ''],
   ])));
-  const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
 
-  async function save(event) {
-    event.preventDefault();
+  function validate() {
     const next = {};
     for (const [key] of NUMBERS) {
       if (form[`${key}_no`].trim().length > 100) next[`${key}_no`] = 'Use at most 100 characters.';
       const dateError = form[`${key}_date`] ? dateRangeError(form[`${key}_date`]) : null;
       if (dateError) next[`${key}_date`] = dateError;
     }
-    setErrors(next);
-    setFormError('');
-    if (Object.keys(next).length > 0 || busy) return;
+    return next;
+  }
+
+  const problems = useSubmitErrors(form, validate);
+  const { errors } = problems;
+
+  async function save(event) {
+    event.preventDefault();
+    if (busy || !problems.check()) return;
     setBusy(true);
     try {
       const body = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, String(value).trim() || null]));
       await apiWrite('patch', ENDPOINTS.purchaseRequestStep(request.id, 'numbers'), body);
       onDone(`Saved the PR, SAI and ALOBS details of “${request.pr_no || request.purpose || request.description}”.`);
     } catch (error) {
-      setErrors(fieldErrors(error));
-      setFormError(errorText(error, 'Could not save. Please try again.'));
+      problems.fail(fieldErrors(error), errorText(error, 'Could not save. Please try again.'));
       setBusy(false);
     }
   }
 
   const close = () => { if (!busy) onClose(); };
-  const err = (name) => errors[name] && <div className="field-err" role="alert">{errors[name]}</div>;
 
   return (
     <div className="program-modal-overlay" role="presentation" onClick={close}>
@@ -176,25 +180,33 @@ function NumbersDialog({ request, onClose, onDone }) {
           </div>
           <button type="button" className="program-icon-btn" onClick={close} aria-label="Close" disabled={busy}>×</button>
         </div>
-        {formError && <div className="program-banner error" role="alert">{formError}</div>}
         <div className="program-form-grid">
           {NUMBERS.map(([key, label]) => (
             <div key={key} className="program-field full">
               <div className="program-form-grid">
                 <div className="program-field">
                   <FormLabel htmlFor={`fin-pr-${key}-no`} optional>{label}</FormLabel>
-                  <input id={`fin-pr-${key}-no`} className="program-input" autoComplete="off" maxLength={100} value={form[`${key}_no`]} onChange={set(`${key}_no`)} disabled={busy} />
-                  {err(`${key}_no`)}
+                  <input id={`fin-pr-${key}-no`} className="program-input" autoComplete="off" maxLength={100} value={form[`${key}_no`]} onChange={set(`${key}_no`)} disabled={busy} {...invalidProps(`fin-pr-${key}-no`, errors[`${key}_no`])} />
+                  <FieldError id={`fin-pr-${key}-no`} message={errors[`${key}_no`]} />
                 </div>
                 <div className="program-field">
                   <FormLabel htmlFor={`fin-pr-${key}-date`} optional>{label.replace(' No.', '')} date</FormLabel>
-                  <input id={`fin-pr-${key}-date`} className="program-input" type="date" {...DATE_BOUNDS} value={form[`${key}_date`]} onChange={set(`${key}_date`)} disabled={busy} />
-                  {err(`${key}_date`)}
+                  <input id={`fin-pr-${key}-date`} className="program-input" type="date" {...DATE_BOUNDS} value={form[`${key}_date`]} onChange={set(`${key}_date`)} disabled={busy} {...invalidProps(`fin-pr-${key}-date`, errors[`${key}_date`])} />
+                  <FieldError id={`fin-pr-${key}-date`} message={errors[`${key}_date`]} />
                 </div>
               </div>
             </div>
           ))}
         </div>
+        <ErrorSummary
+          errors={errorList(NUMBERS.flatMap(([key, label]) => [
+            [`${key}_no`, `fin-pr-${key}-no`, label],
+            [`${key}_date`, `fin-pr-${key}-date`, `${label.replace(' No.', '')} date`],
+          ]), errors)}
+          message={problems.message}
+          attempt={problems.attempt}
+          busy={busy}
+        />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={close} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>

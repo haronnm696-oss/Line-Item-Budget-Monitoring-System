@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiGet, apiWrite } from '../../api/http';
-import { errorText } from '../../api/leader';
+import { errorText, fieldErrors } from '../../api/leader';
 import { useAuth } from '../../context/AuthContext';
 import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
@@ -14,7 +14,10 @@ import { downloadPayrollRegisterCsv, fetchPayrollRegister } from '../../api/repo
 import { printHtmlDocument, saveBlob } from '../../lib/download';
 import { registerDocumentHtml } from '../../lib/payrollRegister';
 import LoadState from '../../components/LoadState';
-import { FormLabel } from '../../components/FormField';
+import ErrorSummary from '../../components/ErrorSummary';
+import { FieldError, FormLabel } from '../../components/FormField';
+import { errorList, invalidProps } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import ProjectLine from '../../components/ProjectLine';
 import LibBanner from '../../components/LibBanner';
 import { LIB_NOT_APPROVED, libApproved } from '../../lib/libStatus';
@@ -418,24 +421,23 @@ function OwnDocuments({ docs, onRemoved, onError }) {
  */
 function RowDialog({ row, psItems, onClose, onDone }) {
   const [line, setLine] = useState(String(row.lib_category_id ?? psItems[0]?.id ?? ''));
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const problems = useSubmitErrors({ lib_category_id: line }, () => (
+    line ? {} : { lib_category_id: 'Choose a Personal Services (PS) line item.' }
+  ));
+  const { errors } = problems;
   const months = Number(row.months) || 1;
 
   async function save(event) {
     event.preventDefault();
-    if (!line) {
-      setError('Choose a Personal Services (PS) line item.');
-      return;
-    }
+    if (busy || !problems.check()) return;
     setBusy(true);
-    setError('');
     try {
       await apiWrite('patch', ENDPOINTS.payrollEntry(row.id), { lib_category_id: Number(line) });
       const name = psItems.find((item) => String(item.id) === line)?.name ?? 'the chosen line item';
       onDone(`${row.name}'s payroll row is now charged to ${name}.`);
     } catch (failure) {
-      setError(errorText(failure, 'Could not save. Please try again.'));
+      problems.fail(fieldErrors(failure), errorText(failure, 'Could not save. Please try again.'));
       setBusy(false);
     }
   }
@@ -458,12 +460,13 @@ function RowDialog({ row, psItems, onClose, onDone }) {
           </div>
           <div className="program-field">
             <FormLabel htmlFor="ra-row-line" required>PS line item</FormLabel>
-            <select id="ra-row-line" className="program-select" value={line} onChange={(event) => setLine(event.target.value)} disabled={busy}>
+            <select id="ra-row-line" className="program-select" value={line} onChange={(event) => setLine(event.target.value)} disabled={busy} {...invalidProps('ra-row-line', errors.lib_category_id)}>
               {psItems.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
+            <FieldError id="ra-row-line" message={errors.lib_category_id} />
           </div>
         </div>
-        {error && <div className="field-err" role="alert">{error}</div>}
+        <ErrorSummary errors={errorList([['lib_category_id', 'ra-row-line', 'PS line item']], errors)} message={problems.message} attempt={problems.attempt} busy={busy} />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>

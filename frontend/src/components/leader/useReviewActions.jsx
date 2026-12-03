@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { decideItem, errorText } from '../../api/leader';
+import { decideItem, errorText, fieldErrors } from '../../api/leader';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiWrite } from '../../api/http';
 import ReturnDialog from './ReturnDialog';
@@ -27,8 +27,7 @@ export function useReviewActions(onDone) {
   const [feedback, setFeedback] = useState(null); // { tone, text }
   const [returning, setReturning] = useState(null);
   const [returnBusy, setReturnBusy] = useState(false);
-  const [returnError, setReturnError] = useState('');
-  const [cancelling, setCancelling] = useState(null); // { item, error? }
+  const [cancelling, setCancelling] = useState(null); // { item }
   const [cancelBusy, setCancelBusy] = useState(false);
 
   function openCancel(item) {
@@ -36,7 +35,7 @@ export function useReviewActions(onDone) {
     setCancelling({ item });
   }
 
-  async function confirmCancel(reason) {
+  async function confirmCancel(reason, fail) {
     if (!cancelling || cancelBusy) return;
     const { item } = cancelling;
     setCancelBusy(true);
@@ -53,7 +52,7 @@ export function useReviewActions(onDone) {
       refreshBadges();
       await onDone?.();
     } catch (error) {
-      setCancelling({ item, error: errorText(error, 'Could not cancel it. Please try again.') });
+      fail(fieldErrors(error), errorText(error, 'Could not cancel it. Please try again.'));
     } finally {
       setCancelBusy(false);
     }
@@ -76,14 +75,12 @@ export function useReviewActions(onDone) {
   }
 
   function openReturn(item) {
-    setReturnError('');
     setReturning(item);
   }
 
-  async function confirmReturn(reason) {
+  async function confirmReturn(reason, fail) {
     if (!returning || returnBusy) return;
     setReturnBusy(true);
-    setReturnError('');
     try {
       await decideItem(returning, 'return', reason);
       const who = returning.submitted_by?.name;
@@ -92,7 +89,7 @@ export function useReviewActions(onDone) {
       refreshBadges();
       await onDone?.();
     } catch (error) {
-      setReturnError(errorText(error, 'Could not return it. Please try again.'));
+      fail(fieldErrors(error), errorText(error, 'Could not return it. Please try again.'));
     } finally {
       setReturnBusy(false);
     }
@@ -105,7 +102,6 @@ export function useReviewActions(onDone) {
         key={returning?.key ?? 'closed'}
         item={returning}
         busy={returnBusy}
-        error={returnError}
         onClose={() => { if (!returnBusy) setReturning(null); }}
         onConfirm={confirmReturn}
       />
@@ -121,7 +117,6 @@ export function useReviewActions(onDone) {
           danger
           reasonLabel="Reason"
           busy={cancelBusy}
-          error={cancelling.error}
           onClose={() => { if (!cancelBusy) setCancelling(null); }}
           onConfirm={confirmCancel}
         />

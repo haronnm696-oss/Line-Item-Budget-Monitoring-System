@@ -4425,3 +4425,47 @@ button.pp-menu-item{
   .pst-step{flex-basis:auto}
   .pst-actions .program-btn{flex:1 1 100%}
 }
+
+/* Form errors (lib/formErrors, components/ErrorSummary.jsx). The attribute is
+   repeated so these win over the page and focus rules above. */
+:is(.program-input,.program-select,.program-textarea,.signin-input,.signin-code__box)[aria-invalid="true"][aria-invalid]{
+  border:1.5px solid var(--pg-risk, #8E1B1B);background-color:#FFF8F7;
+}
+:is(.program-input,.program-select,.program-textarea,.signin-input,.signin-code__box)[aria-invalid="true"][aria-invalid][aria-invalid]:focus{
+  outline:3px solid rgba(142,27,27,.4);outline-offset:2px;border-color:var(--pg-risk, #8E1B1B);
+}
+.signin-input[aria-invalid="true"]:-webkit-autofill{box-shadow:0 0 0 100px #FFF8F7 inset}
+:is(input[type="checkbox"],input[type="radio"])[aria-invalid="true"]{outline:1.5px solid var(--pg-risk, #8E1B1B);outline-offset:2px}
+:is(input[type="checkbox"],input[type="radio"])[aria-invalid="true"][aria-invalid]:focus{outline:3px solid rgba(142,27,27,.4)}
+.file-drop.is-invalid{border-color:var(--pg-risk);background:#FFF8F7}
+.file-drop.is-invalid .file-field-input:focus + .file-drop-control,
+.file-drop.is-invalid .file-field-input:focus + .file-drop-chosen{outline:3px solid rgba(142,27,27,.4);outline-offset:2px;border-radius:10px}
+
+.program-error,.field-err,.signin-error{font-weight:600}
+/* The warning icon is drawn, not text, so screen readers skip it. */
+.program-error::before,.field-err::before,.signin-error::before{
+  content:"";display:inline-block;width:14px;height:14px;margin-right:5px;vertical-align:-2px;background:currentColor;
+  -webkit-mask:var(--error-icon) center/contain no-repeat;mask:var(--error-icon) center/contain no-repeat;
+}
+:root{
+  --error-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 20.5h20L12 3ZM12 9.5v5M12 17.5h.01'/%3E%3C/svg%3E");
+}
+
+.error-summary-slot:empty{display:none}
+.error-summary{
+  margin-top:16px;padding:10px 14px;border:1px solid var(--pg-risk, #8E1B1B);border-radius:12px;
+  background:#FFF8F7;color:var(--pg-risk, #8E1B1B);font-size:13px;line-height:1.45;overflow-wrap:anywhere;
+}
+.error-summary p{margin:0}
+.error-summary p + p,.error-summary ul + p{margin-top:6px}
+.error-summary-title{font-weight:700}
+.error-summary ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:0 18px}
+.error-summary-link{
+  min-height:44px;min-width:44px;padding:0;border:0;background:none;font:inherit;font-weight:600;color:inherit;
+  text-align:left;text-decoration:underline;text-underline-offset:2px;cursor:pointer;
+}
+.error-summary-link:focus-visible{outline:3px solid rgba(142,27,27,.4);outline-offset:2px;border-radius:4px}
+.signin-form .error-summary,.pu-form .error-summary{margin-top:0}
+
+/* Record expense: only the counterpart can be spent before a release. */
+.program-banner.counterpart-only-hint{margin:14px 0 18px}

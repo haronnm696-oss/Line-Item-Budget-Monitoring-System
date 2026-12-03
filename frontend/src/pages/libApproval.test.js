@@ -196,8 +196,9 @@ test('only the table area scrolls, with a sticky header row, at a fixed modal si
 
 test('Approve and Return keep the same handlers, payload, reason rule and disabled states', () => {
   assert.match(panel, /await decideApproval\(approval\.id, \{ decision, remarks: decision === 'returned' \? reason\.trim\(\) : '' \}\);/);
-  assert.match(panel, /if \(decision === 'returned' && !reason\.trim\(\)\) \{\s*setActionError\('A reason is required to return a request\.'\);/);
-  assert.match(panel, /disabled=\{busy\} onClick=\{\(\) => \{ setReturning\(true\); setActionError\(''\); \}\}>Return<\/button>/);
+  assert.match(panel, /decision === 'returned' && !reason\.trim\(\) \? \{ remarks: 'A reason is required to return a request\.' \} : \{\}/);
+  assert.match(panel, /if \(busy \|\| !problems\.check\(decision\)\) return;/);
+  assert.match(panel, /disabled=\{busy\} onClick=\{\(\) => \{ setReturning\(true\); problems\.reset\(\); \}\}>Return<\/button>/);
   assert.match(panel, /<button type="button" className="program-btn primary" disabled=\{busy\} onClick=\{\(\) => decide\('approved'\)\}>/);
   assert.match(panel, /<button type="button" className="program-btn primary" disabled=\{busy\} onClick=\{\(\) => decide\('returned'\)\}>/);
   assert.match(panel, /const actions = approval\?\.can_decide \? \(returning \?/);

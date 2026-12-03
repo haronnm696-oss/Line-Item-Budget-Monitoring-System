@@ -56,6 +56,7 @@ export default function CodeInput({ id, digits, onChange, onComplete, disabled =
           disabled={disabled}
           aria-label={`Digit ${index + 1} of ${CODE_LENGTH}`}
           aria-invalid={invalid}
+          aria-describedby={invalid ? `${id}-error` : undefined}
           onFocus={(event) => event.target.select()}
           onKeyDown={(event) => handleKeyDown(event, index)}
           onPaste={(event) => {

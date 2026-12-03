@@ -1,5 +1,8 @@
 import { useReducer } from 'react';
-import { FormLabel } from '../FormField';
+import { FieldError, FormLabel } from '../FormField';
+import ErrorSummary from '../ErrorSummary';
+import { errorList, invalidProps } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import { NO_PROJECTS_LEFT, assignFormReducer, assignRoleText, assignSubmission, initialAssignForm, projectChoices } from '../../lib/assignForm';
 
 /**
@@ -8,7 +11,7 @@ import { NO_PROJECTS_LEFT, assignFormReducer, assignRoleText, assignSubmission, 
  * open starts clean (see lib/assignForm.js). `defaultProjectId` preselects the
  * project (Team > Add member on a project page).
  */
-export default function ProgramAssignUserModal({ users = [], projects = [], busy = false, error = '', defaultUserId = '', defaultProjectId = '', onSave, onClose }) {
+export default function ProgramAssignUserModal({ users = [], projects = [], busy = false, defaultUserId = '', defaultProjectId = '', onSave, onClose }) {
   const [form, dispatch] = useReducer(assignFormReducer, null, () => initialAssignForm(defaultUserId, defaultProjectId));
 
   // Program Leaders are program-wide and never listed (the server leaves them out too).
@@ -20,16 +23,22 @@ export default function ProgramAssignUserModal({ users = [], projects = [], busy
   const disabledChoices = choices.filter((project) => project.disabled);
   const projectValue = choices.some((project) => !project.disabled && String(project.id) === form.projectId) ? form.projectId : '';
   const roleText = assignRoleText(form, activeUsers);
-  const shownError = form.error || error;
+  const result = assignSubmission(form, activeUsers, projects);
+  // The one message of a refused submit, on each field it is about.
+  const problems = useSubmitErrors({ user_id: form.userId, project_id: projectValue }, () => ({
+    ...(result.error && !selectedUser ? { user_id: result.error } : {}),
+    ...(result.error && (selectedUser || !projectValue) ? { project_id: result.error } : {}),
+  }));
+  const { errors } = problems;
+  // The same message is written once, under the first field.
+  const sameError = Boolean(errors.user_id) && errors.user_id === errors.project_id;
+  const projectHint = disabledChoices.length ? 'assign-project-taken' : undefined;
+  const projectDescription = errors.project_id ? `${sameError ? 'assign-user' : 'assign-project'}-error` : undefined;
 
   function handleSubmit(event) {
     event.preventDefault();
-    const result = assignSubmission(form, activeUsers, projects);
-    if (result.error) {
-      dispatch({ type: 'invalid', error: result.error });
-      return;
-    }
-    onSave(result.payload);
+    if (!problems.check()) return;
+    onSave(result.payload, problems.fail);
   }
 
   const change = (field) => (event) => dispatch({ type: 'change', field, value: event.target.value });
@@ -48,12 +57,13 @@ export default function ProgramAssignUserModal({ users = [], projects = [], busy
         <form onSubmit={handleSubmit} noValidate>
           <div className="program-field">
             <FormLabel htmlFor="assign-user" required>User</FormLabel>
-            <select id="assign-user" name="user_id" className="program-select" value={form.userId} disabled={busy} onChange={change('userId')}>
+            <select id="assign-user" name="user_id" className="program-select" value={form.userId} disabled={busy} {...invalidProps('assign-user', errors.user_id)} onChange={change('userId')}>
               <option value="">Select a user</option>
               {activeUsers.map((user) => (
                 <option key={user.id} value={String(user.id)}>{user.name} ({user.email})</option>
               ))}
             </select>
+            <FieldError id="assign-user" message={errors.user_id} />
             {activeUsers.length === 0 && <div className="program-muted">No active users available.</div>}
             <div className="program-muted">Program Leaders oversee every project and are not assigned to one.</div>
           </div>
@@ -72,7 +82,8 @@ export default function ProgramAssignUserModal({ users = [], projects = [], busy
                   className="program-select"
                   value={projectValue}
                   disabled={busy}
-                  aria-describedby={disabledChoices.length ? 'assign-project-taken' : undefined}
+                  aria-invalid={Boolean(errors.project_id) || undefined}
+                  aria-describedby={[projectDescription, projectHint].filter(Boolean).join(' ') || undefined}
                   onChange={change('projectId')}
                 >
                   <option value="">Select a project</option>
@@ -82,6 +93,7 @@ export default function ProgramAssignUserModal({ users = [], projects = [], busy
                     </option>
                   ))}
                 </select>
+                {!sameError && <FieldError id="assign-project" message={errors.project_id} />}
                 {disabledChoices.length > 0 && (
                   <ul className="program-muted" id="assign-project-taken">
                     {disabledChoices.map((project) => (
@@ -100,9 +112,16 @@ export default function ProgramAssignUserModal({ users = [], projects = [], busy
             </p>
           </div>
 
-          {shownError && (
-            <p className="program-error" role="alert" style={{ marginTop: 12 }}>{shownError}</p>
-          )}
+          {/* With no project to choose there is no list to link to: its message is a plain line. */}
+          <ErrorSummary
+            errors={errorList([
+              ['user_id', 'assign-user', 'User'],
+              ...(choices.length ? [['project_id', 'assign-project', 'Project']] : []),
+            ], errors)}
+            message={problems.message}
+            attempt={problems.attempt}
+            busy={busy}
+          />
 
           <div className="program-modal-actions">
             <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>

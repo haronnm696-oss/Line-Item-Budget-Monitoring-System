@@ -9,8 +9,10 @@ import {
   AuthPage,
   AuthPillButton,
 } from '../components/auth/AuthPage';
+import ErrorSummary from '../components/ErrorSummary';
 import OrbitBackground from '../components/OrbitBackground';
 import ColdStartHint from '../components/auth/ColdStartHint';
+import { errorList } from '../lib/formErrors';
 
 function getDashboardPath(roleCode) {
   return ROUTE_BY_ROLE[roleCode] || '/dashboard';
@@ -32,6 +34,9 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [capsLockOn, setCapsLockOn] = useState(false);
   const [error, setError] = useState('');
+  // The browser's own messages for the two fields (required, email format).
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [attempt, setAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState(0);
@@ -47,8 +52,21 @@ export default function Login() {
     }
   }
 
+  /** After a submit, a field keeps its error until it is fixed. */
+  function recheck(key, input) {
+    if (fieldErrors[key]) setFieldErrors({ ...fieldErrors, [key]: input.validationMessage });
+  }
+
   async function handleLogin(e) {
     e.preventDefault();
+    if (submitting) return;
+
+    const { email: emailInput, password: passwordInput } = e.currentTarget.elements;
+    const found = { email: emailInput.validationMessage, password: passwordInput.validationMessage };
+    setAttempt(attempt + 1);
+    setFieldErrors(found);
+    setError('');
+    if (found.email || found.password) return;
 
     if (isLocked()) {
       const seconds = Math.max(1, Math.ceil((lockoutUntil - Date.now()) / 1000));
@@ -57,7 +75,6 @@ export default function Login() {
     }
 
     setSubmitting(true);
-    setError('');
 
     try {
       const user = await signIn(email.trim(), password, keepSignedIn);
@@ -90,19 +107,21 @@ export default function Login() {
         Use your email address to continue.
       </AuthHead>
 
-      {error && <AuthAlert>{error}</AuthAlert>}
       {!error && notice && <AuthAlert tone="success">{notice}</AuthAlert>}
 
-      <form className="signin-form" onSubmit={handleLogin}>
-        <AuthField id="login-email" label="Email address" icon="mail">
+      <form className="signin-form" onSubmit={handleLogin} noValidate>
+        <AuthField id="login-email" label="Email address" icon="mail" error={fieldErrors.email}>
           <input
             id="login-email"
+            name="email"
             className="signin-input"
             type="email"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => { setEmail(e.target.value); recheck('email', e.target); }}
             placeholder="name@example.com"
             autoComplete="email"
+            aria-invalid={Boolean(fieldErrors.email) || undefined}
+            aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
             required
           />
         </AuthField>
@@ -111,22 +130,25 @@ export default function Login() {
           id="login-password"
           label="Password"
           icon="lock"
+          error={fieldErrors.password}
           hint={capsLockOn ? 'Caps Lock is on.' : ''}
           hintId="login-caps-lock"
           hintLive
         >
           <input
             id="login-password"
+            name="password"
             className="signin-input signin-input--password"
             type={showPassword ? 'text' : 'password'}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => { setPassword(e.target.value); recheck('password', e.target); }}
             onKeyDown={updateCapsLock}
             onKeyUp={updateCapsLock}
             onBlur={() => setCapsLockOn(false)}
             placeholder="Enter your password"
             autoComplete="current-password"
-            aria-describedby={capsLockOn ? 'login-caps-lock' : undefined}
+            aria-invalid={Boolean(fieldErrors.password) || undefined}
+            aria-describedby={[fieldErrors.password && 'login-password-error', capsLockOn && 'login-caps-lock'].filter(Boolean).join(' ') || undefined}
             required
           />
           <button
@@ -154,6 +176,12 @@ export default function Login() {
           <Link to="/forgot-password" className="signin-link">Forgot password?</Link>
         </div>
 
+        <ErrorSummary
+          errors={errorList([['email', 'login-email', 'Email address'], ['password', 'login-password', 'Password']], fieldErrors)}
+          message={error}
+          attempt={attempt}
+          busy={submitting}
+        />
         <AuthPillButton type="submit" disabled={submitting}>
           {submitting ? 'Signing in…' : 'Sign in'}
         </AuthPillButton>

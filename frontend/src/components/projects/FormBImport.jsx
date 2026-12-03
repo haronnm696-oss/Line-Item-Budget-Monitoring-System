@@ -8,6 +8,7 @@ import {
 import { groupLists, lineItemLabels } from '../../lib/lineItemForm';
 import { peso } from '../money';
 import FileField from '../FileField';
+import ErrorSummary from '../ErrorSummary';
 import { Dialog } from '../program/ProjectSetup';
 
 /** "Download template" (lib-form-b-template.csv). */
@@ -109,8 +110,6 @@ export default function FormBImportDialog({ projectId, projectCode = '', setup, 
   return (
     <Dialog title={title} labelId="fbi-title" busy={state.busy} onClose={onClose} className="fbi-dialog">
       <div className="pu-form fbi-body">
-        <div aria-live="polite">{state.error && <div className="program-banner error" role="alert">{state.error}</div>}</div>
-
         {sections.includes('upload') && (
           <div className="fbi-upload">
             <div className="program-field">
@@ -122,6 +121,7 @@ export default function FormBImportDialog({ projectId, projectCode = '', setup, 
                 accept=".csv,text/csv"
                 prepare={prepareCsv}
                 disabled={state.busy}
+                error={state.error}
                 onChange={parse}
               />
             </div>
@@ -211,6 +211,13 @@ export default function FormBImportDialog({ projectId, projectCode = '', setup, 
           </div>
         )}
 
+        {/* Choosing a file sends it, so a file that cannot be read is listed at once. */}
+        <ErrorSummary
+          errors={sections.includes('upload') && state.error ? [{ id: 'fbi-file', label: 'CSV file' }] : []}
+          message={sections.includes('upload') ? '' : state.error}
+          attempt={1}
+          busy={state.busy}
+        />
         <div className="program-modal-actions fbi-footer">
           <p className="pu-hint fbi-footer-note">Nothing is saved until you click Import.</p>
           <button type="button" className="program-btn" onClick={onClose} disabled={state.busy}>Cancel</button>

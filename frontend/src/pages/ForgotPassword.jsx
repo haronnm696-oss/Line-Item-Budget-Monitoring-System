@@ -28,8 +28,10 @@ import {
   AuthPillButton,
 } from '../components/auth/AuthPage';
 import CodeInput from '../components/auth/CodeInput';
+import ErrorSummary from '../components/ErrorSummary';
 import OrbitBackground from '../components/OrbitBackground';
 import ColdStartHint from '../components/auth/ColdStartHint';
+import { errorList } from '../lib/formErrors';
 
 const BRAND = {
   cta: { to: '/login', label: 'Back to sign in' },
@@ -66,6 +68,7 @@ export default function ForgotPassword() {
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [attempt, setAttempt] = useState(0); // submits of the current step
 
   // Step 2
   const [digits, setDigits] = useState(emptyCode);
@@ -92,6 +95,7 @@ export default function ForgotPassword() {
 
   function startOver(message = '') {
     setStep(STEPS.EMAIL);
+    setAttempt(0);
     setDigits(emptyCode());
     setCodeError('');
     setInfo('');
@@ -115,6 +119,7 @@ export default function ForgotPassword() {
   async function handleEmailSubmit(event) {
     event.preventDefault();
     if (submitting) return;
+    setAttempt(attempt + 1);
     setEmailError('');
     setError('');
 
@@ -133,6 +138,7 @@ export default function ForgotPassword() {
       setCodeError('');
       setInfo('');
       setStep(STEPS.CODE);
+      setAttempt(0);
     } catch (err) {
       if (err?.errors?.email) {
         const message = Array.isArray(err.errors.email) ? err.errors.email[0] : err.errors.email;
@@ -148,6 +154,7 @@ export default function ForgotPassword() {
   // Step 2: check the code.
   async function verify(code) {
     if (submitting) return;
+    setAttempt(attempt + 1);
     setError('');
     setInfo('');
     setCodeError('');
@@ -168,10 +175,11 @@ export default function ForgotPassword() {
       setResetToken(response.reset_token);
       setTokenExpiresAt(Date.now() + ttl * 1000);
       setStep(STEPS.PASSWORD);
+      setAttempt(0);
     } catch (err) {
+      // ErrorSummary moves back to the first box.
       setCodeError(verifyFailure(err));
       setDigits(emptyCode());
-      document.getElementById('reset-code')?.focus();
     } finally {
       setSubmitting(false);
     }
@@ -201,6 +209,7 @@ export default function ForgotPassword() {
   async function handlePasswordSubmit(event) {
     event.preventDefault();
     if (submitting) return;
+    setAttempt(attempt + 1);
     setError('');
     setPasswordError('');
     setConfirmError('');
@@ -209,18 +218,10 @@ export default function ForgotPassword() {
       startOver(SESSION_EXPIRED_MESSAGE);
       return;
     }
-    if (!allRulesMet) {
-      setPasswordError('Your password must meet all four rules below.');
-      return;
-    }
-    if (!confirmPassword) {
-      setConfirmError('Confirm your new password.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setConfirmError('Passwords do not match.');
-      return;
-    }
+    if (!allRulesMet) setPasswordError('Your password must meet all four rules below.');
+    if (!confirmPassword) setConfirmError('Confirm your new password.');
+    else if (password !== confirmPassword) setConfirmError('Passwords do not match.');
+    if (!allRulesMet || !confirmPassword || password !== confirmPassword) return;
 
     setSubmitting(true);
     try {
@@ -254,8 +255,7 @@ export default function ForgotPassword() {
           We sent a 6-digit code to <strong>{maskEmail(submittedEmail)}</strong>. It expires in 10 minutes.
         </AuthHead>
 
-        {error && <AuthAlert>{error}</AuthAlert>}
-        {info && <AuthAlert tone="success">{info}</AuthAlert>}
+        {info &&<AuthAlert tone="success">{info}</AuthAlert>}
 
         <form
           className="signin-form"
@@ -300,6 +300,7 @@ export default function ForgotPassword() {
             </div>
           </div>
 
+          <ErrorSummary key={step} errors={errorList([['code', 'reset-code', 'Enter code']], { code: codeError })} message={error} attempt={attempt} busy={submitting} />
           <AuthPillButton type="submit" disabled={submitting || codeExpired || !isCodeComplete(digits)}>
             {submitting ? 'Checking…' : 'Verify code'}
           </AuthPillButton>
@@ -322,8 +323,6 @@ export default function ForgotPassword() {
           Choose a new password for <strong>{maskEmail(submittedEmail)}</strong>.
         </AuthHead>
 
-        {error && <AuthAlert>{error}</AuthAlert>}
-
         <form className="signin-form" onSubmit={handlePasswordSubmit} noValidate>
           <AuthField id="reset-password" label="New password" icon="lock" error={passwordError}>
             <input
@@ -334,6 +333,7 @@ export default function ForgotPassword() {
               onChange={(event) => {
                 setPassword(event.target.value);
                 if (passwordError) setPasswordError('');
+                if (confirmError && event.target.value === confirmPassword) setConfirmError('');
               }}
               placeholder="Enter a new password"
               autoComplete="new-password"
@@ -381,6 +381,16 @@ export default function ForgotPassword() {
             />
           </AuthField>
 
+          <ErrorSummary
+            key={step}
+            errors={errorList([
+              ['password', 'reset-password', 'New password'],
+              ['confirm', 'reset-confirm-password', 'Confirm new password'],
+            ], { password: passwordError, confirm: confirmError })}
+            message={error}
+            attempt={attempt}
+            busy={submitting}
+          />
           <AuthPillButton type="submit" disabled={submitting}>
             {submitting ? 'Resetting…' : 'Save new password'}
           </AuthPillButton>
@@ -395,8 +405,6 @@ export default function ForgotPassword() {
       <AuthHead eyebrow={EYEBROW} title="Forgot your password?">
         Enter the email you use for LIB. We&apos;ll send you a 6-digit code to reset your password.
       </AuthHead>
-
-      {error && <AuthAlert>{error}</AuthAlert>}
 
       <form className="signin-form" onSubmit={handleEmailSubmit} noValidate>
         <AuthField id="forgot-email" label="Email address" icon="mail" error={emailError}>
@@ -417,6 +425,7 @@ export default function ForgotPassword() {
           />
         </AuthField>
 
+        <ErrorSummary key={step} errors={errorList([['email', 'forgot-email', 'Email address']], { email: emailError })} message={error} attempt={attempt} busy={submitting} />
         <AuthPillButton type="submit" disabled={submitting}>
           {submitting ? 'Sending…' : 'Send code'}
         </AuthPillButton>

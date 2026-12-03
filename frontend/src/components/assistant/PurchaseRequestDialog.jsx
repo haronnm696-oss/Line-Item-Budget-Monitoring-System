@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { nextStep } from '../../lib/submitMessage';
 import FileField from '../FileField';
-import { FormLabel } from '../FormField';
+import { FieldError, FormLabel } from '../FormField';
+import ErrorSummary from '../ErrorSummary';
+import { errorList, invalidProps } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiWrite } from '../../api/http';
 import { errorText, fetchDocuments, fieldErrors } from '../../api/leader';
@@ -20,6 +23,14 @@ import {
 
 const SUPPORTING = ['quotation', 'invoice'];
 const TYPE_LABEL = { quotation: 'Quotation', invoice: 'Invoice', other: 'Other' };
+// Item fields in form order: [error key, control id part, label].
+const ITEM_FIELDS = [
+  ['lib_category_id', 'line', 'Line item'],
+  ['description', 'desc', 'Description'],
+  ['quantity', 'qty', 'Quantity'],
+  ['unit', 'unit', 'Unit'],
+  ['unit_cost', 'cost', 'Est. unit cost (₱)'],
+];
 
 function toForm(values) {
   return {
@@ -64,8 +75,6 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
   const [form, setForm] = useState(editing ? toForm(request.edit) : toForm(null));
   const [file, setFile] = useState(null);
   const [fileType, setFileType] = useState('quotation');
-  const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [saved, setSaved] = useState(editing ? { id: request.id, patched: false, removed: [], uploaded: false } : null);
@@ -90,7 +99,7 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
   const addItem = () => setForm({ ...form, items: [...form.items, emptyItem()] });
   const removeItem = (index) => {
     setForm({ ...form, items: form.items.filter((_, i) => i !== index) });
-    setErrors({});
+    problems.fail({}); // server errors are tied to the old item numbers
   };
 
   const total = itemsTotal(form.items);
@@ -101,6 +110,21 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
   const overBudget = chosenLines
     .map((item) => ({ item, amount: byLine[String(item.id)], available: sourceAvailable(item, effectiveSource(item, form.funding_source)) }))
     .filter((row) => row.amount > row.available);
+
+  const itemValues = Object.fromEntries(form.items.flatMap((item, index) => Object.entries(item).map(([key, value]) => [`items.${index}.${key}`, value])));
+  const problems = useSubmitErrors({ ...form, ...itemValues, description: form.purpose, file, documents: file }, validate);
+  const { errors } = problems;
+  const purposeError = errors.description || errors.purpose;
+  const errorLines = errorList([
+    ['description', 'ra-pr-purpose', 'Purpose / remarks'],
+    ['purpose', 'ra-pr-purpose', 'Purpose / remarks'],
+    ['supplier', 'ra-pr-supplier', 'Supplier / payee'],
+    ...(fundedByShown ? [['funding_source', `ra-pr-source-${form.funding_source}`, 'Funded by']] : []),
+    ...form.items.flatMap((_, index) => ITEM_FIELDS.map(([key, part, label]) => [`items.${index}.${key}`, `ra-pr-${part}-${index}`, `Item ${index + 1}: ${label}`])),
+    ['items', 'ra-pr-line-0', 'Items'],
+    ['file', 'ra-pr-file', 'Quotation or invoice'],
+    ['documents', 'ra-pr-file', 'Quotation or invoice'],
+  ], errors);
 
   function validate(submitting) {
     const next = {};
@@ -116,10 +140,7 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
   }
 
   async function run(submitting) {
-    const next = validate(submitting);
-    setErrors(next);
-    setFormError('');
-    if (Object.keys(next).length > 0 || busy) return;
+    if (busy || !problems.check(submitting)) return;
 
     setBusy(true);
     let step = saved;
@@ -154,9 +175,8 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
       const data = await apiWrite('post', ENDPOINTS.purchaseRequestStep(step.id, 'submit'));
       onDone?.(`${editing && request.workflow_status === 'returned' ? 'Resubmitted' : 'Submitted'} ${what}. ${nextStep(data?.message)}`);
     } catch (error) {
-      setErrors(fieldErrors(error));
       const message = errorText(error, 'Could not save. Please try again.');
-      setFormError(!editing && step
+      problems.fail(fieldErrors(error), !editing && step
         ? `${message} The request is saved as a draft: “Try again” continues from here, “Discard draft” deletes it.`
         : `${message}${step ? ' “Try again” continues from here.' : ''}`);
     } finally {
@@ -171,13 +191,12 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
       await apiWrite('delete', ENDPOINTS.purchaseRequest(saved.id));
       onClose();
     } catch (error) {
-      setFormError(errorText(error, 'Could not discard the draft. Please try again.'));
+      problems.fail({}, errorText(error, 'Could not discard the draft. Please try again.'));
       setBusy(false);
     }
   }
 
   const close = () => { if (!busy) onClose(); };
-  const err = (name) => errors[name] && <div className="field-err" role="alert">{errors[name]}</div>;
   const locked = busy || (editing ? Boolean(saved?.patched) : Boolean(saved));
   const discardable = !editing && Boolean(saved);
   const retrying = editing ? Boolean(saved?.patched) : Boolean(saved);
@@ -212,32 +231,31 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
             Could not load the line items. <button type="button" className="program-btn sm" onClick={balancing.retry}>Try again</button>
           </div>
         )}
-        {formError && <div className="program-banner error" role="alert">{formError}</div>}
 
         <div className="program-form-grid">
           <div className="program-field full">
             <FormLabel htmlFor="ra-pr-purpose" required>Purpose / remarks</FormLabel>
-            <input id="ra-pr-purpose" className="program-input" autoComplete="off" maxLength={500} value={form.purpose} onChange={set('purpose')} disabled={locked} />
-            {err('description')}
+            <input id="ra-pr-purpose" className="program-input" autoComplete="off" maxLength={500} value={form.purpose} onChange={set('purpose')} disabled={locked} {...invalidProps('ra-pr-purpose', purposeError)} />
+            <FieldError id="ra-pr-purpose" message={purposeError} />
           </div>
           <div className="program-field full">
             <FormLabel htmlFor="ra-pr-supplier" optional>Supplier / payee</FormLabel>
-            <input id="ra-pr-supplier" className="program-input" autoComplete="off" maxLength={255} value={form.supplier} onChange={set('supplier')} disabled={locked} />
+            <input id="ra-pr-supplier" className="program-input" autoComplete="off" maxLength={255} value={form.supplier} onChange={set('supplier')} disabled={locked} {...invalidProps('ra-pr-supplier', errors.supplier)} />
             <div className="ld-hint">Fills the payee when an expense is linked to this request.</div>
-            {err('supplier')}
+            <FieldError id="ra-pr-supplier" message={errors.supplier} />
           </div>
           {fundedByShown && (
             <fieldset className="program-field full ld-funded-by">
               <legend className="program-label">Funded by</legend>
               {[FUNDER, COUNTERPART].map((value) => (
                 <label key={value} className="ld-radio">
-                  <input type="radio" name="ra-pr-source" value={value} checked={form.funding_source === value}
+                  <input id={`ra-pr-source-${value}`} {...invalidProps('ra-pr-source', errors.funding_source)} type="radio" name="ra-pr-source" value={value} checked={form.funding_source === value}
                     onChange={() => setForm({ ...form, funding_source: value })} disabled={locked} />
                   <span>{sourceName(value, labels)}</span>
                 </label>
               ))}
               <div className="ld-hint">Items on a line item without a counterpart are charged to the funder.</div>
-              {err('funding_source')}
+              <FieldError id="ra-pr-source" message={errors.funding_source} />
             </fieldset>
           )}
 
@@ -246,7 +264,11 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
             <ol className="pr-item-list" aria-labelledby="ra-pr-items-label">
               {form.items.map((item, index) => {
                 const id = (key) => `ra-pr-${key}-${index}`;
-                const e = (key) => err(`items.${index}.${key}`);
+                const message = (key) => errors[`items.${index}.${key}`];
+                const e = (part, key) => <FieldError id={id(part)} message={message(key)} />;
+                const a11y = (part, key) => invalidProps(id(part), message(key));
+                // An error on the items as a whole marks their line items.
+                const lineA11y = errors.items && !message('lib_category_id') ? invalidProps('ra-pr-items', errors.items) : a11y('line', 'lib_category_id');
                 return (
                   <li key={index}>
                     <fieldset className="pr-item">
@@ -254,35 +276,35 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
                       <div className="pr-item-grid">
                         <div className="program-field full">
                           <FormLabel htmlFor={id('line')} required>Line item</FormLabel>
-                          <select id={id('line')} className="program-select" value={item.lib_category_id} onChange={setItem(index, 'lib_category_id')} disabled={locked || balancing.status !== 'ready'}>
+                          <select id={id('line')} className="program-select" value={item.lib_category_id} onChange={setItem(index, 'lib_category_id')} disabled={locked || balancing.status !== 'ready'} {...lineA11y}>
                             <option value="">{balancing.status === 'ready' ? 'Choose a line item' : 'Loading…'}</option>
                             {lineItems.map((line) => (
                               <option key={line.id} value={line.id}>{line.type} · {line.name} — {peso(sourceAvailable(line, effectiveSource(line, form.funding_source)))} available</option>
                             ))}
                           </select>
-                          {e('lib_category_id')}
+                          {e('line', 'lib_category_id')}
                         </div>
                         <div className="program-field full">
                           <FormLabel htmlFor={id('desc')} required>Description</FormLabel>
-                          <input id={id('desc')} className="program-input" autoComplete="off" maxLength={500} value={item.description} onChange={setItem(index, 'description')} disabled={locked} />
-                          {e('description')}
+                          <input id={id('desc')} className="program-input" autoComplete="off" maxLength={500} value={item.description} onChange={setItem(index, 'description')} disabled={locked} {...a11y('desc', 'description')} />
+                          {e('desc', 'description')}
                         </div>
                         <div className="program-field">
                           <FormLabel htmlFor={id('qty')} required>Quantity</FormLabel>
-                          <input id={id('qty')} className="program-input" autoComplete="off" type="number" min="1" step="1" value={item.quantity} onChange={setItem(index, 'quantity')} disabled={locked} />
-                          {e('quantity')}
+                          <input id={id('qty')} className="program-input" autoComplete="off" type="number" min="1" step="1" value={item.quantity} onChange={setItem(index, 'quantity')} disabled={locked} {...a11y('qty', 'quantity')} />
+                          {e('qty', 'quantity')}
                         </div>
                         <div className="program-field">
                           <FormLabel htmlFor={id('unit')} required>Unit</FormLabel>
-                          <select id={id('unit')} className="program-select" value={item.unit} onChange={setItem(index, 'unit')} disabled={locked}>
+                          <select id={id('unit')} className="program-select" value={item.unit} onChange={setItem(index, 'unit')} disabled={locked} {...a11y('unit', 'unit')}>
                             {UNITS.map((unit) => <option key={unit} value={unit}>{unit}</option>)}
                           </select>
-                          {e('unit')}
+                          {e('unit', 'unit')}
                         </div>
                         <div className="program-field">
                           <FormLabel htmlFor={id('cost')} required>Est. unit cost (₱)</FormLabel>
-                          <MoneyInput id={id('cost')} value={item.unit_cost} onChange={setItem(index, 'unit_cost')} disabled={locked} />
-                          {e('unit_cost')}
+                          <MoneyInput id={id('cost')} value={item.unit_cost} onChange={setItem(index, 'unit_cost')} disabled={locked} {...a11y('cost', 'unit_cost')} />
+                          {e('cost', 'unit_cost')}
                         </div>
                         <div className="program-field pr-item-cost">
                           <span className="program-label" id={id('est-label')}>Est. cost</span>
@@ -311,7 +333,7 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
                 ⚠ Items on {item.name} total {peso(amount)}, more than the {peso(available)} available.
               </div>
             ))}
-            {err('items')}
+            <FieldError id="ra-pr-items" message={errors.items} />
           </div>
 
           {editing && (
@@ -362,18 +384,18 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
               optional={editing && keptSupporting.length > 0}
               note={editing && keptSupporting.length > 0 ? 'One is already kept.' : 'Needed to submit; a draft can be saved without it.'}
               disabled={busy || saved?.uploaded}
+              error={errors.file || errors.documents}
               onPreparing={setPreparing}
               onChange={(prepared, problem) => {
                 setFile(prepared);
-                setErrors((current) => ({ ...current, file: problem ?? undefined }));
+                problems.note('file', problem);
               }}
             />
             {saved?.uploaded && <div className="ld-hint">Document attached.</div>}
-            {err('file')}
-            {err('documents')}
           </div>
         </div>
 
+        <ErrorSummary errors={errorLines} message={problems.message} attempt={problems.attempt} busy={busy} />
         <div className="program-modal-actions">
           {discardable ? (
             <button type="button" className="program-btn danger" onClick={discard} disabled={busy}>Discard draft</button>

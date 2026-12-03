@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import FileField from '../FileField';
-import { FormLabel } from '../FormField';
+import { FieldError, FormLabel } from '../FormField';
+import ErrorSummary from '../ErrorSummary';
+import { errorList, invalidProps } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiWrite } from '../../api/http';
 import { errorText, fetchDocuments, fieldErrors } from '../../api/leader';
@@ -106,8 +109,6 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
   // The items of the chosen request this expense pays (ids), all on one line item.
   const [ticked, setTicked] = useState([]);
   const [receipt, setReceipt] = useState(null);
-  const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [preparing, setPreparing] = useState(false);
   // Progress, so a retry continues where it stopped: { id, patched, removed: [], uploaded }.
@@ -162,6 +163,24 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
   // Every approved request is listed; linking one switches to its line item.
   const requestOptions = requests;
   const keptReceipts = (documents ?? []).filter((doc) => doc.document_type === 'receipt' && !toRemove.includes(doc.id));
+  const problems = useSubmitErrors({ ...form, purchase_request_item_ids: ticked, file: receipt, documents: receipt }, validate);
+  const { errors } = problems;
+  const itemRows = assistant && chosenRequest && !alreadyLinked ? tickRows(chosenRequest, ticked) : [];
+  const itemRowId = ({ item }, index) => `ld-exp-item-${item.id ?? `old-${index}`}`;
+  const firstItemId = itemRows.map((row, index) => (row.disabled ? null : itemRowId(row, index))).find(Boolean);
+  const errorLines = errorList([
+    ...(assistant ? [['purchase_request_id', 'ld-exp-pr', 'Link to approved purchase request']] : []),
+    ...(firstItemId ? [['purchase_request_item_ids', firstItemId, 'Items this expense pays']] : []),
+    ['lib_category_id', 'ld-exp-line', 'Line item'],
+    ...(fundedByShown ? [['funding_source', `ld-exp-source-${source}`, 'Funded by']] : []),
+    ['description', 'ld-exp-desc', 'Description'],
+    ['amount', 'ld-exp-amount', 'Amount (₱)'],
+    ['expense_date', 'ld-exp-date', 'Expense date'],
+    ['payee', 'ld-exp-payee', 'Payee'],
+    ['reference_no', 'ld-exp-ref', 'Reference no. (OR / voucher)'],
+    ['file', 'ld-exp-file', editing ? 'Add or replace the receipt' : 'Receipt'],
+    ['documents', 'ld-exp-file', editing ? 'Add or replace the receipt' : 'Receipt'],
+  ], errors);
 
   const set = (key) => (event) => {
     const value = event.target.value;
@@ -227,10 +246,7 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
   }
 
   async function run(submitting) {
-    const next = validate(submitting);
-    setErrors(next);
-    setFormError('');
-    if (Object.keys(next).length > 0 || busy) return;
+    if (busy || !problems.check(submitting)) return;
 
     setBusy(true);
     let step = saved;
@@ -266,12 +282,11 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
       const next = assistant ? 'It is waiting for the Project Leader.' : 'It is waiting for Finance/Admin verification.';
       onDone?.(`${editing ? 'Resubmitted' : 'Recorded'} ${what}. ${next}`);
     } catch (error) {
-      setErrors(fieldErrors(error));
       const message = errorText(error, 'Could not save. Please try again.');
-      if (editing) setFormError(`${message} “Try again” continues from here.`);
-      else setFormError(step
-        ? `${message} The expense is saved as a draft: “Try again” continues from here, “Discard draft” deletes it.`
-        : message);
+      let text = message;
+      if (editing) text = `${message} “Try again” continues from here.`;
+      else if (step) text = `${message} The expense is saved as a draft: “Try again” continues from here, “Discard draft” deletes it.`;
+      problems.fail(fieldErrors(error), text);
     } finally {
       setBusy(false);
     }
@@ -284,7 +299,7 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
       await apiWrite('delete', ENDPOINTS.expense(saved.id));
       onClose();
     } catch (error) {
-      setFormError(errorText(error, 'Could not discard the draft. Please try again.'));
+      problems.fail({}, errorText(error, 'Could not discard the draft. Please try again.'));
       setBusy(false);
     }
   }
@@ -302,7 +317,6 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
     await discard();
   }
 
-  const err = (name) => errors[name] && <div className="field-err" role="alert">{errors[name]}</div>;
   // Once the fields are saved on the server, a retry does not change them again.
   const locked = busy || (editing ? Boolean(saved?.patched) : Boolean(saved));
   const discardable = !editing && Boolean(saved);
@@ -344,8 +358,9 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
             Could not load the line items. <button type="button" className="program-btn sm" onClick={balancing.retry}>Try again</button>
           </div>
         )}
-        {formError && <div className="program-banner error" role="alert">{formError}</div>}
-        {counterpartOnly && <p className="program-help counterpart-only-hint" role="note">{counterpartOnlyHint(labels)}</p>}
+        {counterpartOnly && (
+          <div className="program-banner info counterpart-only-hint" role="note"><span aria-hidden="true">ⓘ</span> {counterpartOnlyHint(labels)}</div>
+        )}
 
         <div className="program-form-grid">
           {assistant && (
@@ -356,7 +371,7 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
                   Linked to PR-{expense.edit.purchase_request_id}{expense.edit.purchase_request_items_text ? `: ${expense.edit.purchase_request_items_text}` : ''}. The line item and items stay the same.
                 </p>
               ) : (
-                <select id="ld-exp-pr" className="program-select" value={chosenRequest ? String(chosenRequest.id) : ''} onChange={chooseRequest} disabled={locked || approved.status !== 'ready'}>
+                <select id="ld-exp-pr" className="program-select" value={chosenRequest ? String(chosenRequest.id) : ''} onChange={chooseRequest} disabled={locked || approved.status !== 'ready'} {...invalidProps('ld-exp-pr', errors.purchase_request_id)}>
                   <option value="">
                     {approved.status === 'error' ? 'Could not load the purchase requests' : approved.status !== 'ready' ? 'Loading…' : requestOptions.length === 0 ? 'No approved purchase request with open items' : 'Not linked'}
                   </option>
@@ -367,7 +382,7 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
                   ))}
                 </select>
               )}
-              {err('purchase_request_id')}
+              <FieldError id="ld-exp-pr" message={errors.purchase_request_id} />
             </div>
           )}
           {assistant && chosenRequest && !alreadyLinked && (
@@ -375,12 +390,13 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
               <legend className="program-label">Items this expense pays</legend>
               <div className="ld-hint">Tick items on one line item. Items on other line items need their own expense.</div>
               <ul>
-                {tickRows(chosenRequest, ticked).map(({ item, checked, disabled, note }, index) => {
-                  const id = `ld-exp-item-${item.id ?? `old-${index}`}`;
+                {itemRows.map((row, index) => {
+                  const { item, checked, disabled, note } = row;
+                  const id = itemRowId(row, index);
                   return (
                     <li key={id}>
                       <label htmlFor={id} className={`pr-tick${disabled ? ' is-disabled' : ''}`}>
-                        <input id={id} type="checkbox" checked={checked} disabled={locked || disabled} onChange={() => item.id != null && toggleItem(item.id)} />
+                        <input id={id} type="checkbox" checked={checked} disabled={locked || disabled} onChange={() => item.id != null && toggleItem(item.id)} {...invalidProps('ld-exp-items', errors.purchase_request_item_ids)} />
                         <span>
                           <b>{item.quantity} {item.unit} · {item.description}</b> — {peso(item.estimated_cost)}
                           <span className="ld-muted"> · {item.line_item ?? '—'}</span>
@@ -396,12 +412,12 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
                   {linkedRequest.item_ids?.length ?? 1} {(linkedRequest.item_ids?.length ?? 1) === 1 ? 'item' : 'items'} on {linkedRequest.line_item}: {peso(linkedRequest.estimated_amount)}. The amount can be lower (the actual receipt), never higher.
                 </div>
               )}
-              {err('purchase_request_item_ids')}
+              <FieldError id="ld-exp-items" message={errors.purchase_request_item_ids} />
             </fieldset>
           )}
           <div className="program-field full">
             <FormLabel htmlFor="ld-exp-line" required>Line item</FormLabel>
-            <select id="ld-exp-line" className="program-select" value={form.lib_category_id} onChange={set('lib_category_id')} disabled={locked || alreadyLinked || balancing.status !== 'ready'}>
+            <select id="ld-exp-line" className="program-select" value={form.lib_category_id} onChange={set('lib_category_id')} disabled={locked || alreadyLinked || balancing.status !== 'ready'} {...invalidProps('ld-exp-line', errors.lib_category_id)}>
               <option value="">{balancing.status === 'ready' ? 'Choose a line item' : 'Loading…'}</option>
               {groupLineItems(lineItems).map((group) => (
                 <optgroup key={group.type} label={group.type}>
@@ -424,7 +440,7 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
                 ⚠ More than the {peso(available)} available on this line item{fundedByShown ? ` (${sourceName(source, labels)})` : ''}.
               </div>
             )}
-            {err('lib_category_id')}
+            <FieldError id="ld-exp-line" message={errors.lib_category_id} />
           </div>
           {fundedByShown && (
             <fieldset className="program-field full ld-funded-by">
@@ -432,6 +448,8 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
               {[FUNDER, COUNTERPART].map((value) => (
                 <label key={value} className="ld-radio">
                   <input
+                    id={`ld-exp-source-${value}`}
+                    {...invalidProps('ld-exp-source', errors.funding_source)}
                     type="radio"
                     name="ld-exp-source"
                     value={value}
@@ -443,32 +461,34 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
                 </label>
               ))}
               {(alreadyLinked || linkedRequest) && <div className="ld-hint">A linked expense uses its purchase request&apos;s funding source.</div>}
-              {err('funding_source')}
+              <FieldError id="ld-exp-source" message={errors.funding_source} />
             </fieldset>
           )}
           <div className="program-field full">
             <FormLabel htmlFor="ld-exp-desc" required>Description</FormLabel>
-            <input id="ld-exp-desc" className="program-input" autoComplete="off" maxLength={500} value={form.description} onChange={set('description')} disabled={locked} />
-            {err('description')}
+            <input id="ld-exp-desc" className="program-input" autoComplete="off" maxLength={500} value={form.description} onChange={set('description')} disabled={locked} {...invalidProps('ld-exp-desc', errors.description)} />
+            <FieldError id="ld-exp-desc" message={errors.description} />
           </div>
           <div className="program-field">
             <FormLabel htmlFor="ld-exp-amount" required>Amount (₱)</FormLabel>
-            <MoneyInput id="ld-exp-amount" value={form.amount} onChange={set('amount')} disabled={locked} />
+            <MoneyInput id="ld-exp-amount" value={form.amount} onChange={set('amount')} disabled={locked} {...invalidProps('ld-exp-amount', errors.amount)} />
             {itemsCap > 0 && <div className="ld-hint">At most {peso(itemsCap)}, the linked items&apos; total. A lower amount releases the difference.</div>}
-            {err('amount')}
+            <FieldError id="ld-exp-amount" message={errors.amount} />
           </div>
           <div className="program-field">
             <FormLabel htmlFor="ld-exp-date" required>Expense date</FormLabel>
-            <input id="ld-exp-date" className="program-input" type="date" {...DATE_BOUNDS} value={form.expense_date} onChange={set('expense_date')} disabled={locked} />
-            {err('expense_date')}
+            <input id="ld-exp-date" className="program-input" type="date" {...DATE_BOUNDS} value={form.expense_date} onChange={set('expense_date')} disabled={locked} {...invalidProps('ld-exp-date', errors.expense_date)} />
+            <FieldError id="ld-exp-date" message={errors.expense_date} />
           </div>
           <div className="program-field">
             <FormLabel htmlFor="ld-exp-payee" optional>Payee</FormLabel>
-            <input id="ld-exp-payee" className="program-input" autoComplete="off" maxLength={255} value={form.payee} onChange={set('payee')} disabled={locked} />
+            <input id="ld-exp-payee" className="program-input" autoComplete="off" maxLength={255} value={form.payee} onChange={set('payee')} disabled={locked} {...invalidProps('ld-exp-payee', errors.payee)} />
+            <FieldError id="ld-exp-payee" message={errors.payee} />
           </div>
           <div className="program-field">
             <FormLabel htmlFor="ld-exp-ref" optional>Reference no. (OR / voucher)</FormLabel>
-            <input id="ld-exp-ref" className="program-input" autoComplete="off" maxLength={100} value={form.reference_no} onChange={set('reference_no')} disabled={locked} />
+            <input id="ld-exp-ref" className="program-input" autoComplete="off" maxLength={100} value={form.reference_no} onChange={set('reference_no')} disabled={locked} {...invalidProps('ld-exp-ref', errors.reference_no)} />
+            <FieldError id="ld-exp-ref" message={errors.reference_no} />
           </div>
 
           {editing && (
@@ -517,18 +537,18 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
               optional={editing}
               note={editing ? 'Not needed when a receipt is kept.' : (assistant ? 'Needed to submit; a draft can be saved without it.' : null)}
               disabled={busy || saved?.uploaded}
+              error={errors.file || errors.documents}
               onPreparing={setPreparing}
               onChange={(prepared, problem) => {
                 setReceipt(prepared);
-                setErrors((current) => ({ ...current, file: problem ?? undefined }));
+                problems.note('file', problem);
               }}
             />
             {saved?.uploaded && <div className="ld-hint">Receipt attached.</div>}
-            {err('file')}
-            {err('documents')}
           </div>
         </div>
 
+        <ErrorSummary errors={errorLines} message={problems.message} attempt={problems.attempt} busy={busy} />
         <div className="program-modal-actions">
           {discardable ? (
             <button type="button" className="program-btn danger" onClick={discard} disabled={busy}>Discard draft</button>

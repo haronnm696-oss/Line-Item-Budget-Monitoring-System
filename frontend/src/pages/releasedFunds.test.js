@@ -121,7 +121,10 @@ test('before a release the expense dialog lists only counterpart line items and 
   assert.match(expenseDialog, /const counterpartOnly = noFundsReleased\(balancing\.data\?\.releases\);/);
   assert.match(expenseDialog, /const lineItems = counterpartOnly \? counterpartLineItems\(allLineItems\) : expenseLineItems\(allLineItems\);/);
   assert.match(expenseDialog, /if \(counterpartOnly && !counterpartPicked\) \{\s*setCounterpartPicked\(true\);\s*next = \{ \.\.\.next, funding_source: COUNTERPART \};/);
-  assert.match(expenseDialog, /\{counterpartOnly && <p className="program-help counterpart-only-hint" role="note">\{counterpartOnlyHint\(labels\)\}<\/p>\}/);
+  // An info note above the first field.
+  const note = '<div className="program-banner info counterpart-only-hint" role="note"><span aria-hidden="true">ⓘ</span> {counterpartOnlyHint(labels)}</div>';
+  assert.ok(expenseDialog.includes(note));
+  assert.ok(expenseDialog.indexOf(note) < expenseDialog.indexOf('className="program-form-grid"'), 'above the first field');
   // The funder choice is off until a release.
   assert.match(expenseDialog, /disabled=\{locked \|\| alreadyLinked \|\| Boolean\(linkedRequest\) \|\| \(counterpartOnly && value === FUNDER\)\}/);
 });

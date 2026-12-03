@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import FileField from '../FileField';
-import { FormLabel } from '../FormField';
+import { FieldError, FormLabel } from '../FormField';
+import ErrorSummary from '../ErrorSummary';
+import { errorList, invalidProps } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import { ENDPOINTS } from '../../api/endpoints';
 import { errorText, fetchDocuments, fieldErrors, resubmitBudgetRequest, submitBudgetRequest } from '../../api/leader';
 import { useAuth } from '../../context/AuthContext';
@@ -45,8 +48,6 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
   const [files, setFiles] = useState([]);
   const [documents, setDocuments] = useState(editing ? null : []); // edit: the request's current documents
   const [toRemove, setToRemove] = useState([]);
-  const [errors, setErrors] = useState({});
-  const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const { type, trancheId, fromId, toId, amount, title, justification } = form;
@@ -82,6 +83,29 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
   const available = source ? sourceAvailable(source, moneySource) : null;
   const overAvailable = type === 'realignment' && available != null && moneyNumber(amount) > available;
   const documentCount = documentsAfter(documents, toRemove, files);
+  const filesLabel = editing ? 'Add supporting documents' : 'Supporting documents';
+  const problems = useSubmitErrors({
+    project_tranche_id: trancheId, from_lib_category_id: fromId, to_lib_category_id: toId, funding_source: form.fundingSource,
+    amount, title, justification, files, documents: toRemove,
+  }, validate);
+  const { errors } = problems;
+  const errorLines = errorList([
+    ...(type === 'fund_release' ? [['project_tranche_id', 'ld-tranche', 'Release']] : []),
+    ...(type === 'realignment' ? [
+      ['from_lib_category_id', 'ld-from', 'From line item'],
+      ...(hasCounterpart(source) ? [['funding_source', `ld-realign-source-${moneySource}`, 'Move money of']] : []),
+      ['to_lib_category_id', 'ld-to', 'To line item'],
+      ['amount', 'ld-amount', 'Amount (₱)'],
+    ] : []),
+    ...(type === 'liquidation' ? [
+      ['title', 'ld-liq-title', 'Title'],
+      ['amount', 'ld-liq-amount', 'Amount liquidated (₱)'],
+      ['project_tranche_id', 'ld-liq-tranche', 'Release'],
+    ] : []),
+    ['files', 'ld-request-files', filesLabel],
+    ['documents', 'ld-request-files', filesLabel],
+    ['justification', 'ld-justification', 'Justification'],
+  ], errors);
 
   function validate() {
     const next = {};
@@ -107,10 +131,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
 
   async function submit(event) {
     event.preventDefault();
-    const next = validate();
-    setErrors(next);
-    setFormError('');
-    if (Object.keys(next).length > 0 || busy) return;
+    if (busy || !problems.check()) return;
 
     const fields = requestFields(form);
     setBusy(true);
@@ -125,17 +146,15 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
         key.startsWith('files') ? 'files' : key.startsWith('remove_document_ids') ? 'documents' : key,
         message,
       ]));
-      setErrors(mapped);
-      const shown = ['justification', 'project_tranche_id', 'from_lib_category_id', 'to_lib_category_id', 'amount', 'files', 'documents'];
-      if (!Object.keys(mapped).some((key) => shown.includes(key))) {
-        setFormError(mapped.status ?? errorText(error, editing ? 'Could not resubmit the request. Please try again.' : 'Could not send the request. Please try again.'));
-      }
+      problems.fail(mapped, errorText(error, editing ? 'Could not resubmit the request. Please try again.' : 'Could not send the request. Please try again.'));
     } finally {
       setBusy(false);
     }
   }
 
-  const err = (name) => errors[name] && <div className="field-err" role="alert">{errors[name]}</div>;
+  // Too much is said while typing, before any submit (the send button is off).
+  const moveAmountError = errors.amount || (overAvailable ? `More than the ${peso(available)} available.` : '');
+  const liquidationError = errors.amount || overRelease;
   const loadingOptions = tranches.status === 'loading' || balancing.status === 'loading';
   const optionsFailed = tranches.status === 'error' || balancing.status === 'error';
   const typeLabel = TYPES.find(([value]) => value === type)?.[1] ?? type;
@@ -172,7 +191,6 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
             <button type="button" className="program-btn sm" onClick={() => { tranches.retry(); balancing.retry(); }}>Try again</button>
           </div>
         )}
-        {formError && <div className="program-banner error" role="alert">{formError}</div>}
 
         {editing ? (
           <div className="program-field">
@@ -184,7 +202,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
             <legend>Type</legend>
             {TYPES.map(([value, label]) => (
               <label key={value} className={type === value ? 'is-on' : ''}>
-                <input type="radio" name="ld-request-type" value={value} checked={type === value} onChange={() => { setForm((current) => ({ ...current, type: value })); setErrors({}); }} />
+                <input type="radio" name="ld-request-type" value={value} checked={type === value} onChange={() => { setForm((current) => ({ ...current, type: value })); problems.reset(); }} />
                 {label}
               </label>
             ))}
@@ -194,7 +212,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
         {type === 'fund_release' && (
           <div className="program-field">
             <FormLabel htmlFor="ld-tranche" required>Release</FormLabel>
-            <select id="ld-tranche" className="program-select" value={trancheId} onChange={set('trancheId')} disabled={busy || loadingOptions || releases.state === 'none'}>
+            <select id="ld-tranche" className="program-select" value={trancheId} onChange={set('trancheId')} disabled={busy || loadingOptions || releases.state === 'none'} {...invalidProps('ld-tranche', errors.project_tranche_id)}>
               <option value="">{loadingOptions ? 'Loading…' : releases.placeholder}</option>
               {/* Releases go out in order: only the next unreleased one can be chosen. */}
               {fundReleaseOptions(unreleased).map((t) => (
@@ -205,7 +223,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
                 </option>
               ))}
             </select>
-            {err('project_tranche_id')}
+            <FieldError id="ld-tranche" message={errors.project_tranche_id} />
             {liquidationWarning && (
               <p className="ld-waiting" role="status"><span aria-hidden="true">⚠</span> {liquidationWarning}</p>
             )}
@@ -226,6 +244,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
                   setForm((current) => ({ ...current, fromId: value, fundingSource: effectiveSource(item, current.fundingSource) }));
                 }}
                 disabled={busy || loadingOptions}
+                {...invalidProps('ld-from', errors.from_lib_category_id)}
               >
                 <option value="">Choose</option>
                 {lineItems.map((item) => <option key={item.id} value={item.id}>{item.type} · {item.name}</option>)}
@@ -235,7 +254,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
                   Available{hasCounterpart(source) ? ` (${sourceName(moneySource, labels)})` : ''}: <b>{peso(available)}</b>
                 </div>
               )}
-              {err('from_lib_category_id')}
+              <FieldError id="ld-from" message={errors.from_lib_category_id} />
             </div>
             {hasCounterpart(source) && (
               <fieldset className="program-field full ld-funded-by">
@@ -243,6 +262,8 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
                 {[FUNDER, COUNTERPART].map((value) => (
                   <label key={value} className="ld-radio">
                     <input
+                      id={`ld-realign-source-${value}`}
+                      {...invalidProps('ld-realign-source', errors.funding_source)}
                       type="radio"
                       name="ld-realign-source"
                       value={value}
@@ -254,18 +275,18 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
                   </label>
                 ))}
                 <div className="ld-hint">The amount moves to the same source of the destination line item.</div>
-                {err('funding_source')}
+                <FieldError id="ld-realign-source" message={errors.funding_source} />
               </fieldset>
             )}
             <div className="program-field">
               <FormLabel htmlFor="ld-to" required>To line item</FormLabel>
-              <select id="ld-to" className="program-select" value={toId} onChange={set('toId')} disabled={busy || loadingOptions}>
+              <select id="ld-to" className="program-select" value={toId} onChange={set('toId')} disabled={busy || loadingOptions} {...invalidProps('ld-to', errors.to_lib_category_id)}>
                 <option value="">Choose</option>
                 {lineItems.filter((item) => String(item.id) !== fromId).map((item) => (
                   <option key={item.id} value={item.id}>{item.type} · {item.name}</option>
                 ))}
               </select>
-              {err('to_lib_category_id')}
+              <FieldError id="ld-to" message={errors.to_lib_category_id} />
             </div>
             <div className="program-field">
               <FormLabel htmlFor="ld-amount" required>Amount (₱)</FormLabel>
@@ -273,11 +294,10 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
                 id="ld-amount"
                 value={amount}
                 onChange={set('amount')}
-                aria-invalid={overAvailable || Boolean(errors.amount)}
+                {...invalidProps('ld-amount', moveAmountError)}
                 disabled={busy}
               />
-              {overAvailable && !errors.amount && <div className="field-err" role="alert">More than the {peso(available)} available.</div>}
-              {err('amount')}
+              <FieldError id="ld-amount" message={moveAmountError} />
             </div>
           </div>
         )}
@@ -286,7 +306,8 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
           <div className="program-form-grid">
             <div className="program-field">
               <FormLabel htmlFor="ld-liq-title" optional>Title</FormLabel>
-              <input id="ld-liq-title" className="program-input" autoComplete="off" value={title} maxLength={255} onChange={set('title')} disabled={busy} />
+              <input id="ld-liq-title" className="program-input" autoComplete="off" value={title} maxLength={255} onChange={set('title')} disabled={busy} {...invalidProps('ld-liq-title', errors.title)} />
+              <FieldError id="ld-liq-title" message={errors.title} />
             </div>
             <div className="program-field">
               <FormLabel htmlFor="ld-liq-amount" required>Amount liquidated (₱)</FormLabel>
@@ -295,14 +316,12 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
                 value={amount}
                 onChange={set('amount')}
                 disabled={busy}
-                aria-invalid={Boolean(overRelease || errors.amount) || undefined}
-                aria-describedby={liquidationRelease ? 'ld-liq-amount-hint' : undefined}
+                {...invalidProps('ld-liq-amount', liquidationError, liquidationRelease ? 'ld-liq-amount-hint' : undefined)}
               />
               {liquidationRelease && (
                 <div id="ld-liq-amount-hint" className="ld-hint">{liquidationAmountHint(liquidationRelease)}</div>
               )}
-              {overRelease && !errors.amount && <div className="field-err" role="alert">{overRelease}</div>}
-              {err('amount')}
+              <FieldError id="ld-liq-amount" message={liquidationError} />
             </div>
             <div className="program-field">
               <FormLabel htmlFor="ld-liq-tranche" required>Release</FormLabel>
@@ -313,8 +332,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
                 onChange={set('trancheId')}
                 disabled={busy || loadingOptions || blockedByReleases}
                 aria-required="true"
-                aria-invalid={Boolean(errors.project_tranche_id) || undefined}
-                aria-describedby={releaseBlock ? 'ld-liq-release-block' : undefined}
+                {...invalidProps('ld-liq-tranche', errors.project_tranche_id, releaseBlock ? 'ld-liq-release-block' : undefined)}
               >
                 <option value="">{loadingOptions ? 'Loading…' : releaseBlock ? 'No released release' : 'Choose a release'}</option>
                 {liquidationOptions.map((t) => (
@@ -322,7 +340,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
                 ))}
               </select>
               {releaseBlock && <p id="ld-liq-release-block" className="ld-waiting" role="status"><span aria-hidden="true">⚠</span> {releaseBlock}</p>}
-              {err('project_tranche_id')}
+              <FieldError id="ld-liq-tranche" message={errors.project_tranche_id} />
             </div>
           </div>
         )}
@@ -362,14 +380,14 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
                 })}
               </ul>
             )}
-            {err('documents')}
           </div>
         )}
 
         <div className="program-field">
           <FileField
             id="ld-request-files"
-            label={editing ? 'Add supporting documents' : 'Supporting documents'}
+            label={filesLabel}
+            error={errors.files || errors.documents}
             required={type === 'liquidation' && !editing}
             optional={type !== 'liquidation'}
             note={type === 'liquidation' ? (editing ? 'Keep at least one document in total.' : null) : 'For example a work plan.'}
@@ -378,10 +396,9 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
             onPreparing={setPreparing}
             onChange={(prepared, problem) => {
               setFiles(prepared);
-              setErrors((current) => ({ ...current, files: problem ?? undefined }));
+              problems.note('files', problem);
             }}
           />
-          {err('files')}
         </div>
 
         <div className="program-field">
@@ -396,10 +413,12 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
             onChange={set('justification')}
             disabled={busy}
             placeholder={editing ? 'What you changed, and why this request is needed' : 'Why this request is needed'}
+            {...invalidProps('ld-justification', errors.justification)}
           />
-          {err('justification')}
+          <FieldError id="ld-justification" message={errors.justification} />
         </div>
 
+        <ErrorSummary errors={errorLines} message={problems.message} attempt={problems.attempt} busy={busy} />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy || preparing || overAvailable || Boolean(overRelease) || blockedByReleases || (editing && documents === null)}>

@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import ProgramPill from './ProgramPill';
 import FileField from '../FileField';
+import ErrorSummary from '../ErrorSummary';
+import { errorList } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import { Dialog, Field, useSave } from './ProjectSetup';
 import { DATE_BOUNDS } from '../../lib/dateRange';
 import { formatDate, todayInManila } from '../../lib/datetime';
@@ -146,27 +149,27 @@ function DialogActions({ busy, onClose, children }) {
 }
 
 function ExtendDialog({ projectId, lifecycle, onClose, onSaved }) {
-  const { busy, error, serverErrors, save } = useSave(onSaved);
   const [form, setForm] = useState({ end_date: '', reference: '' });
   const [file, setFile] = useState(null);
   const [fileProblem, setFileProblem] = useState(null);
   const [preparing, setPreparing] = useState(false);
-  const [local, setLocal] = useState({});
-  const errors = { ...serverErrors, ...local };
+  const problems = useSubmitErrors({ ...form, file }, () => ({
+    ...extensionErrors(form, lifecycle.current_end_date),
+    ...(fileProblem ? { file: fileProblem } : {}),
+  }));
+  const { errors } = problems;
+  const { busy, save } = useSave(onSaved, { onFail: problems.fail });
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
 
   function submit(event) {
     event.preventDefault();
-    const found = extensionErrors(form, lifecycle.current_end_date);
-    setLocal(found);
-    if (Object.keys(found).length > 0 || fileProblem || preparing) return;
+    if (!problems.check() || preparing) return;
     save('post', ENDPOINTS.programProjectExtension(projectId), formBody(form, file), 'Extension recorded.');
   }
 
   return (
     <Dialog title="Record no-cost extension" labelId="ps-extend-title" busy={busy} onClose={onClose}>
       <form className="pu-form" onSubmit={submit} noValidate>
-        {error && <div className="program-banner error" role="alert">{error}</div>}
         <p className="pu-confirm">
           The project currently ends on <b>{formatDate(lifecycle.current_end_date)}</b>. The new end date replaces it for spending,
           expense dates and closeout; the original end date is kept.
@@ -185,9 +188,19 @@ function ExtendDialog({ projectId, lifecycle, onClose, onSaved }) {
           optional
           disabled={busy}
           onPreparing={setPreparing}
+          error={fileProblem || errors.file}
           onChange={(value, problem) => { setFile(value); setFileProblem(problem); }}
         />
-        {(fileProblem || errors.file) && <p className="program-error" role="alert">{fileProblem || errors.file}</p>}
+        <ErrorSummary
+          errors={errorList([
+            ['end_date', 'ps-extend-date', 'New end date'],
+            ['reference', 'ps-extend-reference', 'Reference'],
+            ['file', 'ps-extend-file', 'Extension letter'],
+          ], errors)}
+          message={problems.message}
+          attempt={problems.attempt}
+          busy={busy}
+        />
         <DialogActions busy={busy} onClose={onClose}>
           <button type="submit" className="program-btn primary" disabled={busy || preparing}>{busy ? 'Saving…' : 'Record extension'}</button>
         </DialogActions>
@@ -218,28 +231,28 @@ function CompleteDialog({ projectId, onClose, onSaved }) {
 }
 
 function TerminateDialog({ projectId, lifecycle, onClose, onSaved }) {
-  const { busy, error, serverErrors, save } = useSave(onSaved);
   const today = todayInManila();
   const [form, setForm] = useState({ terminated_at: today, reason: '', reference: '' });
   const [file, setFile] = useState(null);
   const [fileProblem, setFileProblem] = useState(null);
   const [preparing, setPreparing] = useState(false);
-  const [local, setLocal] = useState({});
-  const errors = { ...serverErrors, ...local };
+  const problems = useSubmitErrors({ ...form, file }, () => ({
+    ...terminationErrors(form, today, lifecycle.start_date),
+    ...(fileProblem ? { file: fileProblem } : {}),
+  }));
+  const { errors } = problems;
+  const { busy, save } = useSave(onSaved, { onFail: problems.fail });
   const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
 
   function submit(event) {
     event.preventDefault();
-    const found = terminationErrors(form, today, lifecycle.start_date);
-    setLocal(found);
-    if (Object.keys(found).length > 0 || fileProblem || preparing) return;
+    if (!problems.check() || preparing) return;
     save('post', ENDPOINTS.programProjectTerminate(projectId), formBody(form, file), 'Project terminated.');
   }
 
   return (
     <Dialog title="Terminate project" labelId="ps-terminate-title" busy={busy} onClose={onClose}>
       <form className="pu-form" onSubmit={submit} noValidate>
-        {error && <div className="program-banner error" role="alert">{error}</div>}
         <p className="pu-confirm">
           Terminating stops all new spending (expenses, payroll, purchase requests, release and realignment requests).
           Liquidation of released funds stays allowed. You can reopen the project if this is a mistake.
@@ -261,9 +274,20 @@ function TerminateDialog({ projectId, lifecycle, onClose, onSaved }) {
           optional
           disabled={busy}
           onPreparing={setPreparing}
+          error={fileProblem || errors.file}
           onChange={(value, problem) => { setFile(value); setFileProblem(problem); }}
         />
-        {(fileProblem || errors.file) && <p className="program-error" role="alert">{fileProblem || errors.file}</p>}
+        <ErrorSummary
+          errors={errorList([
+            ['terminated_at', 'ps-terminate-date', 'Termination date'],
+            ['reference', 'ps-terminate-reference', 'Reference'],
+            ['reason', 'ps-terminate-reason', 'Reason'],
+            ['file', 'ps-terminate-file', 'Termination document'],
+          ], errors)}
+          message={problems.message}
+          attempt={problems.attempt}
+          busy={busy}
+        />
         <DialogActions busy={busy} onClose={onClose}>
           <button type="submit" className="program-btn danger" disabled={busy || preparing}>{busy ? 'Saving…' : 'Terminate project'}</button>
         </DialogActions>
@@ -273,23 +297,20 @@ function TerminateDialog({ projectId, lifecycle, onClose, onSaved }) {
 }
 
 function ReopenDialog({ projectId, lifecycle, onClose, onSaved }) {
-  const { busy, error, serverErrors, save } = useSave(onSaved);
   const [reason, setReason] = useState('');
-  const [local, setLocal] = useState({});
-  const errors = { ...serverErrors, ...local };
+  const problems = useSubmitErrors({ reason }, () => reopenErrors({ reason }));
+  const { errors } = problems;
+  const { busy, save } = useSave(onSaved, { onFail: problems.fail });
 
   function submit(event) {
     event.preventDefault();
-    const found = reopenErrors({ reason });
-    setLocal(found);
-    if (Object.keys(found).length > 0) return;
+    if (!problems.check()) return;
     save('post', ENDPOINTS.programProjectReopen(projectId), { reason: reason.trim() }, 'Project reopened.');
   }
 
   return (
     <Dialog title="Reopen project" labelId="ps-reopen-title" busy={busy} onClose={onClose}>
       <form className="pu-form" onSubmit={submit} noValidate>
-        {error && <div className="program-banner error" role="alert">{error}</div>}
         <p className="pu-confirm">
           Undo “{lifecycle.status}”? The project goes back to the status its dates give, and spending opens again if it is still
           within its period.
@@ -297,6 +318,7 @@ function ReopenDialog({ projectId, lifecycle, onClose, onSaved }) {
         <Field id="ps-reopen-reason" label="Reason" required full error={errors.reason}>
           {(a11y) => <textarea {...a11y} className="program-textarea" maxLength={2000} value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} />}
         </Field>
+        <ErrorSummary errors={errorList([['reason', 'ps-reopen-reason', 'Reason']], errors)} message={problems.message} attempt={problems.attempt} busy={busy} />
         <DialogActions busy={busy} onClose={onClose}>
           <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Reopen project'}</button>
         </DialogActions>

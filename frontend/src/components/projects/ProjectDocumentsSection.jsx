@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
-import { apiUrl } from '../../api/leader';
+import { apiUrl, fieldErrors } from '../../api/leader';
 import client from '../../api/client';
 import { performWrite } from '../../lib/apiResult';
 import { useApiData } from '../../lib/useApiData';
@@ -9,6 +9,9 @@ import { PROJECT_DOCUMENT_TYPES } from '../../lib/projectAgreement';
 import { Dialog, Field, RemoveDialog } from '../program/ProjectSetup';
 import LoadState from '../LoadState';
 import FileField from '../FileField';
+import ErrorSummary from '../ErrorSummary';
+import { errorList } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import { RowMenu } from '../ActionMenu';
 import { documentActions, menuOptions } from '../../lib/projectRowActions';
 
@@ -124,31 +127,31 @@ export default function ProjectDocumentsSection({ projectId }) {
 function UploadDialog({ projectId, onClose, onSaved }) {
   const [type, setType] = useState('');
   const [file, setFile] = useState(null);
-  const [errors, setErrors] = useState({});
-  const [error, setError] = useState('');
+  const [fileProblem, setFileProblem] = useState(null);
   const [busy, setBusy] = useState(false);
   const [preparing, setPreparing] = useState(false);
+  const problems = useSubmitErrors({ document_type: type, file }, () => {
+    const next = {};
+    if (!type) next.document_type = 'Choose the document type.';
+    if (fileProblem) next.file = fileProblem;
+    else if (!file) next.file = 'Choose a file.';
+    return next;
+  });
+  const { errors } = problems;
 
   async function submit(event) {
     event.preventDefault();
-    const next = {};
-    if (!type) next.document_type = 'Choose the document type.';
-    if (errors.file) next.file = errors.file;
-    else if (!file) next.file = 'Choose a file.';
-    setErrors(next);
-    if (Object.keys(next).length) return;
+    if (!problems.check()) return;
 
     const body = new FormData();
     body.append('file', file);
     body.append('document_type', type);
     setBusy(true);
-    setError('');
     try {
       await performWrite(() => client.post(ENDPOINTS.programProjectDocuments(projectId), body));
     } catch (failure) {
-      const fields = failure?.fieldErrors ?? {};
-      setErrors(Object.fromEntries(Object.entries(fields).map(([key, list]) => [key, Array.isArray(list) ? list[0] : String(list)])));
-      setError(Object.keys(fields).length ? '' : (failure?.cause?.response?.data?.message || 'Could not save. Please try again.'));
+      const fields = fieldErrors(failure);
+      problems.fail(fields, Object.keys(fields).length ? '' : (failure?.cause?.response?.data?.message || 'Could not save. Please try again.'));
       setBusy(false);
       return;
     }
@@ -159,11 +162,10 @@ function UploadDialog({ projectId, onClose, onSaved }) {
   return (
     <Dialog title="Upload project document" labelId="pd-doc-upload-title" busy={busy} onClose={onClose}>
       <form className="pu-form" onSubmit={submit} noValidate>
-        {error && <div className="program-banner error" role="alert">{error}</div>}
         <div className="program-form-grid">
           <Field id="pd-doc-type" label="Document type" required error={errors.document_type}>
             {(a11y) => (
-              <select {...a11y} className="program-select" value={type} disabled={busy} onChange={(event) => { setType(event.target.value); setErrors({ ...errors, document_type: undefined }); }}>
+              <select {...a11y} className="program-select" value={type} disabled={busy} onChange={(event) => setType(event.target.value)}>
                 <option value="">Choose a type</option>
                 {PROJECT_DOCUMENT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
@@ -176,11 +178,17 @@ function UploadDialog({ projectId, onClose, onSaved }) {
               required
               disabled={busy}
               onPreparing={setPreparing}
-              onChange={(prepared, problem) => { setFile(prepared); setErrors((current) => ({ ...current, file: problem ?? undefined })); }}
+              error={fileProblem || errors.file}
+              onChange={(prepared, problem) => { setFile(prepared); setFileProblem(problem); }}
             />
-            {errors.file && <p className="program-error" id="pd-doc-file-error" role="alert">{errors.file}</p>}
           </div>
         </div>
+        <ErrorSummary
+          errors={errorList([['document_type', 'pd-doc-type', 'Document type'], ['file', 'pd-doc-file', 'File']], errors)}
+          message={problems.message}
+          attempt={problems.attempt}
+          busy={busy}
+        />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy || preparing}>{busy ? 'Uploading…' : preparing ? 'Preparing…' : 'Upload'}</button>

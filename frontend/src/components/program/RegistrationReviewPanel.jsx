@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { decideRegistration } from '../../api/program';
 import DetailModal from '../DetailModal';
-import { FormLabel } from '../FormField';
+import ErrorSummary from '../ErrorSummary';
+import { FieldError, FormLabel } from '../FormField';
 import ProgramPill from './ProgramPill';
+import { errorList, invalidProps } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import { ACCOUNT_ROLE_OPTIONS, assignableRoleOptions } from '../../lib/roles';
 import {
   ONE_PROJECT_TRIMMED,
@@ -19,6 +22,8 @@ import {
   nameInitials,
   submittedText,
 } from '../../lib/registrationReview';
+
+const NOTHING_SAVED = 'Nothing was saved. Fix the highlighted field and try again.';
 
 let nextRowKey = 1;
 const newRow = () => ({ key: nextRowKey++, project_id: '' });
@@ -44,8 +49,6 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [fieldErrors, setFieldErrors] = useState({});
   const [trimNote, setTrimNote] = useState('');
 
   const roleLabel = roleOptions.find((option) => option.slug === role)?.label ?? '';
@@ -55,26 +58,7 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
   const projectChoices = registrationProjectChoices(projects, role);
   const approveEnabled = canApprove(role, busy);
 
-  function updateRow(key, patch) {
-    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
-    setFieldErrors({});
-  }
-
-  function addRow() {
-    setRows((current) => [...current, newRow()]);
-  }
-
-  function changeRole(next) {
-    const result = rowsForRole(rows, next, newRow, role);
-    setRows(result.rows);
-    setTrimNote(result.trimmed ? ONE_PROJECT_TRIMMED : '');
-    setRole(next);
-    setFieldErrors({});
-  }
-
-  async function submit(decision) {
-    if (busy) return;
-    setError('');
+  function validate(decision) {
     const local = {};
     if (decision === 'approved') {
       if (!canApprove(role)) local.role = 'Choose a role.';
@@ -87,13 +71,41 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
     } else if (!reason.trim()) {
       local.remarks = 'A reason for rejection is required.';
     }
-    if (Object.keys(local).length) {
-      setFieldErrors(local);
-      return;
-    }
+    return local;
+  }
+
+  const problems = useSubmitErrors({
+    role,
+    remarks: reason,
+    assignments: rows.map((row) => row.project_id).join(','),
+    ...Object.fromEntries(rows.flatMap((row, index) => [
+      [`assignments.${index}.project_id`, row.project_id],
+      [`assignments.${index}.role`, `${role}|${row.project_id}`],
+    ])),
+  }, validate);
+  const fieldErrors = problems.errors;
+  const hasErrors = Object.values(fieldErrors).some(Boolean);
+
+  function updateRow(key, patch) {
+    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
+
+  function addRow() {
+    setRows((current) => [...current, newRow()]);
+  }
+
+  function changeRole(next) {
+    const result = rowsForRole(rows, next, newRow, role);
+    setRows(result.rows);
+    setTrimNote(result.trimmed ? ONE_PROJECT_TRIMMED : '');
+    setRole(next);
+  }
+
+  async function submit(decision) {
+    if (busy) return;
+    if (!problems.check(decision)) return;
 
     setBusy(true);
-    setFieldErrors({});
     try {
       const payload = decision === 'approved'
         ? {
@@ -115,9 +127,8 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
         return;
       }
       const fields = fieldErrorsFrom(failure);
-      setFieldErrors(fields);
-      setError(Object.keys(fields).length
-        ? 'Nothing was saved. Fix the highlighted field and try again.'
+      problems.fail(fields, Object.keys(fields).length
+        ? NOTHING_SAVED
         : failure?.response?.data?.message || 'Could not save. Please try again.');
     } finally {
       setBusy(false);
@@ -126,7 +137,7 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
 
   const actions = rejecting ? (
     <>
-      <button type="button" className="program-btn" disabled={busy} onClick={() => { setRejecting(false); setError(''); setFieldErrors({}); }}>
+      <button type="button" className="program-btn" disabled={busy} onClick={() => { setRejecting(false); problems.reset(); }}>
         Cancel
       </button>
       <button type="button" className="program-btn is-danger-outline" disabled={busy} aria-busy={busy || undefined} onClick={() => submit('rejected')}>
@@ -135,7 +146,7 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
     </>
   ) : (
     <>
-      <button type="button" className="program-btn is-danger-outline" disabled={busy} onClick={() => { setRejecting(true); setError(''); setFieldErrors({}); }}>
+      <button type="button" className="program-btn is-danger-outline" disabled={busy} onClick={() => { setRejecting(true); problems.reset(); }}>
         Reject
       </button>
       <button
@@ -168,6 +179,21 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
       )}
       hint="The applicant gets an email either way."
       actions={actions}
+      footerNotice={problems.attempt > 0 || rejecting ? (
+        <ErrorSummary
+          errors={errorList([
+            ['role', 'rr-role', 'Role'],
+            ...rows.flatMap((row, index) => [
+              [`assignments.${index}.project_id`, `rr-project-${row.key}`, `Project ${index + 1}`],
+              [`assignments.${index}.role`, `rr-project-${row.key}`, `Project ${index + 1}`],
+            ]),
+            ['remarks', 'rr-reason', 'Reason for rejection'],
+          ], fieldErrors)}
+          message={problems.message === NOTHING_SAVED && !hasErrors ? '' : problems.message}
+          attempt={problems.attempt}
+          busy={busy}
+        />
+      ) : null}
       dirty={rejecting && reason.trim() !== ''}
       closeDisabled={busy}
       onClose={onClose}
@@ -187,8 +213,6 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
         <div><dt>College · Department</dt><dd>{unit}</dd></div>
       </dl>
 
-      {error && <div className="program-banner error" role="alert">{error}</div>}
-
       {!rejecting && (
         <>
           <div className="rr-divider" role="presentation"><span>Approve as</span></div>
@@ -200,8 +224,7 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
               value={role}
               disabled={busy}
               required
-              aria-invalid={fieldErrors.role ? 'true' : undefined}
-              aria-describedby={fieldErrors.role ? 'rr-role-error' : undefined}
+              {...invalidProps('rr-role', fieldErrors.role)}
               onChange={(event) => changeRole(event.target.value)}
             >
               <option value="">Choose a role</option>
@@ -209,13 +232,10 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
                 <option key={option.slug} value={option.slug}>{option.label}</option>
               ))}
             </select>
-            {fieldErrors.role && <p className="program-error" id="rr-role-error"><span aria-hidden="true">⚠</span> {fieldErrors.role}</p>}
+            <FieldError id="rr-role" message={fieldErrors.role} />
             {!role && <p className="pa-sr-only" id="rr-approve-hint">Choose a role to approve.</p>}
           </div>
 
-          {fieldErrors.assignments && (
-            <p className="program-error" role="alert"><span aria-hidden="true">⚠</span> {fieldErrors.assignments}</p>
-          )}
           {rows.length > 0 && (
             <ol className="rr-rows" aria-label="Projects">
               {rows.map((row, index) => {
@@ -231,7 +251,7 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
                         className="program-select"
                         value={row.project_id}
                         disabled={busy}
-                        aria-invalid={projectError ? 'true' : undefined}
+                        {...invalidProps(`rr-project-${row.key}`, rowError)}
                         onChange={(event) => updateRow(row.key, { project_id: event.target.value })}
                       >
                         <option value="">{singleProject ? 'No project yet' : 'Choose a project'}</option>
@@ -249,13 +269,13 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
                       className="program-btn"
                       disabled={busy}
                       aria-label={`Remove project ${index + 1}`}
-                      onClick={() => { setRows((current) => current.filter((item) => item.key !== row.key)); setFieldErrors({}); }}
+                      onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}
                     >
                       Remove
                     </button>}
                     {rowError && (
-                      <p className="program-error rr-row-error" role="alert">
-                        <span aria-hidden="true">⚠</span> Project {index + 1}: {rowError}
+                      <p className="program-error rr-row-error" id={`rr-project-${row.key}-error`}>
+                        Project {index + 1}: {rowError}
                       </p>
                     )}
                   </li>
@@ -286,12 +306,11 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
             value={reason}
             disabled={busy}
             maxLength={2000}
-            aria-invalid={fieldErrors.remarks ? 'true' : undefined}
-            aria-describedby={fieldErrors.remarks ? 'rr-reason-error' : undefined}
+            {...invalidProps('rr-reason', fieldErrors.remarks)}
             placeholder="Tell the applicant why this request was rejected. They will see it in the email."
-            onChange={(event) => { setReason(event.target.value); setFieldErrors({}); }}
+            onChange={(event) => setReason(event.target.value)}
           />
-          {fieldErrors.remarks && <p className="program-error" id="rr-reason-error"><span aria-hidden="true">⚠</span> {fieldErrors.remarks}</p>}
+          <FieldError id="rr-reason" message={fieldErrors.remarks} />
         </div>
       )}
     </DetailModal>
