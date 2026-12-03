@@ -1,22 +1,25 @@
 import { useState } from 'react';
-import { FormLabel } from '../FormField';
+import { FieldError, FormLabel } from '../FormField';
+import ErrorSummary from '../ErrorSummary';
+import { errorList, invalidProps } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 
 /**
  * Confirmation dialog. With `reasonLabel` a reason is required (for example
  * cancelling an approved purchase request); the server checks it too.
+ * onConfirm(reason, fail): call fail(fieldErrors, message) when the save fails.
  */
-export default function ConfirmDialog({ title, body, confirmLabel, busyLabel = 'Saving…', danger = false, reasonLabel = null, busy, error, onClose, onConfirm }) {
+export default function ConfirmDialog({ title, body, confirmLabel, busyLabel = 'Saving…', danger = false, reasonLabel = null, busy, onClose, onConfirm }) {
   const [reason, setReason] = useState('');
-  const [localError, setLocalError] = useState('');
+  const problems = useSubmitErrors({ reason }, () => {
+    if (reasonLabel && !reason.trim()) return { reason: 'A reason is required.' };
+    return {};
+  });
+  const { errors } = problems;
 
   function submit(event) {
     event.preventDefault();
-    if (reasonLabel && !reason.trim()) {
-      setLocalError('A reason is required.');
-      return;
-    }
-    setLocalError('');
-    onConfirm(reason.trim());
+    if (problems.check()) onConfirm(reason.trim(), problems.fail);
   }
 
   return (
@@ -48,14 +51,15 @@ export default function ConfirmDialog({ title, body, confirmLabel, busyLabel = '
               rows={3}
               maxLength={2000}
               value={reason}
-              onChange={(event) => { setReason(event.target.value); if (localError) setLocalError(''); }}
+              onChange={(event) => setReason(event.target.value)}
               disabled={busy}
-              aria-invalid={Boolean(localError)}
+              {...invalidProps('ra-confirm-reason', errors.reason)}
               autoFocus
             />
+            <FieldError id="ra-confirm-reason" message={errors.reason} />
           </div>
         )}
-        {(localError || error) && <div className="field-err" role="alert">{localError || error}</div>}
+        <ErrorSummary errors={errorList([['reason', 'ra-confirm-reason', reasonLabel]], errors)} message={problems.message} attempt={problems.attempt} busy={busy} />
 
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Keep it</button>

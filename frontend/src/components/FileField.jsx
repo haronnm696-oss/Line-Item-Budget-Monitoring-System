@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { prepareUpload } from '../lib/compressImage';
 import { FILE_ACCEPT, FILE_HINT } from '../lib/fileRules';
 import { formatBytes } from '../lib/imagePrep';
-import { FormHint, FormLabel } from './FormField';
+import { FieldError, FormHint, FormLabel } from './FormField';
 
 /**
  * File input used by every upload control (the app has no other file
@@ -26,6 +26,8 @@ import { FormHint, FormLabel } from './FormField';
  * document rules; the profile photo passes its own (JPG/PNG/WebP, 2 MB, no
  * compression: it is cropped on the page).
  *
+ * `error` turns the drop zone red and shows the message under it.
+ *
  * variant="link": only a text link (`label`) that opens the picker; no hint,
  * file name or sizes (the page shows the result itself, e.g. the profile
  * photo's crop dialog). The input is cleared after each choice so the same
@@ -33,7 +35,7 @@ import { FormHint, FormLabel } from './FormField';
  */
 export default function FileField({
   id, label, required = false, optional = false, note, multiple = false, disabled = false,
-  onChange, onPreparing, hint = FILE_HINT, accept = FILE_ACCEPT, prepare = prepareUpload, variant,
+  onChange, onPreparing, hint = FILE_HINT, accept = FILE_ACCEPT, prepare = prepareUpload, variant, error,
 }) {
   const [items, setItems] = useState([]);
   const [names, setNames] = useState([]);
@@ -116,13 +118,13 @@ export default function FileField({
     <>
       <FormLabel htmlFor={id} required={required} optional={optional}>{label}</FormLabel>
       <div
-        className={`file-field file-drop${dragging ? ' is-dragging' : ''}${chosen ? ' has-file' : ''}${disabled ? ' is-disabled' : ''}`}
+        className={`file-field file-drop${dragging ? ' is-dragging' : ''}${chosen ? ' has-file' : ''}${disabled ? ' is-disabled' : ''}${error ? ' is-invalid' : ''}`}
         onDragOver={onDragOver}
         onDragEnter={onDragOver}
         onDragLeave={() => setDragging(false)}
         onDrop={onDrop}
       >
-        <input ref={inputRef} id={id} className="file-field-input" type="file" accept={accept} multiple={multiple} onChange={choose} disabled={disabled} aria-describedby={`${id}-hint ${id}-sizes`} />
+        <input ref={inputRef} id={id} className="file-field-input" type="file" accept={accept} multiple={multiple} onChange={choose} disabled={disabled} aria-invalid={Boolean(error) || undefined} aria-describedby={`${error ? `${id}-error ` : ''}${id}-hint ${id}-sizes`} />
         {chosen ? (
           <div className="file-drop-chosen">
             <span className="file-drop-name" title={names.join(', ')}>{names.join(', ')}</span>
@@ -135,6 +137,7 @@ export default function FileField({
           </label>
         )}
       </div>
+      <FieldError id={id} message={error} />
       <div id={`${id}-hint`}>
         <FormHint>{hintText}</FormHint>
         <FormHint>{note}</FormHint>

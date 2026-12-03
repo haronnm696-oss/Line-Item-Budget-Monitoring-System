@@ -3,7 +3,7 @@ import { nextStep } from '../../lib/submitMessage';
 import { useNavigate } from 'react-router-dom';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiWrite } from '../../api/http';
-import { errorText } from '../../api/leader';
+import { errorText, fieldErrors } from '../../api/leader';
 import { fetchMyItem } from '../../api/assistant';
 import { useRoleBadges } from '../../layouts/roleBadges';
 import { peso } from '../money';
@@ -45,7 +45,7 @@ export function useRecordActions({ projectId, onChanged }) {
   const { refreshBadges } = useRoleBadges();
   const [feedback, setFeedback] = useState(null);
   const [busyKey, setBusyKey] = useState(null);
-  const [modal, setModal] = useState(null); // { kind, item, error? }
+  const [modal, setModal] = useState(null); // { kind, item }
 
   function changed(text, tone = 'ok') {
     setFeedback({ tone, text });
@@ -67,7 +67,7 @@ export function useRecordActions({ projectId, onChanged }) {
     }
   }
 
-  async function confirm(reason) {
+  async function confirm(reason, fail) {
     const { kind, item } = modal;
     setBusyKey(item.key);
     try {
@@ -81,7 +81,7 @@ export function useRecordActions({ projectId, onChanged }) {
         changed(`Cancelled ${what(item)}. Its estimated amount is no longer held on the line item.`);
       }
     } catch (error) {
-      setModal({ ...modal, error: errorText(error, 'Could not save. Please try again.') });
+      fail(fieldErrors(error), errorText(error, 'Could not save. Please try again.'));
     } finally {
       setBusyKey(null);
     }
@@ -130,7 +130,6 @@ export function useRecordActions({ projectId, onChanged }) {
         busyLabel="Deleting…"
         danger
         busy={busy}
-        error={modal.error}
         onClose={close}
         onConfirm={confirm}
       />
@@ -145,7 +144,6 @@ export function useRecordActions({ projectId, onChanged }) {
         danger
         reasonLabel="Reason"
         busy={busy}
-        error={modal.error}
         onClose={close}
         onConfirm={confirm}
       />

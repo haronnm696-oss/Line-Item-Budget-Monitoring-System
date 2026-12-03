@@ -44,6 +44,12 @@ function fieldErrorsFrom(error) {
   return Object.fromEntries(Object.entries(errors).map(([key, messages]) => [key, messages?.[0]]));
 }
 
+/** Hands a refused save back to its dialog: the field errors, or the general message when there are none. */
+function failDialog(fail, error, fallback) {
+  const fields = fieldErrorsFrom(error);
+  fail(fields, Object.keys(fields).length ? '' : messageFor(error, fallback));
+}
+
 function RoleLabel({ slug, label }) {
   return <span className={`pu-role ${slug ?? 'none'}`}>{label ?? 'No role'}</span>;
 }
@@ -113,15 +119,11 @@ export default function ProgramUsers() {
   // ---- dialogs
   const [addOpen, setAddOpen] = useState(false);
   const [addBusy, setAddBusy] = useState(false);
-  const [addError, setAddError] = useState('');
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignBusy, setAssignBusy] = useState(false);
-  const [assignError, setAssignError] = useState('');
   const [assignDefaultUserId, setAssignDefaultUserId] = useState('');
   const [dialog, setDialog] = useState(null); // { kind: 'edit' | 'role' | 'status', user }
   const [dialogBusy, setDialogBusy] = useState(false);
-  const [dialogError, setDialogError] = useState('');
-  const [dialogFieldErrors, setDialogFieldErrors] = useState({});
 
   const [toast, setToast] = useState(null);
   const [searchText, setSearchText] = useState(filters.q);
@@ -271,9 +273,8 @@ export default function ProgramUsers() {
     }
   }
 
-  async function handleCreateUser(payload) {
+  async function handleCreateUser(payload, fail) {
     setAddBusy(true);
-    setAddError('');
     try {
       const result = await createProgramUser(payload);
       setAddOpen(false);
@@ -282,46 +283,39 @@ export default function ProgramUsers() {
         : 'User created. A password setup link was emailed.');
       refresh();
     } catch (error) {
-      setAddError(messageFor(error, 'Unable to create the user.'));
+      failDialog(fail, error, 'Unable to create the user.');
     } finally {
       setAddBusy(false);
     }
   }
 
-  async function handleAssign(payload) {
+  async function handleAssign(payload, fail) {
     setAssignBusy(true);
-    setAssignError('');
     try {
       await assignToProject(payload);
       setAssignOpen(false);
       showToast('User assigned to project.');
       refresh();
     } catch (error) {
-      setAssignError(messageFor(error, 'Unable to assign the user.'));
+      failDialog(fail, error, 'Unable to assign the user.');
     } finally {
       setAssignBusy(false);
     }
   }
 
   function openDialog(kind, user) {
-    setDialogError('');
-    setDialogFieldErrors({});
     setDialog({ kind, user });
   }
 
-  async function runDialog(request, success) {
+  async function runDialog(request, success, fail) {
     setDialogBusy(true);
-    setDialogError('');
-    setDialogFieldErrors({});
     try {
       await request();
       setDialog(null);
       showToast(success);
       refresh();
     } catch (error) {
-      const fields = fieldErrorsFrom(error);
-      setDialogFieldErrors(fields);
-      setDialogError(Object.keys(fields).length ? '' : messageFor(error, 'Unable to save this change.'));
+      failDialog(fail, error, 'Unable to save this change.');
     } finally {
       setDialogBusy(false);
     }
@@ -329,10 +323,8 @@ export default function ProgramUsers() {
 
   // Transfer Program Leader role: on success this account is deactivated
   // and signed out by the server; clear the local session and go to sign-in.
-  async function runTransfer(payload) {
+  async function runTransfer(payload, fail) {
     setDialogBusy(true);
-    setDialogError('');
-    setDialogFieldErrors({});
     try {
       const data = await transferProgramLeader(payload);
       setDialog(null);
@@ -342,9 +334,7 @@ export default function ProgramUsers() {
         state: { notice: data?.message || 'Program Leader role transferred. Your account is now deactivated.' },
       });
     } catch (error) {
-      const fields = fieldErrorsFrom(error);
-      setDialogFieldErrors(fields);
-      setDialogError(Object.keys(fields).length ? '' : messageFor(error, 'Unable to transfer the Program Leader role.'));
+      failDialog(fail, error, 'Unable to transfer the Program Leader role.');
       setDialogBusy(false);
     }
   }
@@ -395,7 +385,7 @@ export default function ProgramUsers() {
           <h1 className="program-h1">Users and roles</h1>
         </div>
         <div className="program-head-actions">
-          <button type="button" className="program-btn" onClick={() => { setAddError(''); setAddOpen(true); }}>
+          <button type="button" className="program-btn" onClick={() => setAddOpen(true)}>
             Add user
           </button>
           <button type="button" className="program-btn" onClick={() => openDialog('transfer', null)}>
@@ -611,7 +601,6 @@ export default function ProgramUsers() {
       <ProgramAddUserModal
         open={addOpen}
         busy={addBusy}
-        error={addError}
         onSave={handleCreateUser}
         onClose={() => { if (!addBusy) setAddOpen(false); }}
       />
@@ -621,7 +610,6 @@ export default function ProgramUsers() {
         users={options.assignable_users}
         projects={options.projects}
         busy={assignBusy}
-        error={assignError}
         defaultUserId={assignDefaultUserId}
         onSave={handleAssign}
         onClose={() => { if (!assignBusy) setAssignOpen(false); }}
@@ -643,10 +631,8 @@ export default function ProgramUsers() {
         <EditDetailsDialog
           user={dialog.user}
           busy={dialogBusy}
-          error={dialogError}
-          fieldErrors={dialogFieldErrors}
           onClose={() => { if (!dialogBusy) setDialog(null); }}
-          onSave={(payload) => runDialog(() => updateProgramUserDetails(dialog.user.id, payload), 'Account details updated.')}
+          onSave={(payload, fail) => runDialog(() => updateProgramUserDetails(dialog.user.id, payload), 'Account details updated.', fail)}
         />
       )}
       {/* Hidden while its "Add to a project" step (the assign dialog) is open; it comes back after. */}
@@ -655,7 +641,6 @@ export default function ProgramUsers() {
           // The person's row from the latest list, so the dialog shows each change.
           user={users.find((user) => user.id === dialog.user.id) ?? dialog.user}
           onAdd={() => {
-            setAssignError('');
             setAssignDefaultUserId(String(dialog.user.id));
             setAssignOpen(true);
           }}
@@ -669,17 +654,14 @@ export default function ProgramUsers() {
         <ChangeRoleDialog
           user={dialog.user}
           busy={dialogBusy}
-          error={dialogError}
           onClose={() => { if (!dialogBusy) setDialog(null); }}
-          onSave={(payload) => runDialog(() => updateProgramUserRole(dialog.user.id, payload), 'Account role changed.')}
+          onSave={(payload, fail) => runDialog(() => updateProgramUserRole(dialog.user.id, payload), 'Account role changed.', fail)}
         />
       )}
       {dialog?.kind === 'transfer' && (
         <TransferProgramLeaderDialog
           candidates={options.assignable_users}
           busy={dialogBusy}
-          error={dialogError}
-          fieldErrors={dialogFieldErrors}
           onClose={() => { if (!dialogBusy) setDialog(null); }}
           onSave={runTransfer}
         />
@@ -688,11 +670,11 @@ export default function ProgramUsers() {
         <StatusDialog
           user={dialog.user}
           busy={dialogBusy}
-          error={dialogError}
           onClose={() => { if (!dialogBusy) setDialog(null); }}
-          onSave={(payload) => runDialog(
+          onSave={(payload, fail) => runDialog(
             () => updateProgramUserStatus(dialog.user.id, payload),
             payload.is_active ? 'Account reactivated.' : 'Account deactivated. The user has been signed out.',
+            fail,
           )}
         />
       )}

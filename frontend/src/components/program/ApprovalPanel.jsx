@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { decideApproval, fetchApprovalDetail } from '../../api/program';
 import { apiUrl, errorText } from '../../api/leader';
 import DocumentList from '../leader/DocumentList';
-import { FormLabel } from '../FormField';
+import ErrorSummary from '../ErrorSummary';
+import { FieldError, FormLabel } from '../FormField';
+import { errorList, invalidProps } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import ProgramPill from './ProgramPill';
 import { peso } from '../money';
 import { formatDate, formatDateTime } from '../../lib/datetime';
@@ -315,7 +318,10 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
   const [returning, setReturning] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState('');
+  const problems = useSubmitErrors({ remarks: reason }, (decision) => (
+    decision === 'returned' && !reason.trim() ? { remarks: 'A reason is required to return a request.' } : {}
+  ));
+  const { errors } = problems;
 
   useEffect(() => {
     if (approvalId == null) return undefined;
@@ -344,20 +350,17 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
   const kind = approval?.details?.kind;
 
   async function decide(decision) {
-    if (busy) return;
-    if (decision === 'returned' && !reason.trim()) {
-      setActionError('A reason is required to return a request.');
-      return;
-    }
+    if (busy || !problems.check(decision)) return;
     setBusy(true);
-    setActionError('');
     try {
       await decideApproval(approval.id, { decision, remarks: decision === 'returned' ? reason.trim() : '' });
       onDecided(decision === 'approved'
         ? `Approved “${approval.title}”.`
         : `Returned “${approval.title}”.`);
     } catch (requestError) {
-      setActionError(messageFor(requestError, decision === 'approved' ? 'Unable to approve this request.' : 'Unable to return this request.'));
+      const message = messageFor(requestError, decision === 'approved' ? 'Unable to approve this request.' : 'Unable to return this request.');
+      const aboutReason = decision === 'returned' && requestError?.response?.data?.errors?.remarks;
+      problems.fail(aboutReason ? { remarks: message } : {}, message);
     } finally {
       setBusy(false);
     }
@@ -386,21 +389,21 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
 
   const actions = approval?.can_decide ? (returning ? (
     <>
-      <button type="button" className="program-btn" disabled={busy} onClick={() => { setReturning(false); setActionError(''); }}>Cancel</button>
+      <button type="button" className="program-btn" disabled={busy} onClick={() => { setReturning(false); problems.reset(); }}>Cancel</button>
       <button type="button" className="program-btn primary" disabled={busy} onClick={() => decide('returned')}>
         {busy ? 'Returning…' : 'Return to requester'}
       </button>
     </>
   ) : (
     <>
-      <button type="button" className={`program-btn${isLib ? ' is-danger-outline' : ''}`} disabled={busy} onClick={() => { setReturning(true); setActionError(''); }}>Return</button>
+      <button type="button" className={`program-btn${isLib ? ' is-danger-outline' : ''}`} disabled={busy} onClick={() => { setReturning(true); problems.reset(); }}>Return</button>
       <button type="button" className="program-btn primary" disabled={busy} onClick={() => decide('approved')}>
         {busy ? 'Saving…' : 'Approve'}
       </button>
     </>
   )) : null;
 
-  const footerNotice = approval?.can_decide && (liquidationWarning || returning || actionError) ? (
+  const footerNotice = approval?.can_decide && (liquidationWarning || returning || problems.attempt > 0) ? (
     <>
       {liquidationWarning && (
         <p className="ld-waiting pa-return-field" role="status"><span aria-hidden="true">⚠</span> {liquidationWarning}</p>
@@ -412,13 +415,15 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
             id="pa-return-reason"
             className="program-textarea"
             value={reason}
+            {...invalidProps('pa-return-reason', errors.remarks)}
             onChange={(event) => setReason(event.target.value)}
             placeholder="Tell the requester what to fix, e.g. add the work plan"
             autoFocus
           />
+          <FieldError id="pa-return-reason" message={errors.remarks} />
         </div>
       )}
-      {actionError && <p className="program-error pa-return-field" role="alert">{actionError}</p>}
+      <ErrorSummary errors={errorList([['remarks', 'pa-return-reason', 'Reason for returning']], errors)} message={problems.message} attempt={problems.attempt} busy={busy} />
     </>
   ) : null;
 

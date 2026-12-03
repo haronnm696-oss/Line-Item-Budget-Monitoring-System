@@ -20,6 +20,9 @@ import { moneyError, moneyNumber, moneyText } from '../../lib/moneyInput';
 import { DATE_BOUNDS, dateRangeError } from '../../lib/dateRange';
 import MoneyInput from '../MoneyInput';
 import FormField from '../FormField';
+import ErrorSummary from '../ErrorSummary';
+import { errorList, fieldRows, generalMessage, invalidProps } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import SectionHead from '../SectionHead';
 import { moneyLockHint } from '../../lib/libStatus';
 import { leaderChoices } from '../../lib/leaderRule';
@@ -102,8 +105,9 @@ export function Field({ children, ...props }) {
  * failure the dialog stays open, so what was typed is kept. One save at a
  * time (lib/submitGuard): a second Enter or click while saving is ignored.
  * `onDone` replaces `onSaved` for one call (e.g. "Save and add another").
+ * `onFail(fieldErrors, message)` hears of a failure (useSubmitErrors' `fail`).
  */
-export function useSave(onSaved, { failText = 'Could not save. Please try again.' } = {}) {
+export function useSave(onSaved, { failText = 'Could not save. Please try again.', onFail } = {}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [serverErrors, setServerErrors] = useState({});
@@ -121,6 +125,7 @@ export function useSave(onSaved, { failText = 'Could not save. Please try again.
     } catch (failure) {
       setServerErrors(fieldErrors(failure));
       setError(errorText(failure, failText));
+      onFail?.(fieldErrors(failure), errorText(failure, failText));
       setBusy(false);
       guard.current.finish();
       return;
@@ -169,6 +174,27 @@ const PR_SIGNATORIES = [
 ];
 const PR_FIELDS = PR_SIGNATORIES.flatMap(([prefix, , named]) => [...(named ? [`${prefix}_name`] : []), `${prefix}_position`]);
 const PRINT_FIELDS = [...FORM_B_FIELDS, ...PR_FIELDS];
+const signatoryRows = ([prefix, label, named = true]) => [...(named ? [[`${prefix}_name`, `${label}: name`]] : []), [`${prefix}_position`, `${label}: position`]];
+// The error summary's lines, in the dialog's field order.
+const PROJECT_FIELD_ROWS = fieldRows('ps-', [
+  ['title', 'Project title'],
+  ['code', 'Project code'],
+  ['project_leader_id', 'Project Leader'],
+  ['funding_agency_id', 'Funder'],
+  ['total_approved_budget', 'Total budget (₱)'],
+  ['funding_agency_amount', GRANT_LABEL],
+  ['start_date', 'Start date'],
+  ['end_date', 'End date'],
+  ['funder_reference', 'Funder reference'],
+  ['moa_number', 'MOA number'],
+  ['moa_date', 'MOA date'],
+  ['rd_committee_approved_date', "Approved by the funder's R&D committee"],
+  ['fund_source', 'Fund source'],
+  ['implementing_agency_name', 'Implementing Agency'],
+  ['monitoring_agency', 'Monitoring agency'],
+  ...FORM_B_SIGNATORIES.flatMap(signatoryRows),
+  ...PR_SIGNATORIES.flatMap(signatoryRows),
+]);
 
 const PROJECT_SAVE_ERROR ='The project could not be saved. Please try again; if it keeps failing, tell the system administrator.';
 
@@ -201,6 +227,7 @@ export function ProjectFormDialog({ mode, projectId = null, project = null, setu
   });
   // Field errors show only after the first Create project / Save click, then live.
   const [submitted, setSubmitted] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   // Fields changed since the last save: their server error is hidden.
   const [edited, setEdited] = useState({});
   const { busy, error, serverErrors, save } = useSave(onSaved, { failText: PROJECT_SAVE_ERROR });
@@ -272,6 +299,7 @@ export function ProjectFormDialog({ mode, projectId = null, project = null, setu
 
   function submit(event) {
     event.preventDefault();
+    setAttempt(attempt + 1);
     setSubmitted(true);
     if (Object.keys(validate()).length) return;
     setEdited({});
@@ -310,7 +338,6 @@ export function ProjectFormDialog({ mode, projectId = null, project = null, setu
   return (
     <Dialog title={creating ? 'New project' : 'Edit project details'} subtitle={projectLine} labelId="ps-project-title" busy={busy} onClose={onClose}>
       <form className="pu-form" onSubmit={submit} noValidate>
-        {error && <div className="program-banner error" role="alert">{error}</div>}
         {options.status === 'error' && <div className="program-banner error" role="alert">Could not load funders and Project Leaders. Close and try again.</div>}
         <section className="ps-section" aria-labelledby="ps-sec-project">
           <SectionHead id="ps-sec-project" step={1}>Project</SectionHead>
@@ -361,7 +388,7 @@ export function ProjectFormDialog({ mode, projectId = null, project = null, setu
               </div>
             )}
             {counterpart?.over && !errors.funding_agency_amount && (
-              <p className="program-error ps-over"><span aria-hidden="true">⚠ </span>Grant is more than the total budget</p>
+              <p className="program-error ps-over">Grant is more than the total budget</p>
             )}
           </div>
         </section>
@@ -432,6 +459,7 @@ export function ProjectFormDialog({ mode, projectId = null, project = null, setu
             </div>
           )}
         </section>
+        <ErrorSummary errors={errorList(PROJECT_FIELD_ROWS, errors)} message={generalMessage(error, serverErrors)} attempt={attempt} busy={busy} />
         <div className="program-modal-actions">
           {footerLink && (
             <Link className="ps-footer-link" to={footerLink.to} state={footerLink.state}>
@@ -485,20 +513,45 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
   const words = lineItemLabels(setup.labels);
   const [start] = useState(() => (copyOf && !editing ? duplicateLineItemForm(copyOf, lists) : initialLineItemForm(item, lists)));
   const [form, setForm] = useState(start.form);
-  const [local, setLocal] = useState({});
   const [flash, setFlash] = useState('');
   const [kept, setKept] = useState(null); // the classification carried over by "Save and add another"
   const [focus, setFocus] = useState(() => ({ field: firstEmptyField(start.form), tick: 0 }));
   const [pending, setPending] = useState(''); // 'another' while that button's save runs
-  const { busy, error, serverErrors, save } = useSave(onSaved);
-  const errors = { ...serverErrors, ...local };
   const computed = computeLineItem(form);
   const summary = lineItemSummary(computed, setup, item);
+  // Locked or left alone on an edit: the amount fields are not sent, so they are not checked.
+  const keepAmounts = editing && (amountLocked || !amountsEdited(form, start.form));
+  const amounts = AMOUNT_FIELDS.map((key) => form[key]).join('|');
+  const problems = useSubmitErrors({
+    ...form,
+    expense_group: `${form.group_choice}|${form.group_other}`,
+    expense_subgroup: `${form.subgroup_choice}|${form.subgroup_other}`,
+    funder_amount: amounts,
+    allocated_amount: amounts,
+  }, () => {
+    const next = lineItemErrors(form, computed, summary, words);
+    if (keepAmounts) for (const key of [...AMOUNT_FIELDS, 'funder_amount']) delete next[key];
+    return next;
+  });
+  const { errors } = problems;
+  const { busy, save } = useSave(onSaved, { onFail: problems.fail });
   const groups = groupOptions(form.category_type, lists, saved?.group);
   const subgroups = subgroupOptions(chosenGroups(form).group, lists, saved?.subgroup);
   const periods = periodsField(form.rate_period);
   const budgetError = errors.funder_amount ?? errors.allocated_amount;
   const classificationKept = canAddAnother && sameClassification(form, kept);
+  const errorLines = errorList([
+    ['category_type', `ps-li-category-${form.category_type}`, 'Category'],
+    ['cost_type', 'ps-li-cost_type', 'Cost type'],
+    ['expense_group', form.group_choice === OTHER ? 'ps-li-group_other' : 'ps-li-expense_group', 'Expense group'],
+    ['expense_subgroup', form.subgroup_choice === OTHER ? 'ps-li-subgroup_other' : 'ps-li-expense_subgroup', 'Sub-group'],
+    ...fieldRows('ps-li-', [['line_item_name', 'Item'], ['quantity', 'Quantity'], ['rate', 'Rate'], ['rate_period', 'Paid']]),
+    ...(periods ? [['periods', 'ps-li-periods', periods.label]] : []),
+    ['implementing_agency_amount', 'ps-li-implementing_agency_amount', words.counterpartField],
+    // The computed amount is too much (or the budget is not set): the rate is where it changes.
+    ['funder_amount', 'ps-li-rate', 'Rate'],
+    ['allocated_amount', 'ps-li-rate', 'Rate'],
+  ], errors);
 
   // The first empty required field when the dialog opens; Item after "Save and add another".
   useEffect(() => {
@@ -512,21 +565,11 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
     return () => window.clearTimeout(timer);
   }, [flash]);
 
-  const update = (next, ...keys) => {
-    setForm(next);
-    setLocal({ ...local, ...Object.fromEntries(keys.map((key) => [key, undefined])), funder_amount: undefined });
-  };
-  const set = (key, errorKey = key) => (event) => update({ ...form, [key]: event.target.value }, errorKey);
+  const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
 
   /** Add / Save (another = false) or "Save and add another". */
   function run(another) {
-    if (busy) return;
-    const next = lineItemErrors(form, computed, summary, words);
-    // Locked or left alone on an edit: the amount fields are not sent, so they are not checked.
-    const keepAmounts = editing && (amountLocked || !amountsEdited(form, start.form));
-    if (keepAmounts) for (const key of [...AMOUNT_FIELDS, 'funder_amount']) delete next[key];
-    setLocal(next);
-    if (Object.keys(next).length) return;
+    if (busy || !problems.check()) return;
 
     const body = lineItemBody(form);
     if (!editing) {
@@ -541,7 +584,7 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
       save('post', ENDPOINTS.lineItems(projectId), body, 'Line item added.', (message, data) => {
         const after = afterLineItemSave(form, { ok: true, another: true, name: body.line_item_name });
         setForm(after.form);
-        setLocal({});
+        problems.reset();
         setKept(after.form);
         setFlash(after.flash);
         setPending('');
@@ -578,16 +621,18 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
       <option value={OTHER}>Other…</option>
     </select>
   );
-  const otherText = (key, label) => (
+  // With "Other…" chosen, the text field is the wrong one, not the select.
+  const selectA11y = (a11y, choice) => (choice === OTHER ? { id: a11y.id } : a11y);
+  const otherText = (a11y, key, label) => (
     <input
+      {...a11y}
       id={`ps-li-${key}`}
       className="program-input li-other"
       aria-label={label}
-      aria-invalid={Boolean(errors[key === 'group_other' ? 'expense_group' : 'expense_subgroup']) || undefined}
       maxLength={LIMITS.other}
       value={form[key]}
       disabled={busy}
-      onChange={set(key, key === 'group_other' ? 'expense_group' : 'expense_subgroup')}
+      onChange={set(key)}
       placeholder="Type it as on Form B"
     />
   );
@@ -615,7 +660,6 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
         {canAddAnother && (
           <div aria-live="polite">{flash && <div className="program-banner ok li-saved">{flash}</div>}</div>
         )}
-        {error && <div className="program-banner error" role="alert">{error}</div>}
         {start.notice && <div className="program-banner" role="note"><span aria-hidden="true">ⓘ </span>{start.notice}</div>}
 
         <section className="li-section" aria-labelledby="li-classification">
@@ -629,11 +673,13 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
                 {CATEGORY_OPTIONS.map((option) => (
                   <label key={option.value} className={`li-seg-option${form.category_type === option.value ? ' is-on' : ''}`}>
                     <input
+                      id={`ps-li-category-${option.value}`}
+                      {...invalidProps('ps-li-category', errors.category_type)}
                       type="radio"
                       name="li-category"
                       value={option.value}
                       checked={form.category_type === option.value}
-                      onChange={() => update(withCategory(form, option.value, lists, saved?.group), 'category_type', 'expense_group')}
+                      onChange={() => setForm(withCategory(form, option.value, lists, saved?.group))}
                     />
                     <b>{option.value}</b><span>{option.label}</span>
                   </label>
@@ -652,16 +698,16 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
             <Field id="ps-li-expense_group" label="Expense group" required error={errors.expense_group}>
               {(a11y) => (
                 <>
-                  {select(a11y, form.group_choice, (event) => update(withGroupChoice(form, event.target.value, lists, saved?.subgroup), 'expense_group', 'expense_subgroup'), groups, 'Choose a group')}
-                  {form.group_choice === OTHER && otherText('group_other', 'Expense group (other)')}
+                  {select(selectA11y(a11y, form.group_choice), form.group_choice, (event) => setForm(withGroupChoice(form, event.target.value, lists, saved?.subgroup)), groups, 'Choose a group')}
+                  {form.group_choice === OTHER && otherText(a11y, 'group_other', 'Expense group (other)')}
                 </>
               )}
             </Field>
             <Field id="ps-li-expense_subgroup" label="Sub-group" optional error={errors.expense_subgroup}>
               {(a11y) => (
                 <>
-                  {select(a11y, form.subgroup_choice, set('subgroup_choice', 'expense_subgroup'), subgroups, 'None')}
-                  {form.subgroup_choice === OTHER && otherText('subgroup_other', 'Sub-group (other)')}
+                  {select(selectA11y(a11y, form.subgroup_choice), form.subgroup_choice, set('subgroup_choice'), subgroups, 'None')}
+                  {form.subgroup_choice === OTHER && otherText(a11y, 'subgroup_other', 'Sub-group (other)')}
                 </>
               )}
             </Field>
@@ -678,13 +724,13 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
             <Field id="ps-li-rate" label={<>Rate<span className="pa-sr-only"> ({rateUnit(form.rate_period)})</span></>} required error={errors.rate}>
               {(a11y) => (
                 <Affixed suffix={rateUnit(form.rate_period)}>
-                  <MoneyInput {...a11y} value={form.rate} disabled={busy || amountLocked} onChange={set('rate')} />
+                  <MoneyInput {...a11y} {...(budgetError && !errors.rate ? invalidProps('ps-li-budget', budgetError) : {})} value={form.rate} disabled={busy || amountLocked} onChange={set('rate')} />
                 </Affixed>
               )}
             </Field>
             <Field id="ps-li-rate_period" label="Paid" required error={errors.rate_period}>
               {(a11y) => (
-                <select {...a11y} className="program-select" value={form.rate_period} disabled={busy || amountLocked} onChange={(event) => update(withRatePeriod(form, event.target.value), 'rate_period', 'periods')}>
+                <select {...a11y} className="program-select" value={form.rate_period} disabled={busy || amountLocked} onChange={(event) => setForm(withRatePeriod(form, event.target.value))}>
                   {PAID_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                 </select>
               )}
@@ -713,10 +759,11 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
             <p className="li-result-total">
               Allocated for this item: <b>{peso(computed.allocated)}</b> ({peso(computed.funder ?? 0)} {words.funder} + {peso(computed.counterpart)} {words.counterpart})
             </p>
-            {budgetError && <p className="program-error" role="alert"><span aria-hidden="true">⚠ </span>{budgetError}</p>}
+            {budgetError && <p className="program-error" id="ps-li-budget-error">{budgetError}</p>}
           </div>
         </section>
 
+        <ErrorSummary errors={errorLines} message={problems.message} attempt={problems.attempt} busy={busy} />
         <div className="li-footer">
           <div className="li-summary" role="status">
             {amountLocked ? (
@@ -777,26 +824,23 @@ export function TrancheDialog({ projectId, tranche = null, setup, onClose, onSav
       planned_release_date: tranche?.planned_release_date ?? '',
     };
   });
-  const [local, setLocal] = useState({});
-  const { busy, error, serverErrors, save } = useSave(onSaved);
-  const errors = { ...serverErrors, ...local };
   const others = Number(setup.tranches_total) - (editing ? Number(tranche.amount) : 0);
   const unscheduled = Math.round((funderTotal - others) * 100) / 100;
-  const set = (key) => (event) => { setForm({ ...form, [key]: event.target.value }); setLocal({ ...local, [key]: undefined }); };
+  const problems = useSubmitErrors({ ...form, name: form.milestone }, validate);
+  const { errors } = problems;
+  const { busy, save } = useSave(onSaved, { onFail: problems.fail });
+  const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
   // Amount or percent: typing one computes the other.
   const setAmount = (event) => {
     const amount = event.target.value;
     setForm({ ...form, amount, percent: percentFromAmount(amount, funderTotal) });
-    setLocal({ ...local, amount: undefined, percent: undefined });
   };
   const setPercent = (event) => {
     const percent = event.target.value;
     setForm({ ...form, percent, amount: amountFromPercent(percent, funderTotal) || (percent.trim() === '' ? '' : form.amount) });
-    setLocal({ ...local, amount: undefined, percent: undefined });
   };
 
-  function submit(event) {
-    event.preventDefault();
+  function validate() {
     const next = {};
     const shareError = percentError(form.percent);
     if (shareError) next.percent = shareError;
@@ -807,8 +851,12 @@ export function TrancheDialog({ projectId, tranche = null, setup, onClose, onSav
     }
     if (!form.planned_release_date) next.planned_release_date = 'Enter the planned release date.';
     else if (dateRangeError(form.planned_release_date)) next.planned_release_date = dateRangeError(form.planned_release_date);
-    setLocal(next);
-    if (Object.keys(next).length) return;
+    return next;
+  }
+
+  function submit(event) {
+    event.preventDefault();
+    if (!problems.check()) return;
 
     const body = { name: form.milestone.trim() || null, amount: moneyNumber(form.amount), planned_release_date: form.planned_release_date };
     if (editing) save('patch', ENDPOINTS.programTranche(tranche.id), body, 'Release saved.');
@@ -818,7 +866,6 @@ export function TrancheDialog({ projectId, tranche = null, setup, onClose, onSav
   return (
     <Dialog title={editing ? `Edit ${tranche.name}` : 'Add release'} labelId="ps-tranche-title" busy={busy} onClose={onClose}>
       <form className="pu-form" onSubmit={submit} noValidate>
-        {error && <div className="program-banner error" role="alert">{error}</div>}
         <div className="program-form-grid">
           <Field id="ps-tranche-amount" label="Amount (₱)" required error={errors.amount}>
             {(a11y) => <MoneyInput {...a11y} value={form.amount} disabled={busy} onChange={setAmount} />}
@@ -846,6 +893,17 @@ export function TrancheDialog({ projectId, tranche = null, setup, onClose, onSav
           </p>
         )}
         <p className="pu-hint">A new release gets the next number. Changing a date never renumbers; removing a scheduled release that was never requested frees its number. Releasing the funds stays in the fund release approval.</p>
+        <ErrorSummary
+          errors={errorList([
+            ['amount', 'ps-tranche-amount', 'Amount (₱)'],
+            ['percent', 'ps-tranche-percent', 'Percent of the funder total (%)'],
+            ['planned_release_date', 'ps-tranche-date', 'Planned release date'],
+            ['name', 'ps-tranche-name', 'Milestone'],
+          ], errors)}
+          message={problems.message}
+          attempt={problems.attempt}
+          busy={busy}
+        />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save release' : 'Add release'}</button>
@@ -890,12 +948,14 @@ export function FundersDialog({ onClose }) {
   const [state, dispatch] = useReducer(funderDialogReducer, initialFunderDialog);
   const { editing, form, local, notice, busy, error, serverErrors } = state;
   const errors = { ...serverErrors, ...local };
+  const [attempt, setAttempt] = useState(0);
 
   const start = (funder) => dispatch({ type: 'start', funder });
 
   async function submit(event) {
     event.preventDefault();
     if (busy) return;
+    setAttempt(attempt + 1);
     const saved = await saveFunder({
       state,
       dispatch,
@@ -908,7 +968,6 @@ export function FundersDialog({ onClose }) {
   const set = (key) => (event) => dispatch({ type: 'field', key, value: event.target.value });
   const fields = (
     <form className="pu-form" onSubmit={submit} noValidate>
-      {error && <div className="program-banner error" role="alert">{error}</div>}
       <div className="program-form-grid">
         <Field id="ps-funder-name" label="Full name" required error={errors.name} full hint="The funder's official name.">
           {(a11y) => <input {...a11y} className="program-input" value={form.name} disabled={busy} onChange={set('name')} />}
@@ -917,6 +976,12 @@ export function FundersDialog({ onClose }) {
           {(a11y) => <input {...a11y} className="program-input" value={form.acronym} disabled={busy} onChange={set('acronym')} />}
         </Field>
       </div>
+      <ErrorSummary
+        errors={errorList(fieldRows('ps-funder-', [['name', 'Full name'], ['acronym', 'Short name']]), errors)}
+        message={generalMessage(error, serverErrors)}
+        attempt={attempt}
+        busy={busy}
+      />
       <div className="program-modal-actions">
         <button type="button" className="program-btn" onClick={() => dispatch({ type: 'cancel' })} disabled={busy}>Cancel</button>
         <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : editing === 'new' ? 'Add funder' : 'Save funder'}</button>

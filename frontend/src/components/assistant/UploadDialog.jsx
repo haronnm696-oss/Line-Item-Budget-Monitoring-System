@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import FileField from '../FileField';
 import { FormLabel } from '../FormField';
+import ErrorSummary from '../ErrorSummary';
+import { errorList } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import { uploadDocument } from '../../api/assistant';
-import { errorText } from '../../api/leader';
+import { errorText, fieldErrors } from '../../api/leader';
 import { peso } from '../money';
 
 const TYPE_LABEL = {
@@ -21,23 +24,19 @@ const TYPE_LABEL = {
 export default function UploadDialog({ record, types, title = 'Upload document', onClose, onDone }) {
   const [documentType, setDocumentType] = useState(types[0]);
   const [file, setFile] = useState(null);
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [preparing, setPreparing] = useState(false);
+  const problems = useSubmitErrors({ file }, () => (file ? {} : { file: 'Choose a PDF, JPG or PNG file.' }));
 
   async function submit(event) {
     event.preventDefault();
-    if (!file) {
-      setError('Choose a PDF, JPG or PNG file.');
-      return;
-    }
+    if (!problems.check()) return;
     setBusy(true);
-    setError('');
     try {
       await uploadDocument(record.type, record.id, file, documentType);
       onDone(`${TYPE_LABEL[documentType] ?? 'Document'} uploaded to ${record.reference ?? 'the record'}.`);
     } catch (failure) {
-      setError(errorText(failure, 'Could not upload. Please try again.'));
+      problems.fail(fieldErrors(failure), errorText(failure, 'Could not upload. Please try again.'));
       setBusy(false);
     }
   }
@@ -78,10 +77,11 @@ export default function UploadDialog({ record, types, title = 'Upload document',
             required
             disabled={busy}
             onPreparing={setPreparing}
-            onChange={(prepared, problem) => { setFile(prepared); setError(problem ?? ''); }}
+            error={problems.errors.file}
+            onChange={(prepared, problem) => { setFile(prepared); problems.note('file', problem); }}
           />
         </div>
-        {error && <div className="field-err" role="alert">{error}</div>}
+        <ErrorSummary errors={errorList([['file', 'ra-upload-file', 'File']], problems.errors)} message={problems.message} attempt={problems.attempt} busy={busy} />
 
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>

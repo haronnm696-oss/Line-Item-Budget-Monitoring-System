@@ -61,6 +61,61 @@ function uppercaseOnly(label) {
   return words.length >= 2 && words.every((word) => word === word.toUpperCase());
 }
 
+// Dialogs whose submit is a plain button, not a <form>.
+const SUBMIT_WITHOUT_FORM = [
+  'components/program/ApprovalPanel.jsx',
+  'components/program/RegistrationReviewPanel.jsx',
+  'components/projects/FormBImport.jsx',
+];
+
+// Inputs with nothing to submit as a form: list filters and searches, and
+// the Profile photo picker (saved as soon as a photo is chosen).
+const NO_SUBMIT = [
+  'pages/AuditTrail.jsx',
+  'pages/Profile.jsx',
+  'pages/Projects.jsx',
+  'pages/Reports.jsx',
+  'pages/leader/Transactions.jsx',
+  'pages/program/ProgramAudit.jsx',
+  'pages/program/ProgramProjects.jsx',
+  'pages/program/ProgramUsers.jsx',
+];
+
+// Shared controls, used inside the forms.
+const CONTROLS = [
+  'components/AcademicUnitFields.jsx',
+  'components/ContactNumberInput.jsx',
+  'components/FileField.jsx',
+  'components/MoneyInput.jsx',
+  'components/auth/CodeInput.jsx',
+];
+
+test('every form and dialog with a submit shows the error summary', () => {
+  const count = (text, pattern) => (text.match(pattern) ?? []).length;
+  for (const path of files(SRC, /\.jsx$/)) {
+    const name = path.slice(SRC.length).replaceAll('\\', '/');
+    const text = readFileSync(path, 'utf8');
+    const summaries = count(text, /<ErrorSummary\b/g);
+    const forms = count(text, /<form\b/g);
+    assert.ok(summaries >= forms, `${name}: ${forms} forms, ${summaries} error summaries`);
+    // A new place with inputs either has a summary or is listed above with its reason.
+    if (/<(?:input|textarea|FileField)\b/.test(text) && summaries === 0) {
+      assert.ok([...NO_SUBMIT, ...CONTROLS].includes(name), `${name}: no error summary`);
+    }
+  }
+  for (const path of SUBMIT_WITHOUT_FORM) assert.match(source(path), /<ErrorSummary\b/, path);
+});
+
+test('wrong fields are marked in CSS through aria-invalid, and the summary moves the focus only after a submit', () => {
+  const css = source('styles/global.css');
+  assert.match(css, /\[aria-invalid="true"\]/);
+  assert.match(css, /#FFF8F7/i);
+  const summary = source('components/ErrorSummary.jsx');
+  assert.match(summary, /if \(!shown \|\| !\(submitted \|\| refused\)\) return;/);
+  assert.match(summary, /<button type="button" className="error-summary-link"/);
+  assert.match(css, /\.error-summary-link\{[^}]*min-height:44px/);
+});
+
 test('no field label in the touched forms is uppercase-only', () => {
   for (const path of FORM_COMPONENTS) {
     for (const label of labelTexts(source(path))) {

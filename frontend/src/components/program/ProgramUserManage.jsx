@@ -4,9 +4,12 @@ import { ACCOUNT_ROLE_OPTIONS, ALL_ACCOUNT_ROLE_OPTIONS } from '../../lib/roles'
 import { POSITION_MAX, contactNumberCounter, contactNumberError, isEmailFormat, positionError } from '../../lib/authValidation';
 import ContactNumberInput from '../ContactNumberInput';
 import AcademicUnitFields from '../AcademicUnitFields';
-import FormField, { FormLabel } from '../FormField';
+import ErrorSummary from '../ErrorSummary';
+import FormField, { FieldError, FormLabel } from '../FormField';
 import { academicUnitErrors, academicUnitPayload, unitFormFromUser } from '../../lib/academicUnits';
+import { errorList, invalidProps } from '../../lib/formErrors';
 import { useAcademicUnits } from '../../lib/useAcademicUnits';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 
 /**
  * "Manage" menu for one person: a real menu button (aria-haspopup="menu",
@@ -182,41 +185,30 @@ function Dialog({ title, labelId, busy, onClose, children }) {
   );
 }
 
-function FieldError({ id, message }) {
-  if (!message) return null;
-  return <p className="program-error" id={id}>{message}</p>;
-}
-
 /**
  * Edit details: name, email, position, college / unit (required, the same
  * rules as Create account) and contact number (optional). Opens with the
  * saved values, including the college, department or office name; the
  * employee ID is not edited here.
  */
-export function EditDetailsDialog({ user, busy, error, fieldErrors = {}, onSave, onClose }) {
+export function EditDetailsDialog({ user, busy, onSave, onClose }) {
   const [form, setForm] = useState({
     name: user.name ?? '',
     position: user.position ?? '',
     email: user.email ?? '',
     contact_number: user.contact_number ?? '',
   });
-  const [local, setLocal] = useState({});
-  const errors = { ...fieldErrors, ...local };
   // College / unit: starts from the saved values (shown as they are, even if
   // not in the list); a changed pair must come from the list.
   const units = useAcademicUnits();
   const [unitEdit, setUnitEdit] = useState(null);
   const unitForm = unitEdit ?? (units.status === 'ready' ? unitFormFromUser(user, units.data) : null);
 
-  function change(key, value) {
-    setForm({ ...form, [key]: value });
-    setLocal(({ [key]: _cleared, ...rest }) => rest);
-  }
+  const change = (key, value) => setForm({ ...form, [key]: value });
+  const email = form.email.trim().toLowerCase();
 
-  function submit(event) {
-    event.preventDefault();
+  function validate() {
     const next = {};
-    const email = form.email.trim().toLowerCase();
     // An existing (legacy) email is accepted as it is; the format rule
     // applies only when it is changed. The server checks the same.
     const emailChanged = email !== String(user.email ?? '').trim().toLowerCase();
@@ -230,15 +222,27 @@ export function EditDetailsDialog({ user, busy, error, fieldErrors = {}, onSave,
     if (contactError) next.contact_number = contactError;
     if (unitForm) Object.assign(next, academicUnitErrors(unitForm, units.data, { original: user }));
     else next.college = 'The list of colleges and units has not loaded yet.';
-    setLocal(next);
-    if (Object.keys(next).length) return;
+    return next;
+  }
+
+  const problems = useSubmitErrors({
+    ...form,
+    college: unitForm?.college,
+    department: unitForm?.department,
+    office_name: unitForm?.officeName,
+  }, validate);
+  const { errors } = problems;
+
+  function submit(event) {
+    event.preventDefault();
+    if (busy || !problems.check()) return;
     onSave({
       name: form.name.trim(),
       position: form.position.trim(),
       email,
       contact_number: form.contact_number || null,
       ...academicUnitPayload(unitForm, units.data),
-    });
+    }, problems.fail);
   }
 
   const textField = (key, label, type = 'text', autoComplete = undefined) => (
@@ -259,7 +263,6 @@ export function EditDetailsDialog({ user, busy, error, fieldErrors = {}, onSave,
   return (
     <Dialog title={`Edit details · ${user.name}`} labelId="pu-edit-title" busy={busy} onClose={onClose}>
       <form onSubmit={submit} noValidate className="pu-form">
-        {error && <div className="program-banner error" role="alert">{error}</div>}
         {textField('name', 'Name', 'text', 'off')}
         {textField('email', 'Email', 'email', 'off')}
         <FormField id="pu-edit-position" label="Position" required error={errors.position}>
@@ -278,7 +281,7 @@ export function EditDetailsDialog({ user, busy, error, fieldErrors = {}, onSave,
         <AcademicUnitFields
           units={units}
           form={unitForm ?? { college: '', department: '', officeName: '' }}
-          onChange={(next) => { setUnitEdit(next); setLocal(({ college: _c, department: _d, office_name: _o, ...rest }) => rest); }}
+          onChange={setUnitEdit}
           errors={errors}
           disabled={busy}
           idPrefix="pu-edit"
@@ -303,6 +306,23 @@ export function EditDetailsDialog({ user, busy, error, fieldErrors = {}, onSave,
             />
           )}
         </FormField>
+        {/* Until the list of units loads there is no college field to link to. */}
+        <ErrorSummary
+          errors={errorList([
+            ['name', 'pu-edit-name', 'Name'],
+            ['email', 'pu-edit-email', 'Email'],
+            ['position', 'pu-edit-position', 'Position'],
+            ...(unitForm ? [
+              ['college', 'pu-edit-college', 'College or unit'],
+              ['department', 'pu-edit-department', 'Department'],
+              ['office_name', 'pu-edit-office', 'Office or unit name'],
+            ] : []),
+            ['contact_number', 'pu-edit-contact_number', 'Contact number'],
+          ], errors)}
+          message={problems.message}
+          attempt={problems.attempt}
+          busy={busy}
+        />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
@@ -312,24 +332,31 @@ export function EditDetailsDialog({ user, busy, error, fieldErrors = {}, onSave,
   );
 }
 
-export function ChangeRoleDialog({ user, busy, error, onSave, onClose }) {
+export function ChangeRoleDialog({ user, busy, onSave, onClose }) {
   const [role, setRole] = useState(user.role_slug ?? '');
   const [reason, setReason] = useState('');
+  const problems = useSubmitErrors({ role, reason });
+  const { errors } = problems;
   const current = ALL_ACCOUNT_ROLE_OPTIONS.find((option) => option.slug === user.role_slug)?.label ?? user.role_label;
   const next = ACCOUNT_ROLE_OPTIONS.find((option) => option.slug === role)?.label;
   const unchanged = role === user.role_slug;
 
+  function submit(event) {
+    event.preventDefault();
+    if (unchanged || user.is_self || !problems.check()) return;
+    onSave({ role, reason: reason.trim() || null }, problems.fail);
+  }
+
   return (
     <Dialog title={`Change account role · ${user.name}`} labelId="pu-role-title" busy={busy} onClose={onClose}>
-      <form className="pu-form" onSubmit={(event) => { event.preventDefault(); if (!unchanged && !user.is_self) onSave({ role, reason: reason.trim() || null }); }}>
-        {error && <div className="program-banner error" role="alert">{error}</div>}
+      <form className="pu-form" onSubmit={submit}>
         {user.is_self ? (
           <div className="program-banner info" role="status">You cannot change your own role.</div>
         ) : (
           <>
             <div className="program-field">
               <FormLabel htmlFor="pu-role-select" required>Account role</FormLabel>
-              <select id="pu-role-select" className="program-select" value={role} disabled={busy} onChange={(event) => setRole(event.target.value)}>
+              <select id="pu-role-select" className="program-select" value={role} disabled={busy} {...invalidProps('pu-role-select', errors.role)} onChange={(event) => setRole(event.target.value)}>
                 {/* Program Leader is never offered; shown only as the current role. */}
                 {user.role_slug === 'program-leader' && (
                   <option value="program-leader" disabled>Program Leader (current)</option>
@@ -338,10 +365,12 @@ export function ChangeRoleDialog({ user, busy, error, onSave, onClose }) {
                   <option key={option.slug} value={option.slug}>{option.label}</option>
                 ))}
               </select>
+              <FieldError id="pu-role-select" message={errors.role} />
             </div>
             <div className="program-field">
               <FormLabel htmlFor="pu-role-reason" optional>Reason</FormLabel>
-              <textarea id="pu-role-reason" className="program-textarea" value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} />
+              <textarea id="pu-role-reason" className="program-textarea" value={reason} disabled={busy} {...invalidProps('pu-role-reason', errors.reason)} onChange={(event) => setReason(event.target.value)} />
+              <FieldError id="pu-role-reason" message={errors.reason} />
             </div>
             {!unchanged && (
               <p className="pu-confirm" role="status">
@@ -353,6 +382,12 @@ export function ChangeRoleDialog({ user, busy, error, onSave, onClose }) {
             )}
           </>
         )}
+        <ErrorSummary
+          errors={errorList([['role', 'pu-role-select', 'Account role'], ['reason', 'pu-role-reason', 'Reason']], errors)}
+          message={problems.message}
+          attempt={problems.attempt}
+          busy={busy}
+        />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           {!user.is_self && (
@@ -366,18 +401,18 @@ export function ChangeRoleDialog({ user, busy, error, onSave, onClose }) {
   );
 }
 
-export function StatusDialog({ user, busy, error, onSave, onClose }) {
+export function StatusDialog({ user, busy, onSave, onClose }) {
   const deactivating = user.is_active;
   const [reason, setReason] = useState('');
-  const [localError, setLocalError] = useState('');
+  const problems = useSubmitErrors({ reason }, () => (
+    deactivating && !reason.trim() ? { reason: 'A reason is required to deactivate an account.' } : {}
+  ));
+  const { errors } = problems;
 
   function submit(event) {
     event.preventDefault();
-    if (deactivating && !reason.trim()) {
-      setLocalError('A reason is required to deactivate an account.');
-      return;
-    }
-    onSave({ is_active: !deactivating, reason: reason.trim() || null });
+    if (busy || !problems.check()) return;
+    onSave({ is_active: !deactivating, reason: reason.trim() || null }, problems.fail);
   }
 
   return (
@@ -388,7 +423,6 @@ export function StatusDialog({ user, busy, error, onSave, onClose }) {
       onClose={onClose}
     >
       <form className="pu-form" onSubmit={submit} noValidate>
-        {error && <div className="program-banner error" role="alert">{error}</div>}
         {deactivating && user.is_self ? (
           <div className="program-banner info" role="status">You cannot deactivate your own account.</div>
         ) : (
@@ -405,14 +439,14 @@ export function StatusDialog({ user, busy, error, onSave, onClose }) {
                 className="program-textarea"
                 value={reason}
                 disabled={busy}
-                aria-invalid={Boolean(localError) || undefined}
-                aria-describedby={localError ? 'pu-status-reason-error' : undefined}
-                onChange={(event) => { setReason(event.target.value); setLocalError(''); }}
+                {...invalidProps('pu-status-reason', errors.reason)}
+                onChange={(event) => setReason(event.target.value)}
               />
-              <FieldError id="pu-status-reason-error" message={localError} />
+              <FieldError id="pu-status-reason" message={errors.reason} />
             </div>
           </>
         )}
+        <ErrorSummary errors={errorList([['reason', 'pu-status-reason', 'Reason']], errors)} message={problems.message} attempt={problems.attempt} busy={busy} />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           {!(deactivating && user.is_self) && (
@@ -432,28 +466,26 @@ export function StatusDialog({ user, busy, error, onSave, onClose }) {
  * oversees every project) and you are deactivated and signed out.
  * candidates: active, non-Program-Leader accounts ({ id, name, role_label, project_ids }).
  */
-export function TransferProgramLeaderDialog({ candidates, busy, error, fieldErrors = {}, onSave, onClose }) {
+export function TransferProgramLeaderDialog({ candidates, busy, onSave, onClose }) {
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
-  const [local, setLocal] = useState({});
-  const errors = { ...fieldErrors, ...local };
+  const problems = useSubmitErrors({ user_id: userId, password }, () => ({
+    ...(userId ? {} : { user_id: 'Choose the new Program Leader.' }),
+    ...(password ? {} : { password: 'Enter your password to confirm.' }),
+  }));
+  const { errors } = problems;
   const chosen = (candidates ?? []).find((person) => String(person.id) === userId);
   const projectCount = chosen?.project_ids?.length ?? 0;
 
   function submit(event) {
     event.preventDefault();
-    const next = {};
-    if (!userId) next.user_id = 'Choose the new Program Leader.';
-    if (!password) next.password = 'Enter your password to confirm.';
-    setLocal(next);
-    if (Object.keys(next).length) return;
-    onSave({ user_id: Number(userId), password });
+    if (busy || !problems.check()) return;
+    onSave({ user_id: Number(userId), password }, problems.fail);
   }
 
   return (
     <Dialog title="Transfer Program Leader role" labelId="pu-transfer-title" busy={busy} onClose={onClose}>
       <form className="pu-form" onSubmit={submit} noValidate>
-        {error && <div className="program-banner error" role="alert">{error}</div>}
         <p className="pu-confirm">
           The system has one Program Leader. The person you choose becomes the Program Leader;
           your account is then deactivated and you are signed out.
@@ -465,9 +497,8 @@ export function TransferProgramLeaderDialog({ candidates, busy, error, fieldErro
             className="program-select"
             value={userId}
             disabled={busy}
-            aria-invalid={Boolean(errors.user_id) || undefined}
-            aria-describedby={errors.user_id ? 'pu-transfer-user-error' : undefined}
-            onChange={(event) => { setUserId(event.target.value); setLocal({ ...local, user_id: '' }); }}
+            {...invalidProps('pu-transfer-user', errors.user_id)}
+            onChange={(event) => setUserId(event.target.value)}
           >
             <option value="">Choose an active account</option>
             {(candidates ?? []).map((person) => (
@@ -476,7 +507,7 @@ export function TransferProgramLeaderDialog({ candidates, busy, error, fieldErro
               </option>
             ))}
           </select>
-          <FieldError id="pu-transfer-user-error" message={errors.user_id} />
+          <FieldError id="pu-transfer-user" message={errors.user_id} />
         </div>
         {chosen && (
           <p className="pu-confirm" role="status">
@@ -495,12 +526,17 @@ export function TransferProgramLeaderDialog({ candidates, busy, error, fieldErro
             autoComplete="current-password"
             value={password}
             disabled={busy}
-            aria-invalid={Boolean(errors.password) || undefined}
-            aria-describedby={errors.password ? 'pu-transfer-password-error' : undefined}
-            onChange={(event) => { setPassword(event.target.value); setLocal({ ...local, password: '' }); }}
+            {...invalidProps('pu-transfer-password', errors.password)}
+            onChange={(event) => setPassword(event.target.value)}
           />
-          <FieldError id="pu-transfer-password-error" message={errors.password} />
+          <FieldError id="pu-transfer-password" message={errors.password} />
         </div>
+        <ErrorSummary
+          errors={errorList([['user_id', 'pu-transfer-user', 'New Program Leader'], ['password', 'pu-transfer-password', 'Your password']], errors)}
+          message={problems.message}
+          attempt={problems.attempt}
+          busy={busy}
+        />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn danger" disabled={busy}>
@@ -539,17 +575,20 @@ function AssignmentRow({ user, assignment, programWide, onFix, onRemove, onDone 
   const [removing, setRemoving] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const base = `pu-asg-${assignment.project_id}`;
+  const [error, setError] = useState(''); // of "Fix"
+  const problems = useSubmitErrors({ reason }, () => (
+    reason.trim() ? {} : { reason: 'A reason is required to remove someone from a project.' }
+  ));
+  const reasonId = `pu-asg-${assignment.project_id}-reason`;
 
-  async function run(action, message) {
+  async function run(action, message, fail) {
     setBusy(true);
     setError('');
     try {
       await action();
       onDone(message);
     } catch (requestError) {
-      setError(messageOf(requestError, 'Unable to save this change.'));
+      fail(requestError, messageOf(requestError, 'Unable to save this change.'));
     } finally {
       setBusy(false);
     }
@@ -557,11 +596,12 @@ function AssignmentRow({ user, assignment, programWide, onFix, onRemove, onDone 
 
   function confirmRemove(event) {
     event.preventDefault();
-    if (!reason.trim()) {
-      setError('A reason is required to remove someone from a project.');
-      return;
-    }
-    run(() => onRemove(assignment.project_id, reason.trim()), `Removed from ${assignment.project}.`);
+    if (busy || !problems.check()) return;
+    run(
+      () => onRemove(assignment.project_id, reason.trim()),
+      `Removed from ${assignment.project}.`,
+      (failure, message) => problems.fail(failure?.response?.data?.errors?.reason ? { reason: message } : {}, message),
+    );
   }
 
   return (
@@ -580,7 +620,7 @@ function AssignmentRow({ user, assignment, programWide, onFix, onRemove, onDone 
             type="button"
             className="program-btn primary sm"
             disabled={busy}
-            onClick={() => run(() => onFix(assignment.project_id), `Role on ${assignment.project} set to ${user.role_label}.`)}
+            onClick={() => run(() => onFix(assignment.project_id), `Role on ${assignment.project} set to ${user.role_label}.`, (_failure, message) => setError(message))}
           >
             {busy ? 'Fixing…' : `Fix: make it ${user.role_label}`}
             <span className="pa-sr-only"> on {assignment.project}</span>
@@ -602,20 +642,20 @@ function AssignmentRow({ user, assignment, programWide, onFix, onRemove, onDone 
             Remove {assignment.project} from this person&apos;s assignments? Their expenses, approvals and audit history stay linked to them.
           </p>
           <div className="program-field">
-            <FormLabel htmlFor={`${base}-reason`} required>Reason</FormLabel>
+            <FormLabel htmlFor={reasonId} required>Reason</FormLabel>
             <textarea
-              id={`${base}-reason`}
+              id={reasonId}
               className="program-textarea"
               value={reason}
               disabled={busy}
-              aria-invalid={Boolean(error) || undefined}
-              aria-describedby={error ? `${base}-error` : undefined}
-              onChange={(event) => { setReason(event.target.value); setError(''); }}
+              {...invalidProps(reasonId, problems.errors.reason)}
+              onChange={(event) => setReason(event.target.value)}
             />
+            <FieldError id={reasonId} message={problems.errors.reason} />
           </div>
-          {error && <p className="program-error" id={`${base}-error`} role="alert">{error}</p>}
+          <ErrorSummary errors={errorList([['reason', reasonId, 'Reason']], problems.errors)} message={problems.message} attempt={problems.attempt} busy={busy} />
           <div className="program-reject-actions">
-            <button type="button" className="program-btn" disabled={busy} onClick={() => { setRemoving(false); setReason(''); setError(''); }}>
+            <button type="button" className="program-btn" disabled={busy} onClick={() => { setRemoving(false); setReason(''); problems.reset(); }}>
               Cancel
             </button>
             <button type="submit" className="program-btn danger" disabled={busy}>

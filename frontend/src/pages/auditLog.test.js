@@ -40,7 +40,7 @@ test('the sidebar, page titles, links and tab title say "Audit log"; old URLs st
   assert.match(leader, /<h2>Audit log<\/h2>/);
   assert.match(leader, /\{ title: 'Audit log' \}/);
   assert.match(source('pages/program/ProgramProjectDetail.jsx'), />Audit log<\/Link>/);
-  assert.match(source('pages/program/ProgramProjects.jsx'), /'View audit log'/);
+  assert.match(source('lib/projectListMenu.js'), /'View audit log'/);
   assert.match(source('components/program/ProgramUserManage.jsx'), /View in audit log/);
   const app = source('App.jsx');
   assert.match(app, /path="\/program-audit"/);

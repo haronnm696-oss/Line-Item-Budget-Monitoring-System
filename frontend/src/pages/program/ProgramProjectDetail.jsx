@@ -20,7 +20,7 @@ import { GRANT_NOT_ENTERED, agreementLines } from '../../lib/projectAgreement';
 import { formBBlocker } from '../../lib/formBPrint';
 import { formatShare, releaseShare, releaseSummary, splitAmounts } from '../../lib/releasePlan';
 import { apiWrite } from '../../api/http';
-import { errorText } from '../../api/leader';
+import { errorText, fieldErrors } from '../../api/leader';
 import { RowMenu } from '../../components/ActionMenu';
 import ProgramAssignUserModal from '../../components/program/ProgramAssignUserModal';
 import { canAssignTo } from '../../lib/assignForm';
@@ -45,7 +45,6 @@ export default function ProgramProjectDetail() {
   const [renumberBusy, setRenumberBusy] = useState(false);
   const [renumberError, setRenumberError] = useState('');
   const [assignBusy, setAssignBusy] = useState(false);
-  const [assignError, setAssignError] = useState('');
   // Bumped after "Add member" so Personnel reloads its member list.
   const [teamVersion, setTeamVersion] = useState(0);
 
@@ -118,17 +117,15 @@ export default function ProgramProjectDetail() {
   }
 
   /** Team > Add member: the same assignment call as Users and roles. */
-  async function addMember(payload) {
+  async function addMember(payload, fail) {
     setAssignBusy(true);
-    setAssignError('');
     try {
       await assignToProject(payload);
       setTeamVersion((value) => value + 1);
       saved('Member added to the project.');
     } catch (failure) {
-      setAssignError(failure?.response?.data?.errors
-        ? Object.values(failure.response.data.errors).flat()[0]
-        : failure?.response?.data?.message || 'Unable to assign the user.');
+      const fields = fieldErrors(failure);
+      fail(fields, Object.keys(fields).length ? '' : failure?.response?.data?.message || 'Unable to assign the user.');
     } finally {
       setAssignBusy(false);
     }
@@ -403,7 +400,7 @@ export default function ProgramProjectDetail() {
           <div className="program-head-actions">
             <Link className="program-card-link" to="/program-users">Users and roles</Link>
             {setup && assignable && (
-              <button type="button" className="program-btn" onClick={() => { setAssignError(''); openDialog({ kind: 'assign' }); }}>Add member</button>
+              <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'assign' })}>Add member</button>
             )}
           </div>
         </div>
@@ -507,7 +504,6 @@ export default function ProgramProjectDetail() {
           projects={[data.assign_project ?? { id: project.id, title: project.title, code: project.code, status: project.status, leader: null }]}
           defaultProjectId={project.id}
           busy={assignBusy}
-          error={assignError}
           onSave={addMember}
           onClose={() => { if (!assignBusy) setDialog(null); }}
         />

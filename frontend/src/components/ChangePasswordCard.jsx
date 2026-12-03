@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { FormLabel } from './FormField';
+import ErrorSummary from './ErrorSummary';
+import { FieldError, FormLabel } from './FormField';
 import { changePassword } from '../api/profile';
 import { failureMessage } from '../lib/apiResult';
+import { errorList, fieldRows } from '../lib/formErrors';
+import { useSubmitErrors } from '../lib/useSubmitErrors';
 import {
   EMPTY_PASSWORD_FORM, PASSWORD_CHANGED_TEXT, PASSWORD_FIELDS, changePasswordErrors, newPasswordRules, serverPasswordErrors,
 } from '../lib/changePassword';
@@ -14,37 +17,32 @@ import {
 export default function ChangePasswordCard({ user, onChanged }) {
   const [form, setForm] = useState(EMPTY_PASSWORD_FORM);
   const [shown, setShown] = useState({});
-  const [errors, setErrors] = useState({});
-  const [alert, setAlert] = useState('');
   const [saving, setSaving] = useState(false);
+  const problems = useSubmitErrors(form, () => changePasswordErrors(form, user));
+  const { errors } = problems;
 
   const set = (key) => (event) => {
     const value = event.target.value;
     setForm((current) => ({ ...current, [key]: value }));
-    setErrors((current) => ({ ...current, [key]: undefined }));
   };
 
   async function submit(event) {
     event.preventDefault();
-    if (saving) return;
-    setAlert('');
-    const found = changePasswordErrors(form, user);
-    setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    if (saving || !problems.check()) return;
 
     setSaving(true);
     try {
       await changePassword(form);
       setForm(EMPTY_PASSWORD_FORM);
+      problems.reset();
       setShown({});
       onChanged?.(PASSWORD_CHANGED_TEXT);
     } catch (err) {
       const fields = serverPasswordErrors(err);
-      setErrors(fields);
-      if (Object.keys(fields).length === 0) {
-        const response = err?.cause?.response;
-        setAlert(failureMessage(response?.data, response?.status ?? err?.status ?? 0, 'Could not change the password. Please try again.'));
-      }
+      const response = err?.cause?.response;
+      problems.fail(fields, Object.keys(fields).length > 0
+        ? ''
+        : failureMessage(response?.data, response?.status ?? err?.status ?? 0, 'Could not change the password. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -55,7 +53,6 @@ export default function ChangePasswordCard({ user, onChanged }) {
   return (
     <section className="program-card profile-card profile-password" aria-labelledby="profile-password-title">
       <h2 className="program-card-title" id="profile-password-title">Change password</h2>
-      {alert && <p className="profile-alert" role="alert">{alert}</p>}
 
       <form className="profile-password-form" onSubmit={submit} noValidate>
         {PASSWORD_FIELDS.map(({ key, label, autoComplete }) => {
@@ -99,11 +96,17 @@ export default function ChangePasswordCard({ user, onChanged }) {
                   ))}
                 </ul>
               )}
-              {error && <p className="program-error" id={`${id}-error`}>{error}</p>}
+              <FieldError id={id} message={error} />
             </div>
           );
         })}
 
+        <ErrorSummary
+          errors={errorList(fieldRows('profile-', PASSWORD_FIELDS.map(({ key, label }) => [key, label])), errors)}
+          message={problems.message}
+          attempt={problems.attempt}
+          busy={saving}
+        />
         <div className="profile-actions">
           <button type="submit" className="program-btn primary" disabled={saving}>
             {saving ? 'Saving…' : 'Save'}

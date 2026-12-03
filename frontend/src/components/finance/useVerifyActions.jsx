@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiGet, apiWrite } from '../../api/http';
-import { errorText } from '../../api/leader';
+import { errorText, fieldErrors } from '../../api/leader';
 import { useRoleBadges } from '../../layouts/roleBadges';
 import { peso } from '../money';
 import ConfirmDialog from '../assistant/ConfirmDialog';
@@ -26,7 +26,7 @@ export function useVerifyActions({ projectId, onChanged }) {
   const { refreshBadges } = useRoleBadges();
   const [feedback, setFeedback] = useState(null);
   const [busyKey, setBusyKey] = useState(null);
-  const [modal, setModal] = useState(null); // { kind: 'reject' | 'edit', item, error? }
+  const [modal, setModal] = useState(null); // { kind: 'reject' | 'edit', item }
 
   function changed(text) {
     setFeedback({ tone: 'ok', text });
@@ -48,7 +48,7 @@ export function useVerifyActions({ projectId, onChanged }) {
     }
   }
 
-  async function reject(reason) {
+  async function reject(reason, fail) {
     const { item } = modal;
     setBusyKey(item.key);
     try {
@@ -56,7 +56,7 @@ export function useVerifyActions({ projectId, onChanged }) {
       setModal(null);
       changed(`Returned ${what(item)}. It went back to ${item.submitted_by?.name ?? 'the encoder'} with your reason.`);
     } catch (error) {
-      setModal({ ...modal, error: errorText(error, 'Could not return it. Please try again.') });
+      fail(fieldErrors(error), errorText(error, 'Could not return it. Please try again.'));
     } finally {
       setBusyKey(null);
     }
@@ -103,7 +103,6 @@ export function useVerifyActions({ projectId, onChanged }) {
         danger
         reasonLabel="Reason"
         busy={busyKey === modal.item.key}
-        error={modal.error}
         onClose={() => setModal(null)}
         onConfirm={reject}
       />

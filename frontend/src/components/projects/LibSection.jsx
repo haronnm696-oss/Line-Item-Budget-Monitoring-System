@@ -11,6 +11,9 @@ import ProgramPill from '../program/ProgramPill';
 import FormBTable from './FormBTable';
 import FormBImportDialog from './FormBImport';
 import LoadState from '../LoadState';
+import ErrorSummary from '../ErrorSummary';
+import { errorList } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import { Dialog, Field, LineItemDialog, RemoveDialog } from '../program/ProjectSetup';
 
 /** LIB status pill: text plus icon. */
@@ -102,21 +105,19 @@ export function LibSummary({ lib, labels, onSubmit }) {
 function SubmitLibDialog({ projectId, projectCode, lib, formB, onClose, onSaved }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [errors, setErrors] = useState({});
+  const problems = useSubmitErrors({ note });
+  const { errors } = problems;
 
   async function send(event) {
     event.preventDefault();
     if (busy) return;
+    if (!problems.check()) return;
     setBusy(true);
-    setError('');
-    setErrors({});
     try {
       const data = await submitLib(projectId, note.trim());
       onSaved(data?.message ?? 'LIB submitted to the Program Leader for approval.');
     } catch (failure) {
-      setErrors(fieldErrors(failure));
-      setError(errorText(failure, 'Could not submit the LIB. Please try again.'));
+      problems.fail(fieldErrors(failure), errorText(failure, 'Could not submit the LIB. Please try again.'));
       setBusy(false);
     }
   }
@@ -139,7 +140,6 @@ function SubmitLibDialog({ projectId, projectCode, lib, formB, onClose, onSaved 
   return (
     <Dialog title={title} labelId="lib-submit-title" busy={busy} onClose={onClose} className="lib-submit">
       <form className="pu-form" onSubmit={send} noValidate>
-        {error && <div className="program-banner error" role="alert">{error}</div>}
         {/* The same figures as the LIB summary card; the server decides can_submit. */}
         {tiles.length > 0 && (
           <CheckTiles>
@@ -153,6 +153,7 @@ function SubmitLibDialog({ projectId, projectCode, lib, formB, onClose, onSaved 
           {(a11y) => <textarea {...a11y} className="program-textarea" value={note} maxLength={2000} disabled={busy} placeholder="e.g. Based on the MOA signed on January 15, 2026." onChange={(event) => setNote(event.target.value)} />}
         </Field>
         <p className="pu-hint">You can't edit line items while the Program Leader reviews the LIB.</p>
+        <ErrorSummary errors={errorList([['note', 'lib-submit-note', 'Note to the Program Leader']], errors)} message={problems.message} attempt={problems.attempt} busy={busy} />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Submitting…' : 'Submit for approval'}</button>

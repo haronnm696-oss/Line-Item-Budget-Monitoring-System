@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
-import { apiUrl } from '../../api/leader';
+import { apiUrl, fieldErrors } from '../../api/leader';
 import client from '../../api/client';
 import { performWrite } from '../../lib/apiResult';
 import { useApiData } from '../../lib/useApiData';
@@ -11,6 +11,9 @@ import { visibleErrors } from '../../lib/projectForm';
 import { Dialog, Field, RemoveDialog, useSave } from '../program/ProjectSetup';
 import SectionHead from '../SectionHead';
 import { FormHint } from '../FormField';
+import ErrorSummary from '../ErrorSummary';
+import { errorList, fieldRows, generalMessage } from '../../lib/formErrors';
+import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import MoneyInput from '../MoneyInput';
 import { DATE_MAX, DATE_MIN } from '../../lib/dateRange';
 import LoadState from '../LoadState';
@@ -147,6 +150,17 @@ export default function PersonnelSection({ projectId, teamCount, formB = null })
   );
 }
 
+// The error summary's lines, in the dialog's field order.
+const PERSONNEL_FIELD_ROWS = fieldRows('pn-', [
+  ['user_id', 'Project member'],
+  ['lib_category_id', 'PS line item'],
+  ['special_order_no', 'Special Order number'],
+  ['effective_from', 'Effective from'],
+  ['effective_to', 'Effective to'],
+  ['monthly_honorarium', 'Monthly honorarium (₱)'],
+  ['bank_account', 'Bank account number'],
+]);
+
 /**
  * Add (record null) or edit one personnel record, laid out like the New
  * project dialog: 1 Person, 2 Appointment, 3 Pay. There is no Position
@@ -168,6 +182,7 @@ function PersonnelDialog({ projectId, data, formB, teamCount, record, onClose, o
   const [prefill, setPrefill] = useState({ monthly_honorarium: '' });
   // Field errors show only after the first Add personnel / Save click, then live.
   const [submitted, setSubmitted] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   // Fields changed since the last save: their server error is hidden.
   const [edited, setEdited] = useState({});
   const { busy, error, serverErrors, save } = useSave(onSaved);
@@ -194,6 +209,7 @@ function PersonnelDialog({ projectId, data, formB, teamCount, record, onClose, o
 
   function submit(event) {
     event.preventDefault();
+    setAttempt(attempt + 1);
     setSubmitted(true);
     const checked = validatePersonnel(form, period, { creating });
     if (Object.keys(checked.errors).length) return;
@@ -249,8 +265,6 @@ function PersonnelDialog({ projectId, data, formB, teamCount, record, onClose, o
   return (
     <Dialog title={creating ? 'Add personnel' : `Edit ${record.name}`} labelId="pn-title" busy={busy} onClose={onClose}>
       <form className="pu-form" onSubmit={submit} noValidate>
-        {error && <div className="program-banner error" role="alert">{error}</div>}
-
         <section className="ps-section" aria-labelledby="pn-sec-person">
           <SectionHead id="pn-sec-person" step={1}>Person</SectionHead>
           <div className="program-form-grid">
@@ -331,6 +345,7 @@ function PersonnelDialog({ projectId, data, formB, teamCount, record, onClose, o
           </div>
         </section>
 
+        <ErrorSummary errors={errorList(PERSONNEL_FIELD_ROWS, errors)} message={generalMessage(error, serverErrors)} attempt={attempt} busy={busy} />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : creating ? 'Add personnel' : 'Save'}</button>
@@ -368,42 +383,45 @@ function SpecialOrderPreview({ record, onClose }) {
 /** Upload or remove the record's Special Order (PDF, JPG or PNG, up to 5 MB). */
 function SpecialOrderDialog({ record, url, onClose, onSaved }) {
   const [file, setFile] = useState(null);
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [preparing, setPreparing] = useState(false);
+  const problems = useSubmitErrors({ file }, () => (file ? {} : { file: 'Choose a file.' }));
   const endpoint = url ?? ENDPOINTS.personnelSpecialOrder(record.id);
   const current = record.special_order_document;
 
   async function run(send, message) {
     setBusy(true);
-    setError('');
     try {
       await performWrite(send);
       onSaved(message);
     } catch (failure) {
       const fields = failure?.fieldErrors ?? {};
       const first = Object.values(fields).flat()[0];
-      setError(first || failure?.cause?.response?.data?.message || 'Could not save. Please try again.');
+      problems.fail(fieldErrors(failure), first || failure?.cause?.response?.data?.message || 'Could not save. Please try again.');
       setBusy(false);
     }
   }
 
   function upload(event) {
     event.preventDefault();
-    if (!file) { setError('Choose a file.'); return; }
+    if (!problems.check()) return;
     const body = new FormData();
     body.append('file', file);
     run(() => client.post(endpoint, body), 'Special Order uploaded.');
   }
 
+  const summary = (
+    <ErrorSummary errors={errorList([['file', 'pn-order-file', 'Special Order file']], problems.errors)} message={problems.message} attempt={problems.attempt} busy={busy} />
+  );
+
   return (
     <Dialog title={`Special Order of ${record.name}`} labelId="pn-order-title" busy={busy} onClose={onClose}>
       <form className="pu-form" onSubmit={upload} noValidate>
-        {error && <div className="program-banner error" role="alert">{error}</div>}
         {current ? (
           <>
             <p className="pu-confirm">Uploaded: <a href={apiUrl(ENDPOINTS.documentDownload(current.id))}>📄 {current.file_name}</a></p>
             <p className="pu-hint">To replace it, remove this file first, then upload the new one.</p>
+            {summary}
             <div className="program-modal-actions">
               <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Close</button>
               <button
@@ -425,9 +443,11 @@ function SpecialOrderDialog({ record, url, onClose, onSaved }) {
                 required
                 disabled={busy}
                 onPreparing={setPreparing}
-                onChange={(prepared, problem) => { setFile(prepared); setError(problem ?? ''); }}
+                error={problems.errors.file}
+                onChange={(prepared, problem) => { setFile(prepared); problems.note('file', problem); }}
               />
             </div>
+            {summary}
             <div className="program-modal-actions">
               <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
               <button type="submit" className="program-btn primary" disabled={busy || preparing}>{busy ? 'Uploading…' : preparing ? 'Preparing…' : 'Upload'}</button>

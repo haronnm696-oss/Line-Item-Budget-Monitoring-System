@@ -30,6 +30,15 @@ export function FormHint({ id, children }) {
 }
 
 /**
+ * The error under a hand-built field; its control gets invalidProps(id, message)
+ * (lib/formErrors). The ErrorSummary announces it, so this is not a live region.
+ */
+export function FieldError({ id, message }) {
+  if (!message) return null;
+  return <p className="program-error" id={`${id}-error`}>{message}</p>;
+}
+
+/**
  * Label + control + helper text + error. `children` is either the control
  * itself or a function receiving `{ id, aria-invalid, aria-describedby }`
  * to spread on the control.
@@ -41,10 +50,13 @@ export default function FormField({ id, label, required = false, optional = fals
   if (typeof children === 'function') {
     control = children(a11y);
   } else {
-    // A single control element gets the helper text as its description.
+    // A single control element gets the error state, and the helper or error text as its description.
     const only = Children.count(children) === 1 && isValidElement(children) ? children : null;
-    control = only && describedBy && !only.props['aria-describedby']
-      ? cloneElement(only, { 'aria-describedby': describedBy })
+    control = only && describedBy
+      ? cloneElement(only, {
+        'aria-invalid': only.props['aria-invalid'] ?? a11y['aria-invalid'],
+        'aria-describedby': only.props['aria-describedby'] ?? describedBy,
+      })
       : children;
   }
   return (

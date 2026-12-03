@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
-  AuthAlert,
   AuthField,
   AuthHead,
   AuthPage,
@@ -11,6 +10,7 @@ import {
   AuthSection,
   CheckIcon,
 } from '../components/auth/AuthPage';
+import ErrorSummary from '../components/ErrorSummary';
 import OrbitBackground from '../components/OrbitBackground';
 import ColdStartHint from '../components/auth/ColdStartHint';
 import {
@@ -24,6 +24,7 @@ import {
 } from '../lib/authValidation';
 import ContactNumberInput from '../components/ContactNumberInput';
 import { academicUnitErrors, academicUnitPayload, unitFieldsFor } from '../lib/academicUnits';
+import { errorList } from '../lib/formErrors';
 import { useAcademicUnits } from '../lib/useAcademicUnits';
 
 // Colleges / units and departments come from the one list on the server
@@ -51,6 +52,24 @@ const FIELD_IDS = {
 };
 
 const FIELD_NAMES = Object.keys(FIELD_IDS);
+
+// The error summary's lines, in the form's field order.
+const FIELD_LABELS = {
+  firstName: 'First name',
+  lastName: 'Last name',
+  email: 'Email address',
+  contactNumber: 'Contact number',
+  position: 'Position',
+  college: 'College',
+  department: 'Department',
+  officeName: 'Office or unit name',
+  password: 'Password',
+  confirmPassword: 'Confirm password',
+};
+const SUMMARY_ROWS = [
+  ...FIELD_NAMES.map((name) => [name, FIELD_IDS[name], FIELD_LABELS[name]]),
+  ['agree', 'reg-agree', 'Terms of Service and Privacy Policy'],
+];
 
 const SERVER_FIELD_MAP = {
   first_name: 'firstName',
@@ -129,6 +148,7 @@ export default function Register() {
   const [serverErrors, setServerErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [success, setSuccess] = useState(false);
   const [submittedEmail, setSubmittedEmail] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
@@ -163,10 +183,7 @@ export default function Register() {
     return ids.length > 0 ? ids.join(' ') : undefined;
   }
 
-  function focusField(name) {
-    const id = name === 'agree' ? 'reg-agree' : FIELD_IDS[name];
-    if (id) document.getElementById(id)?.focus();
-  }
+  const agreeError = touched.agree && !agree ? 'Confirm that your information is accurate and accept the policies.' : '';
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -202,12 +219,9 @@ export default function Register() {
     setTouched(nextTouched);
     setServerErrors({});
     setSubmitError('');
+    setAttempt(attempt + 1);
 
-    const firstInvalid = FIELD_NAMES.find((name) => fieldError(name, formData, units)) || (!agree ? 'agree' : null);
-    if (firstInvalid) {
-      focusField(firstInvalid);
-      return;
-    }
+    if (!agree || FIELD_NAMES.some((name) => fieldError(name, formData, units))) return;
 
     setSubmitting(true);
 
@@ -239,10 +253,8 @@ export default function Register() {
       }
 
       if (Object.keys(localErrors).length > 0) {
-        const firstServerField = Object.keys(localErrors)[0];
         setServerErrors(localErrors);
         setTouched((prev) => ({ ...prev, ...Object.fromEntries(Object.keys(localErrors).map((name) => [name, true])) }));
-        focusField(firstServerField);
       } else {
         setSubmitError('We could not submit your request. Please try again.');
       }
@@ -281,8 +293,6 @@ export default function Register() {
       <AuthHead eyebrow="Request access" title="Create an account">
         The Program Leader will review your request.
       </AuthHead>
-
-      {submitError && <AuthAlert>{submitError}</AuthAlert>}
 
       <form className="signin-form signin-form--register" onSubmit={handleRegister} noValidate>
         <AuthSection title="Personal">
@@ -564,8 +574,8 @@ export default function Register() {
               type="checkbox"
               checked={agree}
               onChange={(e) => setAgree(e.target.checked)}
-              aria-invalid={Boolean(touched.agree && !agree)}
-              aria-describedby={touched.agree && !agree ? 'reg-agree-error' : undefined}
+              aria-invalid={Boolean(agreeError)}
+              aria-describedby={agreeError ? 'reg-agree-error' : undefined}
               required
             />
             <span>
@@ -575,12 +585,18 @@ export default function Register() {
               (Data Privacy Act of 2012).
             </span>
           </label>
-          <FieldError
-            id="reg-agree-error"
-            message={touched.agree && !agree ? 'Confirm that your information is accurate and accept the policies.' : ''}
-          />
+          <FieldError id="reg-agree-error" message={agreeError} />
         </div>
 
+        <ErrorSummary
+          errors={errorList(SUMMARY_ROWS, {
+            ...Object.fromEntries(FIELD_NAMES.map((name) => [name, errorFor(name)])),
+            agree: agreeError,
+          })}
+          message={submitError}
+          attempt={attempt}
+          busy={submitting}
+        />
         <AuthPillButton type="submit" disabled={submitting}>
           {submitting ? 'Submitting…' : 'Request access'}
         </AuthPillButton>
