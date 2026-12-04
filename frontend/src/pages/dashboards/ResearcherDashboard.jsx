@@ -3,6 +3,7 @@ import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
+import { researcherOverviewLinks } from '../../lib/researcherOverviewLinks';
 import { formatDate } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
 import ProjectLine from '../../components/ProjectLine';
@@ -26,6 +27,7 @@ export default function ResearcherDashboard() {
   const summary = useApiData(picker.projectId ? ENDPOINTS.budgetSummary(picker.projectId) : null);
   const data = summary.data;
   const q = picker.projectId ? `?project=${picker.projectId}` : '';
+  const links = researcherOverviewLinks(picker.projectId);
 
   return (
     <div className="ld-page">
@@ -48,6 +50,7 @@ export default function ResearcherDashboard() {
                   value={<AnimatedNumber value={data.kpis.total_budget} format={peso} />}
                   sub={`${data.project.funder ?? 'Funder'} ${peso(data.kpis.funder_share)} · ${data.project.implementing_agency || 'Implementing agency'} counterpart ${peso(data.kpis.counterpart)}`}
                   bar={data.kpis.utilization_pct}
+                  to={links.budget}
                 />
                 <KpiCard
                   icon={KPI_ICONS.spent}
@@ -55,18 +58,22 @@ export default function ResearcherDashboard() {
                   value={<AnimatedNumber value={data.kpis.total_spent} format={peso} />}
                   sub={`${formatPct(data.kpis.utilization_pct)} of budget`}
                   bar={data.kpis.utilization_pct}
+                  to={links.spent}
+                  split
                 />
                 <KpiCard
                   icon={KPI_ICONS.remaining}
                   label="Remaining balance"
                   value={<AnimatedNumber value={data.kpis.remaining} format={peso} />}
                   sub={`${formatPct(data.kpis.total_budget > 0 ? (data.kpis.remaining / data.kpis.total_budget) * 100 : 0)} still available`}
+                  to={links.remaining}
                 />
                 <KpiCard
                   icon={KPI_ICONS.verified}
                   label="Verified transactions"
                   value={<AnimatedNumber value={data.kpis.verified_transactions} />}
                   sub={`${data.kpis.verified_with_receipt} with receipts on file`}
+                  to={links.verified}
                 />
               </div>
 

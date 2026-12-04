@@ -1,4 +1,4 @@
-function pageUrl(path, params, projectId) {
+export function pageUrl(path, params, projectId) {
   const query = new URLSearchParams(params);
   if (projectId) query.set('project', projectId);
   const text = query.toString();
