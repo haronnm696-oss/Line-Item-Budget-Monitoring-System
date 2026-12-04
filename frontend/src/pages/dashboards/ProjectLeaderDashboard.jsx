@@ -16,6 +16,7 @@ import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
 import { formatPct, peso } from '../../components/money';
 import { REQUEST_STATUS } from '../../lib/budgetRequestForm';
 import { spendingAlert } from '../../lib/leaderOverview';
+import { leaderOverviewLinks } from '../../lib/leaderOverviewLinks';
 import { NO_ACTIVE_PROJECT_TEXT, conflictWarning } from '../../lib/leaderRule';
 import { libApproved } from '../../lib/libStatus';
 import { LibStatusCard } from '../../components/projects/LibSection';
@@ -72,7 +73,7 @@ export default function ProjectLeaderDashboard() {
         <LoadState state={overview} loadingText="Loading project data…">
           {data && (
             <>
-              <Kpis kpis={data.kpis} funder={data.project?.funder} agency={data.project?.implementing_agency} />
+              <Kpis kpis={data.kpis} funder={data.project?.funder} agency={data.project?.implementing_agency} links={leaderOverviewLinks(picker.projectId)} />
 
               <div className="pl-row pl-row-main">
                 <section className="program-card">
@@ -161,7 +162,7 @@ function ProjectMeta({ project }) {
   );
 }
 
-function Kpis({ kpis, funder, agency }) {
+function Kpis({ kpis, funder, agency, links }) {
   const utilization = Number(kpis.utilization_pct) || 0;
   const budget = Number(kpis.total_budget) || 0;
   const remaining = Number(kpis.remaining) || 0;
@@ -176,6 +177,7 @@ function Kpis({ kpis, funder, agency }) {
         value={<AnimatedNumber value={budget} format={peso} />}
         sub={`${funder || 'Funder'} ${peso(kpis.funder_share)} + ${agency || 'Implementing agency'} counterpart ${peso(kpis.counterpart)}`}
         bar={utilization}
+        to={links.budget}
       />
       <KpiCard
         icon={KPI_ICONS.spent}
@@ -183,18 +185,22 @@ function Kpis({ kpis, funder, agency }) {
         value={<AnimatedNumber value={kpis.total_spent} format={peso} />}
         sub={`${formatPct(utilization)} of budget`}
         bar={utilization}
+        to={links.spent}
+        split
       />
       <KpiCard
         icon={KPI_ICONS.remaining}
         label="Remaining balance"
         value={<AnimatedNumber value={remaining} format={peso} />}
         sub={`${formatPct(budget > 0 ? (remaining / budget) * 100 : 0)} still available`}
+        to={links.remaining}
       />
       <KpiCard
         icon={KPI_ICONS.review}
         label="To review"
         value={<AnimatedNumber value={kpis.to_review} />}
         sub={`${kpis.to_review_actionable} need your decision${waitingOnOthers > 0 ? ` · ${waitingOnOthers} waiting for someone else` : ''}`}
+        to={links.review}
       />
     </div>
   );
