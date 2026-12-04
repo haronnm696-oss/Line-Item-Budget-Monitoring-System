@@ -36,6 +36,26 @@ test('KpiCard keeps the Overview card classes (maroon featured card, gold bar on
   assert.match(card, /<span className="pl-kpi-ic">\{icon\}<\/span>/);
 });
 
+test('Program Leader Overview: all four cards are links that keep the selected funder', () => {
+  const page = source('pages/dashboards/ProgramLeaderDashboard.jsx');
+  assert.match(page, /const links = programOverviewLinks\(funder\);/);
+  const grid = page.slice(page.indexOf('<div className="pl-kpi-grid">'), page.indexOf('{pending > 0 && ('));
+  const cards = grid.split('<KpiCard').slice(1);
+  assert.equal(cards.length, 4);
+  ['budget', 'spent', 'remaining', 'approvals'].forEach((key, index) => {
+    assert.ok(cards[index].includes(`icon={KPI_ICONS.${key}}`), key);
+    assert.ok(cards[index].includes(`to={links.${key}}`), key);
+    // A Tip is a button, which cannot sit inside a link: that card is split.
+    assert.equal(/^\s*split$/m.test(cards[index]), cards[index].includes('<Tip>'), key);
+  });
+});
+
+test('linked KPI cards show a focus outline', () => {
+  const css = source('styles/global.css');
+  assert.match(css, /\.program-shell a\.ra-kpi:focus-visible\{outline:2px solid var\(--pg-brand\);outline-offset:2px\}/);
+  assert.match(css, /\.program-shell \.ra-kpi-link:focus-visible\{outline:2px solid var\(--pg-brand\);outline-offset:2px\}/);
+});
+
 test('project page: Total budget is the featured card; labels and subtexts as on the Overview', () => {
   const page = source('pages/program/ProgramProjectDetail.jsx');
   const grid = page.slice(page.indexOf('<div className="pl-kpi-grid">'), page.indexOf('<ProjectDocumentsSection'));

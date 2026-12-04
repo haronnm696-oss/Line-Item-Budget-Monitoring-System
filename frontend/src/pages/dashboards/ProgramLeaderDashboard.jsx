@@ -13,6 +13,7 @@ import { clampPct } from '../../components/program/kpiIcons';
 import Tip from '../../components/Tip';
 import { formatPct, peso } from '../../components/money';
 import { projectCardRows } from '../../lib/programOverview';
+import { programOverviewLinks } from '../../lib/programOverviewLinks';
 
 function messageFor(error, fallback) {
   return error?.response?.data?.message || fallback;
@@ -112,6 +113,7 @@ export default function ProgramLeaderDashboard() {
   const projectCount = data?.meta?.project_count ?? projects.length;
   const projectRows = projectCardRows(projects);
   const isEmpty = Boolean(data) && projects.length === 0;
+  const links = programOverviewLinks(funder);
 
   return (
     <>
@@ -186,6 +188,7 @@ export default function ProgramLeaderDashboard() {
               label="Total budget"
               value={<AnimatedNumber value={budget} format={peso} />}
               bar={utilization}
+              to={links.budget}
             />
             <KpiCard
               icon={KPI_ICONS.spent}
@@ -193,18 +196,22 @@ export default function ProgramLeaderDashboard() {
               value={<AnimatedNumber value={spent} format={peso} />}
               sub={<><AnimatedNumber value={utilization} format={formatPct} /> of the total budget</>}
               bar={utilization}
+              to={links.spent}
+              split
             />
             <KpiCard
               icon={KPI_ICONS.remaining}
               label="Remaining balance"
               value={<AnimatedNumber value={remaining} format={peso} />}
               sub={<><AnimatedNumber value={remainingPct} format={formatPct} /> still available</>}
+              to={links.remaining}
             />
             <KpiCard
               icon={KPI_ICONS.approvals}
               label="Pending approvals"
               value={<AnimatedNumber value={pending} />}
               sub={`Oldest waiting ${oldestDays} day${oldestDays === 1 ? '' : 's'}`}
+              to={links.approvals}
             />
           </div>
 
