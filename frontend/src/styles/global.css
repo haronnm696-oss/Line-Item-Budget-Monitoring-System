@@ -4103,7 +4103,7 @@ button.pp-menu-item{
 }
 .tip > .tip-bubble[role="tooltip"].is-open{display:block}
 .pd-split{display:inline-flex;align-items:center}
-.program-shell .ra-kpi-link{display:block;color:inherit;text-decoration:none;border-radius:6px}
+.program-shell .ra-kpi-link{display:flex;flex-direction:column;gap:7px;color:inherit;text-decoration:none;border-radius:6px}
 .program-shell .ra-kpi-link:focus-visible{outline:2px solid var(--pg-brand);outline-offset:2px}
 .program-shell .ra-kpi-split:hover{border-color:#D9C9B0}
 
