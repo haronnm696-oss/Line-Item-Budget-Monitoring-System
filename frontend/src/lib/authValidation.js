@@ -62,6 +62,22 @@ export function contactNumberError(value, { required = false, original } = {}) {
   return isValidContactNumber(text) ? '' : CONTACT_NUMBER_MESSAGE;
 }
 
+// A person's name (Create account, Add user, Edit details): letters, spaces,
+// periods, commas ("Dela Cruz, Jr."), apostrophes (' or ’) and hyphens, with at
+// least one letter. Same rule and message as the backend (User::nameRules).
+export const NAME_MESSAGE = 'Use letters, spaces, periods, commas, apostrophes and hyphens only.';
+const NAME_RE = /^(?=.*\p{L})[\p{L}\p{M} .,'’-]+$/u;
+
+/**
+ * '' when valid or empty (each form has its own "required" message), else the
+ * message. On an edit, a saved name is accepted while unchanged (`original`).
+ */
+export function nameError(value, { original } = {}) {
+  const text = String(value ?? '').trim();
+  if (!text || (original != null && text === String(original).trim())) return '';
+  return NAME_RE.test(text) ? '' : NAME_MESSAGE;
+}
+
 // Job position (Create account, Add user, Edit details): 2-100 characters of
 // letters, numbers, spaces and . , - ' ( ) / & only ("R&D Officer"), never an
 // email address. Same rule and messages as the backend (User::positionRules).

@@ -91,16 +91,7 @@ export default function AssistantExpenses() {
             )}
             {(list.status === 'loading' || list.status === 'idle') && <p className="ld-muted" aria-busy="true">Loading your expenses…</p>}
             {list.status === 'ready' && items.length === 0 && (
-              <div className="ld-empty-block">
-                <p className="ld-empty">{status === 'all' ? 'You have not recorded an expense yet.' : 'No expense in this status.'}</p>
-                {/* Same rule as the header button: only once the LIB is approved. */}
-                {projectId && canRecordSpending(picker.project) && (
-                  <>
-                    <button type="button" className="program-btn primary" disabled={funds.recordBlocked} onClick={() => { actions.setFeedback(null); setRecording(true); }}>Record expense</button>
-                    <NoReleaseHint show={funds.recordBlocked} />
-                  </>
-                )}
-              </div>
+              <p className="ld-empty">{status === 'all' ? 'You have not recorded an expense yet.' : 'No expense in this status.'}</p>
             )}
             {items.length > 0 && <SubmissionTable items={items} caption="My expenses" onOpen={(item) => update({ open: item.key, expense: '' })} onResubmit={actions.resubmit} busyKey={actions.busyKey} />}
           </section>

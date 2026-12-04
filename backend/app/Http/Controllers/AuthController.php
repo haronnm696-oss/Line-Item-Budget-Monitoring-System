@@ -123,8 +123,8 @@ class AuthController extends Controller
         // the same response as a new one (no account enumeration), below.
         // Validation errors never depend on whether the address is taken.
         $data = AcademicUnits::validateRequest($request, [
-            'first_name' => ['required', 'string', 'max:100'],
-            'last_name' => ['required', 'string', 'max:100'],
+            'first_name' => User::nameRules(100),
+            'last_name' => User::nameRules(100),
             'email' => ['required', 'email:rfc', 'max:255'],
             'password' => [
                 'required',
@@ -138,8 +138,8 @@ class AuthController extends Controller
             'contact_number' => User::contactNumberRules(required: true),
             'position' => User::positionRules(),
         ], [
-            'contact_number.required' => 'Ang numero ng tawag ay kailangan. (Contact number is required.)',
-        ] + User::contactNumberMessages() + User::positionMessages());
+            'contact_number.required' => 'Contact number is required.',
+        ] + User::nameMessages() + User::contactNumberMessages() + User::positionMessages());
 
         $email = $data['email'];
 

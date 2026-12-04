@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { contactNumberCounter, contactNumberError, isEmailFormat } from '../../lib/authValidation';
+import { contactNumberCounter, contactNumberError, isEmailFormat, nameError } from '../../lib/authValidation';
 import ContactNumberInput from '../ContactNumberInput';
 import AcademicUnitFields from '../AcademicUnitFields';
 import ErrorSummary from '../ErrorSummary';
@@ -49,6 +49,10 @@ export default function ProgramAddUserModal({ open, busy = false, onSave, onClos
     const next = {};
     for (const key of ['first_name', 'last_name', 'email', 'position', 'role']) {
       if (!values[key]) next[key] = REQUIRED_MESSAGE;
+    }
+    for (const key of ['first_name', 'last_name']) {
+      const message = nameError(values[key]);
+      if (message) next[key] = message;
     }
     if (!next.email && !isEmailFormat(form.email.trim())) next.email = 'Enter a valid email address.';
     if (unitsReady) Object.assign(next, academicUnitErrors(form, units.data));

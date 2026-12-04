@@ -48,7 +48,7 @@ export default function ResearcherDashboard() {
                   icon={KPI_ICONS.budget}
                   label="Total budget"
                   value={<AnimatedNumber value={data.kpis.total_budget} format={peso} />}
-                  sub={`${data.project.funder ?? 'Funder'} ${peso(data.kpis.funder_share)} · ${data.project.implementing_agency || 'Implementing agency'} counterpart ${peso(data.kpis.counterpart)}`}
+                  sub={`${data.project.funder ?? 'Funder'} ${peso(data.kpis.funder_share)} + ${data.project.implementing_agency || 'Implementing agency'} counterpart ${peso(data.kpis.counterpart)}`}
                   bar={data.kpis.utilization_pct}
                   to={links.budget}
                 />
@@ -125,7 +125,7 @@ function TransactionTable({ rows }) {
           {rows.map((row) => (
             <tr key={row.id}>
               <td data-label="Date">{formatDate(row.date)}</td>
-              <td data-label="Reference">{row.reference_no}</td>
+              <td data-label="Reference">{row.reference_no || '—'}</td>
               <td data-label="Description">{row.description}</td>
               <td data-label="Category">{row.category ? <span className="res-cat">{row.category}</span> : null}</td>
               <td data-label="Amount" className="num ld-amount">{peso(row.amount)}</td>

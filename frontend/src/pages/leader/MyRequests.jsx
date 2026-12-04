@@ -102,11 +102,6 @@ export default function MyRequests() {
           loadingText="Loading requests…"
           emptyText="No budget requests yet."
           isEmpty={rows.length === 0}
-          emptyAction={picker.projectId && libApproved(picker.project) && (
-            <button type="button" className="program-btn primary" onClick={() => { setFeedback(null); setParams({ new: 'fund_release', tranche: '', edit: '' }); }}>
-              Submit budget request
-            </button>
-          )}
         >
           <section className="program-card">
             <div className="program-scroll">

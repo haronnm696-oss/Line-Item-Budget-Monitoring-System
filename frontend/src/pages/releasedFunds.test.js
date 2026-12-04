@@ -103,16 +103,16 @@ test('every overview and spending page shows the released line', () => {
 test('Record expense follows recordBlocked (counterpart line items keep it enabled)', () => {
   const all = pages.raExpenses.match(/>Record expense<\/button>/g) ?? [];
   const blocked = pages.raExpenses.match(/disabled=\{funds\.recordBlocked\} onClick=\{\(\) => \{ actions\.setFeedback\(null\); setRecording\(true\); \}\}>Record expense<\/button>\s*<NoReleaseHint show=\{funds\.recordBlocked\} \/>/g) ?? [];
-  assert.equal(all.length, 2); // header and empty state
-  assert.equal(blocked.length, 2);
+  assert.equal(all.length, 1); // header only
+  assert.equal(blocked.length, 1);
   assert.doesNotMatch(pages.raExpenses, /funds\.blocked/);
 });
 
 test('Record transaction follows recordBlocked (counterpart line items keep it enabled)', () => {
   const all = pages.plTransactions.match(/>\s*Record transaction\s*<\/button>/g) ?? [];
   const blocked = pages.plTransactions.match(/disabled=\{funds\.recordBlocked\} onClick=\{\(\) => \{ setFeedback\(null\); setRecording\(true\); \}\}>\s*Record transaction\s*<\/button>\s*<NoReleaseHint show=\{funds\.recordBlocked\} \/>/g) ?? [];
-  assert.equal(all.length, 2);
-  assert.equal(blocked.length, 2);
+  assert.equal(all.length, 1); // header only
+  assert.equal(blocked.length, 1);
   assert.match(pages.plTransactions, /useReleases\(isLeader \? picker\.projectId : null\)/);
   assert.doesNotMatch(pages.plTransactions, /funds\.blocked/);
 });

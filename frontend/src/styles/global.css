@@ -2349,6 +2349,17 @@ select.signin-input:disabled{
 @media (max-width: 1000px){
   .pp-table{min-width:960px}
 }
+/* Actions (pending link and ⋯) stays at the right while the table scrolls sideways.
+   The left line is a shadow: a collapsed table border does not move with a sticky cell. */
+.pp-table th:last-child,.pp-table td:last-child{
+  position:sticky;right:0;z-index:1;background:#fff;box-shadow:inset 1px 0 0 var(--pg2-border);
+}
+.pp-table tbody tr:hover td:last-child{background:#FBF8F3}
+/* A sticky cell holds its ⋯ menu in its own layer: raised while open, above the rows below. */
+.pp-table td:last-child:has(.pp-more[aria-expanded="true"]){z-index:60}
+@media (max-width: 720px){
+  .pp-approvals{flex-direction:column;align-items:flex-end;gap:4px}
+}
 .pp-scroll[aria-busy="true"]{opacity:.6;transition:opacity .15s ease}
 .pp-row{cursor:pointer}
 .pp-num{text-align:right}
@@ -2440,6 +2451,10 @@ button.pp-menu-item{
 .pd-list li:first-child{border-top:none;padding-top:0}
 .pd-list b{font-size:13px;font-weight:650;color:var(--pg2-ink);overflow-wrap:anywhere}
 .pd-list span{font-size:12px;color:var(--pg2-muted)}
+/* Funders dialog row: a long funder name wraps; the Edit button keeps its place. */
+.ps-funder-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ps-funder-row > span{min-width:0;overflow-wrap:anywhere}
+.ps-funder-row > .program-btn{flex:none}
 
 /* Responsive */
 @media (max-width: 1200px){
@@ -3211,10 +3226,6 @@ button.pp-menu-item{
   padding:16px 20px;font-size:14px;color:#4A4040;
 }
 .pa-empty .pp-clear{min-height:44px}
-/* Empty state with the page's main action (LoadState emptyAction). */
-.pa-empty-action{margin-left:auto}
-.ld-empty-block{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.ld-empty-block .ld-empty{padding-bottom:14px}
 .pa-remark{
   margin:10px 0 0;background:#FAF7F2;border-radius:10px;padding:10px 14px;
   font-size:14px;line-height:1.5;color:#2B2023;overflow-wrap:anywhere;
@@ -3444,7 +3455,9 @@ button.pp-menu-item{
 .pu-count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;padding:1px 8px;border-radius:999px;background:#ECE7DD;color:#4A4040;font-size:12px;font-weight:700}
 .pu-filters .program-field{min-width:170px}
 .pu-filters .pu-search{min-width:220px;flex:1 1 220px;max-width:340px}
-.pu-table{min-width:1040px}
+/* Fits beside the open sidebar on a 1280px screen, so Actions shows without scrolling; long text wraps. */
+.pu-table{min-width:860px}
+.pu-table .au-link{overflow-wrap:anywhere}
 .pu-table td{vertical-align:top}
 .pu-table .pu-email{overflow-wrap:anywhere}
 .pu-name{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -3841,6 +3854,7 @@ button.pp-menu-item{
 .ra-inline-field{min-width:170px}
 .ra-inline-form{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .ra-inline-form .program-field{min-width:240px;margin:0}
+.ra-inline-form + .ld-hint{margin-top:8px}
 .ra-panel-actions{flex-wrap:wrap}
 .program-card .ra-panel-actions{margin-top:14px}
 .program-tab.ra-tab-alert{color:var(--pg-risk)}

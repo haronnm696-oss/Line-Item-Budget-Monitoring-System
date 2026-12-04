@@ -117,6 +117,16 @@ test('the Total budget line: funder short name + MSU counterpart, counterpart hi
   assert.equal(budgetSplitText({ funding_totals: { funder: 5, implementing_agency: 0 } }, { funder: 'PCAARRD' }), 'PCAARRD ₱5.00');
 });
 
+test('the Total budget split is joined with "+" on every Overview', () => {
+  for (const page of ['ProjectLeaderDashboard', 'ResearcherDashboard']) {
+    assert.match(source(`pages/dashboards/${page}.jsx`), /kpis\.funder_share\)\} \+ \$\{[^}]*\} counterpart \$\{peso\(/, page);
+  }
+});
+
+test('Researcher Overview: a transaction without a reference shows a dash', () => {
+  assert.match(source('pages/dashboards/ResearcherDashboard.jsx'), /\{row\.reference_no \|\| '—'\}/);
+});
+
 test('remaining percent of the budget (display only)', () => {
   assert.equal(remainingPct({ budget: 200, remaining: 50 }), 25);
   assert.equal(remainingPct({ budget: 0, remaining: 0 }), 0);

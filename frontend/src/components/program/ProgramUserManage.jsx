@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ACCOUNT_ROLE_OPTIONS, ALL_ACCOUNT_ROLE_OPTIONS } from '../../lib/roles';
-import { POSITION_MAX, contactNumberCounter, contactNumberError, isEmailFormat, positionError } from '../../lib/authValidation';
+import { POSITION_MAX, contactNumberCounter, contactNumberError, isEmailFormat, nameError, positionError } from '../../lib/authValidation';
 import ContactNumberInput from '../ContactNumberInput';
 import AcademicUnitFields from '../AcademicUnitFields';
 import ErrorSummary from '../ErrorSummary';
@@ -212,7 +212,9 @@ export function EditDetailsDialog({ user, busy, onSave, onClose }) {
     // An existing (legacy) email is accepted as it is; the format rule
     // applies only when it is changed. The server checks the same.
     const emailChanged = email !== String(user.email ?? '').trim().toLowerCase();
-    if (!form.name.trim()) next.name = 'Name is required.';
+    // A saved name is kept while unchanged; a changed one must match.
+    const nameMessage = form.name.trim() ? nameError(form.name, { original: user.name ?? '' }) : 'Name is required.';
+    if (nameMessage) next.name = nameMessage;
     if (!email) next.email = 'Email is required.';
     else if (emailChanged && !isEmailFormat(email)) next.email = 'Enter a valid email address.';
     const positionMessage = positionError(form.position);

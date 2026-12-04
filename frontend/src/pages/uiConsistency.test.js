@@ -233,12 +233,28 @@ test('Reports: every Download button has the same outlined style; no abbreviated
   }
 });
 
-test('empty states offer the page\'s main action, with the same rule as the header button', () => {
-  assert.match(source('components/LoadState.jsx'), /\{emptyAction && <div className="pa-empty-action">\{emptyAction\}<\/div>\}/);
-  // canRecordSpending: LIB approved and the project not For closeout / Completed / Terminated.
-  assert.match(source('pages/assistant/PurchaseRequests.jsx'), /emptyAction=\{projectId && canRecordSpending\(picker\.project\) && \(/);
-  assert.match(source('pages/leader/MyRequests.jsx'), /emptyAction=\{picker\.projectId && libApproved\(picker\.project\) && \(/);
-  assert.match(source('pages/leader/Transactions.jsx'), /emptyAction=\{isLeader && !hasFilters && picker\.projectId && canRecordSpending\(picker\.project\) && \(/);
-  // The button may sit in a fragment with its "no funds released" hint (releasedFunds.test.js).
-  assert.match(source('pages/assistant/AssistantExpenses.jsx'), /\{projectId && canRecordSpending\(picker\.project\) && \(\s*(?:<>\s*)?<button[^\n]*>Record expense<\/button>/);
+test('the page\'s main action is in the header only, not again in the empty state', () => {
+  for (const [path, label] of [
+    ['pages/leader/MyRequests.jsx', />\s*Submit budget request\s*<\/button>/g],
+    ['pages/leader/Transactions.jsx', />\s*Record transaction\s*<\/button>/g],
+    ['pages/assistant/PurchaseRequests.jsx', />\s*New purchase request\s*<\/button>/g],
+    ['pages/assistant/AssistantExpenses.jsx', />\s*Record expense\s*<\/button>/g],
+  ]) {
+    const page = source(path);
+    const buttons = [...page.matchAll(label)];
+    assert.equal(buttons.length, 1, path);
+    assert.ok(buttons[0].index < page.indexOf('<LoadState'), `${path}: in the header`);
+  }
+});
+
+test('Finance Purchase requests: the instruction is on its own line under the project line', () => {
+  assert.match(
+    source('pages/finance/FinancePurchaseRequests.jsx'),
+    /<ProjectLine picker=\{picker\} \/>\s*\{projectId && <p className="program-sub pl-meta">Fill in the PR, SAI and ALOBS numbers of approved requests\.<\/p>\}/,
+  );
+});
+
+test('Payroll: the PS line item picker says when it is used', () => {
+  const page = source('pages/assistant/AssistantPayroll.jsx');
+  assert.match(page, /id="ra-payroll-line-hint">Each person is charged to the line item on their Special Order\. This one is used only for people without one\.<\/p>/);
 });

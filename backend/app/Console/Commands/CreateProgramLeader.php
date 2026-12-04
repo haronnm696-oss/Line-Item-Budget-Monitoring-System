@@ -59,12 +59,12 @@ class CreateProgramLeader extends Command
             'password' => $password,
             'password_confirmation' => $confirmation,
         ], [
-            'first_name' => ['required', 'string', 'max:255'],
-            'last_name' => ['required', 'string', 'max:255'],
+            'first_name' => User::nameRules(),
+            'last_name' => User::nameRules(),
             'email' => ['required', 'email:rfc', 'max:255', 'unique:users,email'],
             'position' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string', 'confirmed', new StrongPassword($firstName, $lastName, $email)],
-        ]);
+        ], User::nameMessages());
 
         if ($validator->fails()) {
             foreach ($validator->errors()->all() as $message) {

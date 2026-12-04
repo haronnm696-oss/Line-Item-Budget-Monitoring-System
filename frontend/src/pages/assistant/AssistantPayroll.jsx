@@ -230,20 +230,23 @@ export default function AssistantPayroll() {
                   ) : psItems.length === 0 ? (
                     <p className="ld-empty">This project has no Personal Services (PS) line item to charge payroll to.</p>
                   ) : (
-                    <div className="ra-inline-form">
-                      <div className="program-field">
-                        <FormLabel htmlFor="ra-payroll-line" required>PS line item</FormLabel>
-                        <select id="ra-payroll-line" className="program-select" value={chosenLine} onChange={(event) => setLineItemId(event.target.value)}>
-                          {psItems.map((line) => <option key={line.id} value={line.id}>{line.name}</option>)}
-                        </select>
+                    <>
+                      <div className="ra-inline-form">
+                        <div className="program-field">
+                          <FormLabel htmlFor="ra-payroll-line" required>PS line item</FormLabel>
+                          <select id="ra-payroll-line" className="program-select" aria-describedby="ra-payroll-line-hint" value={chosenLine} onChange={(event) => setLineItemId(event.target.value)}>
+                            {psItems.map((line) => <option key={line.id} value={line.id}>{line.name}</option>)}
+                          </select>
+                        </div>
+                        <div>
+                          <button type="button" className="program-btn primary" disabled={busy !== null || funds.blocked} onClick={prepare}>
+                            {busy === 'prepare' ? 'Preparing…' : `Prepare ${run.rated_members} ${Number(run.rated_members) === 1 ? 'person' : 'people'}`}
+                          </button>
+                          <NoReleaseHint show={funds.blocked} />
+                        </div>
                       </div>
-                      <div>
-                        <button type="button" className="program-btn primary" disabled={busy !== null || funds.blocked} onClick={prepare}>
-                          {busy === 'prepare' ? 'Preparing…' : `Prepare ${run.rated_members} ${Number(run.rated_members) === 1 ? 'person' : 'people'}`}
-                        </button>
-                        <NoReleaseHint show={funds.blocked} />
-                      </div>
-                    </div>
+                      <p className="ld-hint" id="ra-payroll-line-hint">Each person is charged to the line item on their Special Order. This one is used only for people without one.</p>
+                    </>
                   )}
                 </section>
               ) : (

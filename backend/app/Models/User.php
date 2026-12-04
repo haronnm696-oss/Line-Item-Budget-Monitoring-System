@@ -35,6 +35,32 @@ class User extends Authenticatable
     }
 
     /**
+     * A person's name: letters (accents and ñ included), spaces, periods,
+     * commas ("Dela Cruz, Jr."), apostrophes (' or ’, which phones type) and
+     * hyphens, with at least one letter. Same rule and message as the frontend
+     * (lib/authValidation.js nameError). For new or changed names only; saved
+     * ones are never rechecked.
+     */
+    public const NAME_REGEX = "/^(?=.*\\pL)[\\pL\\pM .,'’\\-]+$/uD";
+    public const NAME_MESSAGE = 'Use letters, spaces, periods, commas, apostrophes and hyphens only.';
+
+    /** Validation rules for a new or changed first, last or full name. */
+    public static function nameRules(int $max = 255): array
+    {
+        return ['required', 'string', 'max:' . $max, 'regex:' . self::NAME_REGEX];
+    }
+
+    /** Messages for nameRules(). */
+    public static function nameMessages(): array
+    {
+        return [
+            'first_name.regex' => self::NAME_MESSAGE,
+            'last_name.regex' => self::NAME_MESSAGE,
+            'name.regex' => self::NAME_MESSAGE,
+        ];
+    }
+
+    /**
      * Job position (Create account): 2-100 characters of letters, numbers,
      * spaces and . , - ' ( ) / & only ("R&D Officer"), and never an email
      * address (browser autofill used to put the email here). Same rule as the

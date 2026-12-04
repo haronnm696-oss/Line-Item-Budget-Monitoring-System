@@ -18,6 +18,7 @@ import {
   contactNumberError,
   isEmailFormat,
   mapRegisterFieldErrors,
+  nameError,
   passwordRules,
   positionError,
   POSITION_MAX,
@@ -95,9 +96,9 @@ function fieldError(name, data, units) {
 
   switch (name) {
     case 'firstName':
-      return value ? '' : 'Enter your first name.';
+      return value ? nameError(value) : 'Enter your first name.';
     case 'lastName':
-      return value ? '' : 'Enter your last name.';
+      return value ? nameError(value) : 'Enter your last name.';
     case 'email':
       if (!value) return 'Enter your email address.';
       return isEmailFormat(value) ? '' : 'Enter a valid email address.';

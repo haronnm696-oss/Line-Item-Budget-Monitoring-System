@@ -13,6 +13,8 @@ import {
   CONTACT_NUMBER_MESSAGE,
   isValidContactNumber,
   mapRegisterFieldErrors,
+  nameError,
+  NAME_MESSAGE,
   pasteContactNumber,
   sanitizeContactNumber,
   passwordRules,
@@ -32,6 +34,30 @@ test('a contact number is shown as 09XX XXX XXXX (the stored value stays digits)
   assert.equal(formatContactNumber('+63 917 123 4567'), '+63 917 123 4567');
   // Typing into the grouped field gives the digits back.
   assert.equal(sanitizeContactNumber('0917 123 45678'), '09171234567');
+});
+
+test('a name uses letters, spaces, periods, commas, apostrophes and hyphens (same rule as the server)', () => {
+  assert.equal(NAME_MESSAGE, 'Use letters, spaces, periods, commas, apostrophes and hyphens only.');
+  for (const value of ['Ma. Cristina', 'Dela Cruz', 'Dela Cruz, Jr.', 'Juan Cruz, PhD', "O'Neil", 'O’Neil', 'Niño', 'Niño', 'Al-Rashid', '  Ana  ']) {
+    assert.equal(nameError(value), '', value);
+  }
+  for (const value of ['Hafsah333???', 'Ga(4556)??', '...', ',,,', '123', "-'-", 'Ana_Cruz', 'Ana@Cruz']) {
+    assert.equal(nameError(value), NAME_MESSAGE, value);
+  }
+  // Empty: the form's own "required" message.
+  assert.equal(nameError(''), '');
+  // Edit details: a saved name is kept while unchanged.
+  assert.equal(nameError('Hafsah333???', { original: 'Hafsah333???' }), '');
+  assert.equal(nameError('Hafsah333??', { original: 'Hafsah333???' }), NAME_MESSAGE);
+});
+
+test('Create account, Add user and Edit details check the name before sending', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const register = read('../pages/Register.jsx');
+  assert.match(register, /'Enter your first name\.'/);
+  assert.equal(register.match(/return value \? nameError\(value\) :/g).length, 2);
+  assert.match(read('../components/program/ProgramAddUserModal.jsx'), /for \(const key of \['first_name', 'last_name'\]\) \{\s*const message = nameError\(values\[key\]\);/);
+  assert.match(read('../components/program/ProgramUserManage.jsx'), /nameError\(form\.name, \{ original: user\.name \?\? '' \}\)/);
 });
 
 test('position must be a 2-100 character job title, never an email (same rule as the server)', () => {

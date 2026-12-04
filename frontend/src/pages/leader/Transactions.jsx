@@ -150,15 +150,7 @@ export default function Transactions() {
         {validationError ? (
           <div className="program-banner error" role="alert">{validationError}</div>
         ) : (
-          <LoadState state={result} loadingText="Loading transactions…" emptyText={missingOnly ? '✓ Every verified expense matching these filters has a receipt.' : (hasFilters ? 'No verified expenses or payroll match these filters.' : 'No verified expenses or payroll yet.')} isEmpty={rows.length === 0}
-            emptyAction={isLeader && !hasFilters && picker.projectId && canRecordSpending(picker.project) && (
-              <>
-                <button type="button" className="program-btn primary" disabled={funds.recordBlocked} onClick={() => { setFeedback(null); setRecording(true); }}>
-                  Record transaction
-                </button>
-                <NoReleaseHint show={funds.recordBlocked} />
-              </>
-            )}>
+          <LoadState state={result} loadingText="Loading transactions…" emptyText={missingOnly ? '✓ Every verified expense matching these filters has a receipt.' : (hasFilters ? 'No verified expenses or payroll match these filters.' : 'No verified expenses or payroll yet.')} isEmpty={rows.length === 0}>
             <section className="program-card">
               <div className="program-card-head">
                 <div>

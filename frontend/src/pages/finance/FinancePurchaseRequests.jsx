@@ -65,7 +65,8 @@ export default function FinancePurchaseRequests() {
       <div className="pl-head">
         <div>
           <h1 className="program-h1">Purchase requests</h1>
-          <ProjectLine picker={picker} detail="Fill in the PR, SAI and ALOBS numbers of approved requests" />
+          <ProjectLine picker={picker} />
+          {projectId && <p className="program-sub pl-meta">Fill in the PR, SAI and ALOBS numbers of approved requests.</p>}
         </div>
         {projectId && (
           <div className="pl-head-actions">

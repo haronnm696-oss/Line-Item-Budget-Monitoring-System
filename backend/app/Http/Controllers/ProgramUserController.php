@@ -130,17 +130,20 @@ class ProgramUserController extends Controller
         // unchanged; a new or changed one must match.
         $contactChanged = $request->input('contact_number') !== (trim((string) $user->contact_number) ?: null);
 
+        // Same for the name: a saved one is kept while unchanged.
+        $nameChanged = $request->input('name') !== trim((string) $user->name);
+
         // Position and college / unit: required, same rules as Create account.
         // College fields not sent: the saved ones are kept (an older client);
         // a saved pair not in the list is kept while unchanged (AcademicUnits::check).
         // Email uniqueness is case-insensitive: emails are stored lowercase.
         $data = AcademicUnits::validateRequest($request, [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => $nameChanged ? User::nameRules() : ['required', 'string', 'max:255'],
             'position' => User::positionRules(),
             'email' => ['required', 'email:rfc', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             // Optional; sent by the Edit details form (absent = left as it is).
             'contact_number' => $contactChanged ? array_merge(['sometimes'], User::contactNumberRules()) : ['sometimes', 'nullable', 'string', 'max:50'],
-        ], User::contactNumberMessages() + User::positionMessages() + [
+        ], User::nameMessages() + User::contactNumberMessages() + User::positionMessages() + [
             'email.unique' => 'Another account already uses this email.',
         ], required: true, existing: $user);
 
@@ -161,8 +164,8 @@ class ProgramUserController extends Controller
         ]);
 
         $data = AcademicUnits::validateRequest($request, [
-            'first_name' => ['required', 'string', 'max:255'],
-            'last_name' => ['required', 'string', 'max:255'],
+            'first_name' => User::nameRules(),
+            'last_name' => User::nameRules(),
             'email' => [
                 'required', 'email:rfc', 'max:255',
                 'unique:users,email',
@@ -171,7 +174,7 @@ class ProgramUserController extends Controller
             'position' => ['required', 'string', 'max:255'],
             'contact_number' => User::contactNumberRules(),
             'role' => ['bail', 'required', 'string', 'not_in:program-leader', Rule::in(ProgramUserService::ASSIGNABLE_ROLES)],
-        ], User::contactNumberMessages() + [
+        ], User::nameMessages() + User::contactNumberMessages() + [
             'role.not_in' => ProgramUserService::PROGRAM_LEADER_NOT_ASSIGNABLE,
         ]);
 

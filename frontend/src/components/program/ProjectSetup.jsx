@@ -1006,7 +1006,7 @@ export function FundersDialog({ onClose }) {
             return (
             <li key={funder.id}>
               {editing === funder.id ? fields : (
-                <div className="pd-actions" style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'space-between', textAlign: 'left' }}>
+                <div className="ps-funder-row">
                   <span>
                     <b>{summary.short}</b>
                     <span> · {summary.detail}</span>

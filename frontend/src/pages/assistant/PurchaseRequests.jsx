@@ -79,9 +79,6 @@ export default function PurchaseRequests() {
           loadingText="Loading your purchase requests…"
           emptyText={status === 'all' ? 'You have not made a purchase request yet.' : 'No purchase request in this status.'}
           isEmpty={items.length === 0}
-          emptyAction={projectId && canRecordSpending(picker.project) && (
-            <button type="button" className="program-btn primary" onClick={() => { actions.setFeedback(null); setCreating(true); }}>New purchase request</button>
-          )}
         >
           <section className="program-card ld-list-card">
             <SubmissionTable items={items} pillType="purchase_request" caption="My purchase requests" onOpen={(item) => update({ open: item.key, request: '' })} onResubmit={actions.resubmit} busyKey={actions.busyKey} />
