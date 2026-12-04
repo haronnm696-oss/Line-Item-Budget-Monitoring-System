@@ -37,7 +37,7 @@ const honoraria = { id: 3, name: 'Honoraria', has_counterpart: true, honoraria: 
 test('the released line text and the "nothing released" rule', () => {
   assert.equal(
     releasedLineText({ released: 250000, spent_pending: 1234.5, left: 248765.5 }),
-    'Released: ₱250,000.00 · Spent and pending: ₱1,234.50 · Left to spend: ₱248,765.50',
+    'From the funder: released ₱250,000.00 · spent and pending ₱1,234.50 · left to spend ₱248,765.50',
   );
   // Loading or an error never blocks.
   assert.equal(noFundsReleased(null), false);

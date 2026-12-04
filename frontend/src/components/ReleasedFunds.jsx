@@ -1,8 +1,8 @@
 import { NO_RELEASE_HINT, releasedLineText } from '../lib/releasedFunds';
 
 /**
- * "Released: ₱X · Spent and pending: ₱Y · Left to spend: ₱Z" (funder money,
- * useReleases() in lib/releasedFunds.js). One muted line; nothing while loading.
+ * "From the funder: released ₱X · spent and pending ₱Y · left to spend ₱Z"
+ * (useReleases() in lib/releasedFunds.js). One muted line; nothing while loading.
  */
 export function ReleasedLine({ releases }) {
   if (!releases) return null;

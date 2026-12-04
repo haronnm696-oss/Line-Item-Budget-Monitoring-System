@@ -17,9 +17,9 @@ export function counterpartOnlyHint(labels) {
   return `Only ${sourceName(COUNTERPART, labels)} can be spent until the first fund release.`;
 }
 
-/** The text of the released line ("Released: ₱X · Spent and pending: ₱Y · Left to spend: ₱Z"). */
+/** The text of the released line ("From the funder: released ₱X · spent and pending ₱Y · left to spend ₱Z"). */
 export function releasedLineText(releases) {
-  return `Released: ${peso(releases.released)} · Spent and pending: ${peso(releases.spent_pending)} · Left to spend: ${peso(releases.left)}`;
+  return `From the funder: released ${peso(releases.released)} · spent and pending ${peso(releases.spent_pending)} · left to spend ${peso(releases.left)}`;
 }
 
 /** True only once the releases are known and nothing has been released (loading or errors never block). */
