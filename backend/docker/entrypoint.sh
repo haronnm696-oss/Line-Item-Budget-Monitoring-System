@@ -108,6 +108,19 @@ if [ "${RUN_DEMO_ASSIGN:-0}" = "1" ]; then
     fi
 fi
 
+# Opt-in: set RUN_SAMPLE_DATA=1 on Render to add the sample data of project
+# RP-2026-101 once on boot (LiveSampleDataSeeder: idempotent, no emails or
+# notifications). Remove the variable once the log shows "done". A failure
+# is reported but never stops the app from starting.
+if [ "${RUN_SAMPLE_DATA:-0}" = "1" ]; then
+    echo "[sample-data] start"
+    if php artisan db:seed --class=LiveSampleDataSeeder --force; then
+        echo "[sample-data] done"
+    else
+        echo "[sample-data] FAILED exit=$?; the app is starting anyway."
+    fi
+fi
+
 # Opt-in: set RUN_DOCUMENT_IMPORT=1 on Render (no shell on the free plan) to
 # copy document files from their old disk into the database on boot. The
 # command is idempotent; remove the variable once the log shows "done".
