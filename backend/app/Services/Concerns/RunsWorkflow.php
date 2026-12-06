@@ -132,18 +132,23 @@ trait RunsWorkflow
         return collect($user && $user->is_active ? [$user] : []);
     }
 
-    /** One notification per recipient (never the actor). A failure never undoes the change. */
+    /**
+     * One notification per recipient (never the actor). A failure never
+     * undoes the change, and one recipient's failure (e.g. their email)
+     * never stops the others: each is sent and reported on its own. The
+     * database channel goes first, so the in-app notice is stored even when
+     * the mail fails.
+     */
     protected function notifyUsers(Collection $recipients, BaseNotification $notification, User $actor): void
     {
         $recipients = $recipients->reject(fn (User $user) => (int) $user->id === (int) $actor->id);
-        if ($recipients->isEmpty()) {
-            return;
-        }
 
-        try {
-            Notification::send($recipients, $notification);
-        } catch (Throwable $exception) {
-            report($exception);
+        foreach ($recipients as $recipient) {
+            try {
+                Notification::send($recipient, $notification);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         }
     }
 

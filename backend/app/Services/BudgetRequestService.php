@@ -116,6 +116,7 @@ class BudgetRequestService
             'actor' => $actor->name,
             'reason' => $approval->review_notes,
             'link' => '/my-requests?project=' . $approval->project_id . '&request=' . $approval->id,
+            'email' => true,
         ]), $actor);
     }
 
@@ -472,6 +473,7 @@ class BudgetRequestService
             'actor' => $actor->name,
             'reason' => null,
             'link' => '/program-approvals?project=' . $approval->project_id,
+            'email' => true,
         ]), $actor);
     }
 

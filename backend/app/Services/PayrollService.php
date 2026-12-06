@@ -417,6 +417,7 @@ class PayrollService
         $this->notify($this->programLeaders(), $batch, 'submitted', $actor, null, [
             'message' => "{$actor->name} submitted the {$batch->monthLabel()} payroll. {$why}, so it comes to you for approval.",
             'link' => '/program-approvals?project=' . $batch->project_id,
+            'email' => true,
         ]);
         $this->notify($paidLeaders, $batch, 'escalated', $actor, null, [
             'title' => 'Payroll sent to the Program Leader',
@@ -604,9 +605,10 @@ class PayrollService
         if ($approval->status === 'approved' && $step === 'approve') {
             $this->notifyVerifiers($batch, $actor);
         } elseif ($approval->status === 'approved') {
-            $this->notify($this->activeUser($batch->submitted_by), $batch, 'verified', $actor);
+            // The Program Leader's decision: also emailed to the submitter.
+            $this->notify($this->activeUser($batch->submitted_by), $batch, 'verified', $actor, null, ['email' => true]);
         } else {
-            $this->notify($this->activeUser($batch->submitted_by), $batch, $step === 'verify' ? 'rejected' : 'returned', $actor, $approval->review_notes);
+            $this->notify($this->activeUser($batch->submitted_by), $batch, $step === 'verify' ? 'rejected' : 'returned', $actor, $approval->review_notes, ['email' => true]);
         }
     }
 
@@ -975,6 +977,7 @@ class PayrollService
                 'title' => 'Payroll waiting for your verification',
                 'message' => "The {$batch->monthLabel()} payroll was approved; no other Finance/Admin of the project can verify it, so it comes to you.",
                 'link' => '/program-approvals?project=' . $batch->project_id,
+                'email' => true,
             ]);
 
             return;

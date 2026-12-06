@@ -272,6 +272,7 @@ class LibApprovalService
             'actor' => $actor->name,
             'reason' => $approval->review_notes,
             'link' => '/budget?project=' . $approval->project_id,
+            'email' => true,
         ]), $actor);
     }
 
@@ -313,6 +314,7 @@ class LibApprovalService
             'actor' => $actor->name,
             'reason' => null,
             'link' => '/program-approvals?project=' . $approval->project_id . '&type=lib',
+            'email' => true,
         ]), $actor);
     }
 
