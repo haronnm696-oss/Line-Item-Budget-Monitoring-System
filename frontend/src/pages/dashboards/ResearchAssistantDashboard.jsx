@@ -64,7 +64,7 @@ export default function ResearchAssistantDashboard() {
             <>
               <div className="pl-kpi-grid ra-kpi-grid">
                 <ReturnedKpi value={data.kpis.returned} to={`/my-submissions${q}${q ? '&' : '?'}tab=returned`} />
-                <Kpi to={`/my-submissions${q}`} label="Waiting for Project Leader" value={data.kpis.waiting} icon={KPI_ICONS.waiting} />
+                <Kpi to={`/my-submissions${q}`} label="Pending with Project Leader" value={data.kpis.waiting} icon={KPI_ICONS.waiting} />
                 <Kpi to={`/expenses${q}`} label="Missing receipts" value={data.kpis.missing_receipts} icon={KPI_ICONS.receipt} />
               </div>
 

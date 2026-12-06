@@ -84,7 +84,7 @@ export default function ProjectLeaderDashboard() {
                     <Link className="program-card-link" to={`/submissions${projectQuery}`}>View all</Link>
                   </div>
                   {data.review.length === 0 ? (
-                    <p className="ld-empty">Nothing is waiting for you.</p>
+                    <p className="ld-empty">No pending submissions.</p>
                   ) : (
                     data.review.map((item) => (
                       <ReviewRow

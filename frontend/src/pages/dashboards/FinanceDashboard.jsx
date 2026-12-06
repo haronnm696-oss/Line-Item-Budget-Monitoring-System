@@ -86,7 +86,7 @@ export default function FinanceDashboard() {
                   <Link className="program-card-link" to={`/verification-queue${q}`}>View all</Link>
                 </div>
                 {data.queue.length === 0 ? (
-                  <p className="ld-empty">Nothing is waiting for verification.</p>
+                  <p className="ld-empty">No pending verifications.</p>
                 ) : (
                   <ul className="ra-recent" aria-label="Waiting for verification">
                     {data.queue.map((item) => (

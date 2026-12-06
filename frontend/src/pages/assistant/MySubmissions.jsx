@@ -18,7 +18,7 @@ const SINGLE_STATUS_TABS = ['drafts', 'returned'];
 
 const EMPTY = {
   drafts: 'No drafts. Everything you saved has been submitted.',
-  waiting: 'Nothing is waiting for the Project Leader.',
+  waiting: 'Nothing is pending with the Project Leader.',
   returned: 'Nothing has been returned to you.',
   approved: 'Nothing is approved and waiting for the next step.',
   completed: 'Nothing is completed yet: no verified expense or payroll, and no fulfilled or cancelled purchase request.',
