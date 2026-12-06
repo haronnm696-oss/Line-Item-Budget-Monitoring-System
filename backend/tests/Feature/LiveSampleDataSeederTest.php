@@ -20,11 +20,15 @@ use App\Services\AuditLogger;
 use App\Services\ProjectFinancialService;
 use Carbon\Carbon;
 use Database\Seeders\LiveSampleDataSeeder;
+use Illuminate\Console\Command;
+use Illuminate\Console\OutputStyle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Tests\TestCase;
 
 /**
@@ -35,6 +39,42 @@ use Tests\TestCase;
 class LiveSampleDataSeederTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const MOOE = [
+        'Laptops for Software development' => 150000,
+        'Computer Programmer' => 100000,
+        'Computer Operator' => 100000,
+        'IoT devices' => 450000,
+        'Servers(Cloud)' => 100000,
+        'Internet Subscription Expenses' => 40000,
+        'Office Supplies' => 50000,
+        'Local' => 100000,
+        'Training Expenses' => 80000,
+        'Rent Expenses' => 60000,
+    ];
+
+    /** The MOOE line items plus the 120,000 honoraria line. */
+    private const BUDGET = 1350000;
+
+    /** OR number => line item of its kind. */
+    private const EXPECTED_LINES = [
+        'WQ-SMP-OR-2026-001' => 'Office Supplies',
+        'WQ-SMP-OR-2026-002' => 'IoT devices',
+        'WQ-SMP-OR-2026-003' => 'IoT devices',
+        'WQ-SMP-OR-2026-004' => 'Servers(Cloud)',
+        'WQ-SMP-OR-2026-005' => 'Local',
+        'WQ-SMP-OR-2026-006' => 'Laptops for Software development',
+        'WQ-SMP-OR-2026-007' => 'Training Expenses',
+        'WQ-SMP-OR-2026-008' => 'Internet Subscription Expenses',
+        'WQ-SMP-OR-2026-009' => 'Local',
+        'WQ-SMP-OR-2026-010' => 'Rent Expenses',
+        'WQ-SMP-OR-2026-011' => 'Computer Programmer',
+        'WQ-SMP-OR-2026-012' => 'Servers(Cloud)',
+        'WQ-SMP-OR-2026-013' => 'IoT devices',
+        'WQ-SMP-OR-2026-014' => 'Training Expenses',
+        'WQ-SMP-OR-2026-015' => 'Local',
+        'WQ-SMP-OR-2026-016' => 'Computer Operator',
+    ];
 
     private Project $project;
     private User $leader;
@@ -58,18 +98,17 @@ class LiveSampleDataSeederTest extends TestCase
                 'code' => LiveSampleDataSeeder::PROJECT_CODE,
                 'title' => 'Smart Water Quality Monitoring for Lake Lanao Coastal Barangays',
                 'funding_agency_id' => $funder->id,
-                'total_approved_budget' => 1250000,
+                'total_approved_budget' => self::BUDGET,
                 'start_date' => '2026-01-15',
                 'end_date' => '2027-06-30',
                 'status' => 'ongoing',
             ]);
 
             $this->honoraria = $this->line('PS', 'Honoraria of Project Staff', 120000);
-            $this->line('MOOE', 'Supplies and Materials Expenses', 800000);
-            $this->line('MOOE', 'Traveling Expenses - Local', 150000);
-            $this->line('MOOE', 'Communication Expenses', 60000);
-            $this->line('MOOE', 'Training and Workshop Expenses', 80000);
-            $this->line('MOOE', 'Printing and Publication Expenses', 40000);
+            // The MOOE line items of the live RP-2026-101 LIB (names exactly as there).
+            foreach (self::MOOE as $name => $amount) {
+                $this->line('MOOE', $name, $amount);
+            }
 
             $this->release(1, 900000, '2026-02-10');
             $this->release(2, 350000, '2026-08-01');
@@ -146,7 +185,7 @@ class LiveSampleDataSeederTest extends TestCase
         $financials = app(ProjectFinancialService::class)->financials($this->project->fresh());
         $this->assertSame(round($verified, 2), $financials['spent_expenses']);
         $this->assertSame(67500.0, $financials['spent_payroll']);
-        $this->assertSame(round(1250000 - $verified - 67500, 2), $financials['remaining']);
+        $this->assertSame(round(self::BUDGET - $verified - 67500, 2), $financials['remaining']);
         $this->assertSame(100.0, $financials['receipt_compliance_pct']);
 
         // No email, no notification of any kind.
@@ -170,7 +209,7 @@ class LiveSampleDataSeederTest extends TestCase
     public function test_a_small_release_scales_the_amounts_down_and_stays_within_every_limit(): void
     {
         AuditLogger::muted(fn () => ProjectTranche::where('project_id', $this->project->id)->where('release_number', 1)->update(['amount' => 300000]));
-        AuditLogger::muted(fn () => LibCategory::where('project_id', $this->project->id)->where('line_item_name', 'Communication Expenses')->first()->update(['funder_amount' => 5000]));
+        AuditLogger::muted(fn () => LibCategory::where('project_id', $this->project->id)->where('line_item_name', 'Internet Subscription Expenses')->first()->update(['funder_amount' => 5000]));
 
         $this->seed(LiveSampleDataSeeder::class);
 
@@ -178,6 +217,92 @@ class LiveSampleDataSeederTest extends TestCase
         $this->assertWithinLimits();
         Notification::assertNothingSent();
         Mail::assertNothingSent();
+    }
+
+    public function test_every_expense_and_purchase_request_is_on_the_line_item_of_its_kind(): void
+    {
+        $output = $this->seedWithOutput();
+
+        $lines = LibCategory::where('project_id', $this->project->id)->pluck('line_item_name', 'id');
+        $expenses = Expense::where('project_id', $this->project->id)->get()->keyBy('reference_no');
+        $this->assertSame(array_keys(self::EXPECTED_LINES), $expenses->keys()->sort()->values()->all());
+        foreach (self::EXPECTED_LINES as $ref => $line) {
+            $this->assertSame($line, $lines[$expenses[$ref]->lib_category_id], $ref);
+        }
+        // The LIB has room for everything: nothing is scaled down.
+        $this->assertSame(['186400.00', '142800.00', '23480.00'], [
+            $expenses['WQ-SMP-OR-2026-002']->amount, $expenses['WQ-SMP-OR-2026-003']->amount, $expenses['WQ-SMP-OR-2026-013']->amount,
+        ]);
+        $this->assertSame('592700.00', number_format((float) $expenses->where('workflow_status', 'verified')->sum('amount'), 2, '.', ''));
+
+        // Requests: A (paid by OR-002) and B on IoT devices, C on the laptop line; every item too.
+        $requests = PurchaseRequest::where('project_id', $this->project->id)->with('items')->get()->keyBy('workflow_status');
+        $expected = ['fulfilled' => 'IoT devices', 'submitted' => 'IoT devices', 'returned' => 'Laptops for Software development'];
+        $this->assertEqualsCanonicalizing(array_keys($expected), $requests->keys()->all());
+        foreach ($expected as $status => $line) {
+            $this->assertSame($line, $lines[$requests[$status]->lib_category_id], $status);
+            $this->assertTrue($requests[$status]->items->every(fn ($item) => $lines[$item->lib_category_id] === $line), $status);
+        }
+        $this->assertSame('186400.00', $requests['fulfilled']->estimated_amount);
+        $this->assertSame((int) $expenses['WQ-SMP-OR-2026-002']->id, (int) $requests['fulfilled']->items->first()->expense_id);
+        $this->assertSame('Iligan Computer Center', $requests['returned']->supplier);
+        $this->assertSame('Attach a second quotation for comparison before resubmitting.', $requests['returned']->return_reason);
+
+        // The document added after the laptop's return matches the return.
+        $this->assertTrue($expenses['WQ-SMP-OR-2026-006']->documents()->where('file_name', 'like', 'delivery-receipt-and-warranty-card-%')->exists());
+        $this->assertStringNotContainsString('left out', $output);
+        $this->assertWithinLimits();
+    }
+
+    public function test_a_kind_without_its_line_item_is_left_out_and_never_moved_to_another_one(): void
+    {
+        // No line item matches "rent" any more.
+        $venue = LibCategory::where('project_id', $this->project->id)->where('line_item_name', 'Rent Expenses')->first();
+        // The group defaults to the name, and the seeder matches both.
+        AuditLogger::muted(fn () => $venue->update(['line_item_name' => 'Field Office Space', 'expense_group' => 'Field Office Space']));
+
+        $output = $this->seedWithOutput();
+
+        $this->assertStringContainsString('No "rent" line item has room for "Rental of a field room in Barangay Bubong for sample processing and equipment storage, July 2026"; it is left out.', $output);
+        $expenses = Expense::where('project_id', $this->project->id)->get();
+        $this->assertCount(15, $expenses);
+        $this->assertFalse($expenses->contains('reference_no', 'WQ-SMP-OR-2026-010'));
+        $this->assertFalse($expenses->contains(fn (Expense $e) => str_contains($e->description, 'field room')));
+        $this->assertFalse($expenses->contains('lib_category_id', $venue->id));
+        $this->assertSame(10, $expenses->where('workflow_status', 'verified')->count());
+
+        // Everything else is still on the line item of its kind.
+        $lines = LibCategory::where('project_id', $this->project->id)->pluck('line_item_name', 'id');
+        foreach ($expenses as $expense) {
+            $this->assertSame(self::EXPECTED_LINES[$expense->reference_no], $lines[$expense->lib_category_id], $expense->reference_no);
+        }
+        $this->assertWithinLimits();
+        Notification::assertNothingSent();
+        Mail::assertNothingSent();
+    }
+
+    public function test_a_small_iot_room_scales_its_expenses_down_and_leaves_the_waiting_request_out(): void
+    {
+        $iot = LibCategory::where('project_id', $this->project->id)->where('line_item_name', 'IoT devices')->first();
+        AuditLogger::muted(fn () => $iot->update(['funder_amount' => 200000]));
+
+        $output = $this->seedWithOutput();
+
+        $this->assertStringContainsString('IoT devices has room for only 57% of its planned expenses; they are scaled down.', $output);
+        $onIot = Expense::where('project_id', $this->project->id)->where('lib_category_id', $iot->id)->orderBy('reference_no')->get();
+        $this->assertSame(['WQ-SMP-OR-2026-002', 'WQ-SMP-OR-2026-003', 'WQ-SMP-OR-2026-013'], $onIot->pluck('reference_no')->all());
+        [$probes, $loggers, $batteries] = $onIot->map(fn (Expense $e) => (float) $e->amount)->all();
+        $this->assertTrue($probes < 186400 && $loggers < 142800 && $batteries < 23480);
+        // Scaled by the same share, so the biggest stays the biggest.
+        $this->assertTrue($probes > $loggers && $loggers > $batteries);
+        $this->assertLessThanOrEqual(200000, $probes + $loggers + $batteries);
+        $this->assertGreaterThan(190000, $probes + $loggers + $batteries);
+
+        // Request A follows OR-002; the waiting request B no longer fits and is left out.
+        $this->assertSame((string) number_format($probes, 2, '.', ''), PurchaseRequest::where('workflow_status', 'fulfilled')->value('estimated_amount'));
+        $this->assertSame(0, PurchaseRequest::where('project_id', $this->project->id)->where('workflow_status', 'submitted')->count());
+        $this->assertStringContainsString('No "iot" line item has room for "Replacement sensor cables and waterproof connectors for monitoring stations 4 to 6"; it is left out.', $output);
+        $this->assertWithinLimits();
     }
 
     public function test_every_verified_expense_has_a_complete_trail(): void
@@ -257,6 +382,18 @@ class LiveSampleDataSeederTest extends TestCase
     }
 
     // ------------------------------------------------------------ helpers
+
+    /** Run the seeder and return what it printed (warnings included). */
+    private function seedWithOutput(): string
+    {
+        $buffer = new BufferedOutput();
+        $command = new Command();
+        $command->setLaravel($this->app);
+        $command->setOutput(new OutputStyle(new ArrayInput([]), $buffer));
+        $this->app->make(LiveSampleDataSeeder::class)->setContainer($this->app)->setCommand($command)->__invoke();
+
+        return $buffer->fetch();
+    }
 
     private function assertWithinLimits(): void
     {
