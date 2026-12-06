@@ -49,8 +49,11 @@ use RuntimeException;
  *   Feb 10, 2026 the way the system does it (an approved fund release
  *   request; ProgramDashboardService::applyDecision).
  * - Line items, the personnel (Special Order) and their honoraria come from
- *   the project. Amounts are scaled down when the released funds or a line
- *   item's available balance would not cover them, so no line item goes over
+ *   the project. Each expense and purchase request goes only to a line item
+ *   of its kind (KINDS), never to another one; when its kind has no line
+ *   item with room, it is left out with a warning. Amounts are scaled down
+ *   when the released funds or a line item's available balance would not
+ *   cover them, so no line item goes over
  *   its allocation and funder spending stays within the released total
  *   (checked again after writing; a failure rolls everything back).
  * - No notification and no email: the workflow services are not called for
@@ -72,39 +75,70 @@ class LiveSampleDataSeeder extends Seeder
     private const RELEASE_DAY = '2026-02-10';
     private const TIMEZONE = 'Asia/Manila';
 
-    /** Words that point an expense kind to a line item (name, group or subgroup). */
+    /**
+     * Words (case-insensitive, in the line item's name, group or subgroup)
+     * that point a kind to its line item, tried in this order. A record goes
+     * only to a line item of its own kind, never to another one.
+     */
     private const KINDS = [
-        'supplies' => ['suppl', 'material', 'reagent', 'laborator', 'consumable'],
-        'equipment' => ['equipment', 'sensor', 'instrument', 'device', 'iot', 'suppl', 'material'],
-        'travel' => ['travel', 'transport', 'fuel', 'boat'],
-        'communication' => ['communic', 'internet', 'telecom', 'cloud', 'server'],
-        'meeting' => ['training', 'workshop', 'seminar', 'meeting', 'conference', 'representation'],
-        'printing' => ['print', 'publication', 'reproduc'],
+        'laptop' => ['laptop'],
+        'iot' => ['iot'],
+        'cloud' => ['server', 'cloud'],
+        'internet' => ['internet'],
+        'supplies' => ['office suppl', 'suppl'],
+        'travel' => ['local', 'travel'],
+        'training' => ['training'],
+        'rent' => ['rent'],
+        'programmer' => ['programmer'],
+        'operator' => ['operator'],
     ];
+
+    /** Smallest amount a lowered record may keep. */
+    private const MIN_LOWERED = 1000.0;
 
     /**
      * The expenses: key => [kind, final status, purchase date, payee,
      * description, amount, history]. History: 'pr' (paid through the approved
      * purchase request), 'returned_once' / 'rejected_once' (a return by the
-     * Project Leader / a rejection by Finance/Admin before it was verified).
+     * Project Leader / a rejection by Finance/Admin before it was verified),
+     * 'attached' (the document the encoder added after the return),
+     * 'return' (why a returned expense was returned). Payees are fictitious.
      */
     private const EXPENSES = [
-        'E01' => ['supplies', 'verified', '2026-02-16', 'Lanao Lab Supplies Trading', 'Water sampling bottles (500 ml HDPE, 48 pcs) and two cooler boxes for Barangay Bubong baseline sampling', 18600.00, []],
-        'E02' => ['equipment', 'verified', '2026-02-24', 'Iligan Scientific Instruments Center', 'Multiparameter water quality sensor probes (pH, DO, turbidity; 4 units) for the coastal monitoring stations', 186400.00, ['pr' => 'A']],
-        'E03' => ['equipment', 'verified', '2026-03-12', 'Mindanao Electronics Depot', 'Solar-powered IoT data logger kits (6 sets) with GSM modules for the buoy stations', 142800.00, []],
-        'E04' => ['supplies', 'verified', '2026-03-20', 'Lanao Lab Supplies Trading', 'Laboratory reagents for nitrate, phosphate and E. coli testing (first quarter batch)', 46750.00, []],
+        'E01' => ['supplies', 'verified', '2026-02-16', 'Lanao Office and School Supplies', 'Field supplies for baseline sampling: waterproof labels, logbooks, markers and sample tags for Barangay Bubong', 18600.00, []],
+        'E02' => ['iot', 'verified', '2026-02-24', 'Iligan Scientific Instruments Center', 'Multiparameter water quality sensor probes (pH, DO, turbidity; 4 units) for the coastal monitoring stations', 186400.00, ['pr' => 'A']],
+        'E03' => ['iot', 'verified', '2026-03-12', 'Mindanao Electronics Depot', 'Solar-powered IoT data logger kits (6 sets) with GSM modules for the buoy stations', 142800.00, []],
+        'E04' => ['cloud', 'verified', '2026-03-20', 'Lanao Digital Solutions', 'Cloud server subscription for the monitoring database and API, February to July 2026', 46750.00, []],
         'E05' => ['travel', 'verified', '2026-03-28', 'Marawi Lakeside Boat Services', 'Boat rental and fuel for the March sampling run across 6 coastal barangays of Lake Lanao', 24500.00, []],
-        'E06' => ['supplies', 'verified', '2026-04-15', 'Iligan Hardware Center', 'Marine-grade buoys, anchors and stainless mounting hardware for 6 sensor stations', 58900.00, ['returned_once' => 'Attach the delivery receipt for the anchors and mounting hardware.']],
-        'E07' => ['meeting', 'verified', '2026-05-09', 'Dansalan Function Hall and Catering', 'Community orientation on water quality monitoring for Barangays Bubong and Pagalamatan (venue and meals, 60 pax)', 32400.00, []],
-        'E08' => ['communication', 'verified', '2026-05-20', 'Marawi Telecom Center', 'Prepaid data SIMs and load for sensor telemetry, May to July 2026', 14400.00, []],
+        'E06' => ['laptop', 'verified', '2026-04-15', 'Iligan Computer Center', 'Laptop (Core i7, 16 GB RAM) for dashboard and firmware development', 58900.00, [
+            'returned_once' => 'Attach the delivery receipt and the warranty card of the laptop.',
+            'attached' => ['Delivery receipt and warranty card', 'Laptop (Core i7, 16 GB RAM), serial no. on file', 'Warranty: 1 year parts and service'],
+        ]],
+        'E07' => ['training', 'verified', '2026-05-09', 'Dansalan Function Hall and Catering', 'Community orientation on water quality monitoring for Barangays Bubong and Pagalamatan (venue and meals, 60 pax)', 32400.00, []],
+        'E08' => ['internet', 'verified', '2026-05-20', 'Marawi Telecom Center', 'Prepaid data SIMs and load for sensor telemetry, May to July 2026', 14400.00, []],
         'E09' => ['travel', 'verified', '2026-06-18', 'Iligan Transport Cooperative', 'Van rental for the research team to bring June water samples to the Iligan laboratory', 12850.00, []],
-        'E10' => ['supplies', 'verified', '2026-07-22', 'Iligan Scientific Instruments Center', 'Replacement turbidity and DO sensor membranes and calibration solutions for 6 stations', 38600.00, ['rejected_once' => 'The receipt is unreadable. Upload a clearer scan of the official receipt.']],
-        'E11' => ['printing', 'verified', '2026-08-14', 'Marawi City Printing Press', 'Printing of 500 water safety leaflets in Meranaw and English for coastal households', 16500.00, []],
-        'E12' => ['communication', 'endorsed', '2026-10-30', 'Lanao Digital Solutions', 'Cloud dashboard hosting and SMS alert service for the monitoring stations, August to October 2026', 15600.00, []],
-        'E13' => ['equipment', 'endorsed', '2026-11-06', 'Iligan Hardware Center', 'Spare 12V batteries and solar charge controllers for 3 sensor stations', 23480.00, []],
-        'E14' => ['meeting', 'returned', '2026-11-12', 'Dansalan Function Hall and Catering', 'Snacks and venue for the data validation meeting with barangay officials of Lumbac', 9750.00, ['return' => 'Attach the official receipt. The uploaded file is only a delivery receipt.']],
+        'E10' => ['rent', 'verified', '2026-07-22', 'Bubong Barangay Multi-Purpose Hall', 'Rental of a field room in Barangay Bubong for sample processing and equipment storage, July 2026', 38600.00, ['rejected_once' => 'The receipt is unreadable. Upload a clearer scan of the official receipt.']],
+        'E11' => ['programmer', 'verified', '2026-08-14', 'Amir L. Pangandaman (Job Order)', 'Job order programmer services for the monitoring dashboard and SMS alert module, August 2026', 16500.00, []],
+        'E12' => ['cloud', 'endorsed', '2026-10-30', 'Lanao Digital Solutions', 'Cloud server and SMS alert service for the monitoring stations, August to October 2026', 15600.00, []],
+        'E13' => ['iot', 'endorsed', '2026-11-06', 'Mindanao Electronics Depot', 'Spare 12V batteries and solar charge controllers for 3 sensor stations', 23480.00, []],
+        'E14' => ['training', 'returned', '2026-11-12', 'Dansalan Function Hall and Catering', 'Snacks and venue for the data validation meeting with barangay officials of Lumbac', 9750.00, ['return' => 'Attach the official receipt. The uploaded file is only a delivery receipt.']],
         'E15' => ['travel', 'submitted', '2026-11-20', 'Marawi Lakeside Boat Services', 'Boat rental and fuel for the November sampling run, Barangays Bubong, Lumbac and Pagalamatan', 21800.00, []],
-        'E16' => ['supplies', 'submitted', '2026-11-25', 'Lanao Lab Supplies Trading', 'Laboratory reagents for fourth quarter nitrate and coliform testing', 27350.00, []],
+        'E16' => ['operator', 'submitted', '2026-11-25', 'Sittie N. Macabando (Job Order)', 'Job order computer operator for encoding the October and November sampling results', 27350.00, []],
+    ];
+
+    /**
+     * The purchase requests other than A (A is built from E02): key =>
+     * [kind, final status, date, purpose, supplier, items, return reason].
+     * Items: [quantity, unit, description, unit cost].
+     */
+    private const REQUESTS = [
+        'B' => ['iot', 'submitted', '2026-11-27', 'Replacement sensor cables and waterproof connectors for monitoring stations 4 to 6', 'Mindanao Electronics Depot', [
+            [6, 'set', 'Shielded sensor cable, 10 m', 2850.00],
+            [12, 'pc', 'IP68 waterproof cable connector', 450.00],
+        ], null],
+        'C' => ['laptop', 'returned', '2026-11-18', 'Laptop for field data encoding and sensor calibration', 'Iligan Computer Center', [
+            [1, 'unit', 'Laptop for field data encoding and sensor calibration', 68500.00],
+        ], 'Attach a second quotation for comparison before resubmitting.'],
     ];
 
     private bool $dryRun = false;
@@ -418,17 +452,41 @@ class LiveSampleDataSeeder extends Seeder
             $this->say('warn', sprintf('The released funds cover only %.0f%% of the planned expenses; amounts are scaled down.', $scale * 100));
         }
 
-        // Biggest amounts first, so they get the best-fitting line items.
+        $roomBefore = $room;
+        $scaled = fn (float $amount) => $scale < 1 ? floor($amount * $scale / 10) * 10 : $amount;
+
+        // Each line item's own room: when the expenses of its kind need more
+        // than it has, they are all scaled down by the same share.
+        $demand = [];
+        foreach (self::EXPENSES as [$kind, , , , , $amount]) {
+            $lineId = $this->matchingLines($kind, $texts, $room)[0] ?? null;
+            if ($lineId !== null) {
+                $demand[$lineId] = ($demand[$lineId] ?? 0) + $scaled($amount);
+            }
+        }
+        $lineScale = [];
+        foreach ($demand as $lineId => $needed) {
+            $lineScale[$lineId] = $needed > 0 ? min(1.0, $room[$lineId] / $needed) : 1.0;
+            if ($lineScale[$lineId] < 1) {
+                $this->say('warn', sprintf('%s has room for only %.0f%% of its planned expenses; they are scaled down.', $names[$lineId], $lineScale[$lineId] * 100));
+            }
+        }
+
+        // Biggest amounts first: they are placed before the smaller ones.
         $keys = array_keys(self::EXPENSES);
         usort($keys, fn ($a, $b) => self::EXPENSES[$b][5] <=> self::EXPENSES[$a][5]);
         $expenses = [];
         $number = array_flip(array_keys(self::EXPENSES));
         foreach ($keys as $key) {
             [$kind, $status, $date, $payee, $description, $amount, $history] = self::EXPENSES[$key];
-            $amount = $scale < 1 ? floor($amount * $scale / 10) * 10 : $amount;
+            $amount = $scaled($amount);
+            $first = $this->matchingLines($kind, $texts, $room)[0] ?? null;
+            if ($first !== null && $lineScale[$first] < 1) {
+                $amount = floor($amount * $lineScale[$first] / 10) * 10;
+            }
             [$lineId, $amount] = $this->pickLine($kind, $amount, $room, $texts);
             if ($lineId === null) {
-                $this->say('warn', "No line item has room for \"{$description}\"; it is left out.");
+                $this->say('warn', "No \"{$kind}\" line item has room for \"{$description}\"; it is left out.");
                 continue;
             }
             $room[$lineId] = round($room[$lineId] - $amount, 2);
@@ -466,19 +524,14 @@ class LiveSampleDataSeeder extends Seeder
                 'pr_no' => self::PREFIX . 'PR-2026-001',
             ];
         }
-        foreach ([
-            'B' => ['submitted', '2026-11-27', 'Replacement sensor cables and waterproof connectors for monitoring stations 4 to 6', 'Mindanao Electronics Depot', [
-                [6, 'set', 'Shielded sensor cable, 10 m', 2850.00],
-                [12, 'pc', 'IP68 waterproof cable connector', 450.00],
-            ]],
-            'C' => ['returned', '2026-11-18', 'Portable spectrophotometer for on-site nutrient testing in the coastal barangays', 'Lanao Lab Supplies Trading', [
-                [1, 'unit', 'Portable spectrophotometer with carrying case', 68500.00],
-            ]],
-        ] as $key => [$status, $date, $description, $supplier, $items]) {
+        // The other requests come after the expenses: one that no longer fits
+        // its line item is left out (never lowered, and never at the cost of
+        // the expenses).
+        foreach (self::REQUESTS as $key => [$kind, $status, $date, $description, $supplier, $items, $returnReason]) {
             $total = array_sum(array_map(fn ($i) => PurchaseRequestService::cost($i[0], $scale < 1 ? floor($i[3] * $scale) : $i[3]), $items));
-            [$lineId] = $this->pickLine('equipment', $total, $room, $texts, false);
+            [$lineId] = $this->pickLine($kind, $total, $room, $texts, false);
             if ($lineId === null) {
-                $this->say('warn', "No line item has room for purchase request \"{$description}\"; it is left out.");
+                $this->say('warn', "No \"{$kind}\" line item has room for \"{$description}\"; it is left out.");
                 continue;
             }
             if ($status === 'submitted') {
@@ -490,43 +543,58 @@ class LiveSampleDataSeeder extends Seeder
                 'description' => $description, 'supplier' => $supplier,
                 'items' => array_map(fn ($i) => ['line_id' => $lineId, 'quantity' => $i[0], 'unit' => $i[1], 'description' => $i[2], 'unit_cost' => $scale < 1 ? floor($i[3] * $scale) : $i[3]], $items),
                 'pr_no' => null,
+                'return_reason' => $returnReason,
             ];
         }
 
-        return ['expenses' => array_values($expenses), 'requests' => $requests, 'names' => $names];
+        return ['expenses' => array_values($expenses), 'requests' => $requests, 'names' => $names, 'room_before' => $roomBefore, 'room_after' => $room];
     }
 
     /**
-     * A line item for the kind: one whose name matches and has room, else
-     * the one with the most room. When none has room for the full amount,
-     * the amount is lowered to 90% of the largest room (at least ₱1,000).
+     * The line items of a kind: those whose name, group or subgroup contains
+     * one of its words, in the order of the words, then most room first.
+     *
+     * @return array<int, int>
+     */
+    private function matchingLines(string $kind, array $texts, array $room): array
+    {
+        $ids = [];
+        foreach (self::KINDS[$kind] ?? [] as $word) {
+            $matches = array_filter($room, fn ($free, $id) => ! in_array($id, $ids, true) && str_contains($texts[$id], $word), ARRAY_FILTER_USE_BOTH);
+            arsort($matches);
+            $ids = array_merge($ids, array_keys($matches));
+        }
+
+        return $ids;
+    }
+
+    /**
+     * The line item of the record's kind, never another one: the first
+     * matching line item with room for the full amount; otherwise (when
+     * $mayLower) the amount is lowered to 90% of the room of the matching
+     * line item with the most room, rounded down to 10, at least ₱1,000.
+     * [null, 0] when no line item of the kind exists or has room.
      *
      * @return array{0: ?int, 1: float}
      */
     private function pickLine(string $kind, float $amount, array $room, array $texts, bool $mayLower = true): array
     {
-        $fits = array_filter($room, fn ($free) => $free >= $amount);
-        foreach (self::KINDS[$kind] as $word) {
-            $matches = array_filter($fits, fn ($free, $id) => str_contains($texts[$id], $word), ARRAY_FILTER_USE_BOTH);
-            if ($matches) {
-                arsort($matches);
-
-                return [array_key_first($matches), $amount];
-            }
-        }
-        if ($fits) {
-            arsort($fits);
-
-            return [array_key_first($fits), $amount];
-        }
-        if (! $mayLower || $room === []) {
+        $matching = $this->matchingLines($kind, $texts, $room);
+        if ($matching === [] || $amount < self::MIN_LOWERED) {
             return [null, 0.0];
         }
-        arsort($room);
-        $id = array_key_first($room);
+        foreach ($matching as $id) {
+            if ($room[$id] >= $amount) {
+                return [$id, $amount];
+            }
+        }
+        if (! $mayLower) {
+            return [null, 0.0];
+        }
+        $id = collect($matching)->sortByDesc(fn ($id) => $room[$id])->first();
         $lower = floor($room[$id] * 0.9 / 10) * 10;
 
-        return $lower >= 1000 ? [$id, $lower] : [null, 0.0];
+        return $lower >= self::MIN_LOWERED ? [$id, $lower] : [null, 0.0];
     }
 
     private function clampDate(string $date): string
@@ -613,7 +681,7 @@ class LiveSampleDataSeeder extends Seeder
 
             if ($plan['status'] === 'returned') {
                 $at = $this->at($this->workday($date, 2), '15:20');
-                $reason = 'Attach a second quotation for comparison before resubmitting.';
+                $reason = $plan['return_reason'];
                 $this->step($request, ['return_reason' => $reason, 'pl_reviewed_by' => $pl->id, 'pl_reviewed_at' => $at], 'returned', $pl, 'returned', $at, $reason);
             } elseif ($plan['status'] === 'fulfilled') {
                 $at = $this->at($this->workday($date, 1), '14:05');
@@ -689,11 +757,15 @@ class LiveSampleDataSeeder extends Seeder
             $at = $this->at($this->workday($date, ++$day), '15:30');
             $this->step($expense, ['return_reason' => $reason, 'pl_reviewed_by' => $pl->id, 'pl_reviewed_at' => $at], 'returned', $pl, 'returned', $at, $reason, Expense::STATUS_FOR_WORKFLOW);
             $day++;
-            $this->attach($expense, 'expenses', 'invoice', 'delivery-receipt-' . Str::lower($plan['reference_no']) . '.pdf', [
-                'DELIVERY RECEIPT - SAMPLE DATA (not an official document)',
+            // What the return asked for (E06: the laptop's delivery receipt and warranty card).
+            $attached = $plan['history']['attached'] ?? ['Delivery receipt'];
+            $title = array_shift($attached);
+            $details = $attached;
+            $this->attach($expense, 'expenses', 'other', Str::slug($title) . '-' . Str::lower($plan['reference_no']) . '.pdf', array_merge([
+                Str::upper($title) . ' - SAMPLE DATA (not an official document)',
                 $plan['payee'],
                 $plan['description'],
-            ], $ra, $this->at($this->workday($date, $day), '09:30'));
+            ], $details), $ra, $this->at($this->workday($date, $day), '09:30'));
             $submit();
         }
         $endorse();
@@ -988,6 +1060,10 @@ class LiveSampleDataSeeder extends Seeder
 
         $byStatus = collect($plan['expenses'])->groupBy('status')->map(fn ($rows) => sprintf('%d (₱%s)', $rows->count(), number_format($rows->sum('amount'), 2)));
         $this->say('info', 'Expenses by status: ' . $byStatus->map(fn ($v, $k) => "{$k} {$v}")->implode(', '));
+
+        foreach ($plan['room_before'] as $lineId => $before) {
+            $this->say('line', sprintf('Line item room: %s ₱%s → ₱%s after the plan', $plan['names'][$lineId], number_format($before, 2), number_format($plan['room_after'][$lineId], 2)));
+        }
     }
 
     private function printSummary(): void
