@@ -65,6 +65,15 @@ class ExpenseWorkflowService
     private const FINANCE = 'finance-admin';
     private const LEADER = 'project-leader';
 
+    /**
+     * A new expense says what was paid for (at least DESCRIPTION_MIN
+     * characters) and to whom (payee). Older records may have neither: an
+     * edit is checked only on what it changes (requireDetails()).
+     */
+    public const DESCRIPTION_MIN = 10;
+    public const DESCRIPTION_MESSAGE = 'Describe what was paid for in at least 10 characters (what, where and for which period).';
+    public const PAYEE_MESSAGE = 'Enter the payee (who was paid).';
+
     /** Label of an approved expense the Program Leader verifies (no Finance/Admin may). */
     public const WAITING_PROGRAM_LEADER = 'Waiting for the Program Leader to verify (no other Finance/Admin can)';
 
@@ -135,6 +144,7 @@ class ExpenseWorkflowService
         $this->requireEncoder($expense, $actor, 'edit');
         $this->requireRecorder($expense, $actor, 'edit');
         $this->requireState($expense, ['draft', 'returned'], 'edited');
+        $this->requireDetails($expense, $data);
         app(ProjectLifecycleService::class)->requireWithinPeriod($expense->project, $data['expense_date'] ?? null);
 
         [$updated, $request] = AuditLogger::transaction(function () use ($expense, $data, $actor) {
@@ -638,6 +648,28 @@ class ExpenseWorkflowService
     private function requireNotEndorser(Expense $expense, User $actor): void
     {
         $this->requireNotSame($expense->pl_reviewed_by, $actor, 'You approved this expense as Project Leader; another person must verify it.');
+    }
+
+    /**
+     * An edit keeps an older record valid as it is: a description that
+     * changes must meet the minimum, and a payee on record cannot be cleared.
+     * Unchanged fields are never checked again.
+     */
+    private function requireDetails(Expense $expense, array $data): void
+    {
+        $errors = [];
+        if (array_key_exists('description', $data)) {
+            $description = trim((string) $data['description']);
+            if ($description !== trim((string) $expense->description) && mb_strlen($description) < self::DESCRIPTION_MIN) {
+                $errors['description'] = [self::DESCRIPTION_MESSAGE];
+            }
+        }
+        if (array_key_exists('payee', $data) && filled($expense->payee) && blank($data['payee'])) {
+            $errors['payee'] = [self::PAYEE_MESSAGE];
+        }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     /** Fields the recorder may set on a draft. */

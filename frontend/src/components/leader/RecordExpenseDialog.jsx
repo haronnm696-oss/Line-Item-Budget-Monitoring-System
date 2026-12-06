@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import FileField from '../FileField';
-import { FieldError, FormLabel } from '../FormField';
+import { FieldError, FormHint, FormLabel } from '../FormField';
 import ErrorSummary from '../ErrorSummary';
 import { errorList, invalidProps } from '../../lib/formErrors';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
@@ -14,8 +14,8 @@ import { useApiData } from '../../lib/useApiData';
 import { todayInManila } from '../../lib/datetime';
 import { peso } from '../money';
 import {
-  HONORARIA_NOTE, PS_NOTE, defaultLineItemId, expenseLineItems, groupLineItems, honorariaLineItems, lineItemAvailable, prefillFromRequest,
-  rememberLineItemId, rememberedLineItemId,
+  DESCRIPTION_HINT, DESCRIPTION_PLACEHOLDER, HONORARIA_NOTE, PS_NOTE, REFERENCE_HINT, defaultLineItemId, descriptionError, expenseLineItems,
+  groupLineItems, honorariaLineItems, lineItemAvailable, payeeError, prefillFromRequest, rememberLineItemId, rememberedLineItemId,
 } from '../../lib/expenseForm';
 import { COUNTERPART, FUNDER, effectiveSource, hasCounterpart, sourceAvailable, sourceName } from '../../lib/fundingSource';
 import { counterpartLineItems, counterpartOnlyHint, noFundsReleased } from '../../lib/releasedFunds';
@@ -146,6 +146,8 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
   }, [editing, expense?.id]);
 
   const alreadyLinked = editing && Boolean(expense.edit?.purchase_request_id);
+  // Required on a new expense; an older record without a payee stays editable.
+  const payeeNeeded = Boolean(payeeError('', editing ? expense.edit?.payee : undefined));
   const chosen = lineItems.find((item) => String(item.id) === form.lib_category_id);
   const chosenRequest = form.purchase_request_id ? requests.find((request) => String(request.id) === form.purchase_request_id) : undefined;
   // The ticked items as one link (line item, their total, source, payee), or undefined.
@@ -173,11 +175,11 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
     ...(firstItemId ? [['purchase_request_item_ids', firstItemId, 'Items this expense pays']] : []),
     ['lib_category_id', 'ld-exp-line', 'Line item'],
     ...(fundedByShown ? [['funding_source', `ld-exp-source-${source}`, 'Funded by']] : []),
-    ['description', 'ld-exp-desc', 'Description'],
+    ['description', 'ld-exp-desc', 'Description (what it is for)'],
     ['amount', 'ld-exp-amount', 'Amount (₱)'],
     ['expense_date', 'ld-exp-date', 'Expense date'],
     ['payee', 'ld-exp-payee', 'Payee'],
-    ['reference_no', 'ld-exp-ref', 'Reference no. (OR / voucher)'],
+    ['reference_no', 'ld-exp-ref', 'OR / voucher no.'],
     ['file', 'ld-exp-file', editing ? 'Add or replace the receipt' : 'Receipt'],
     ['documents', 'ld-exp-file', editing ? 'Add or replace the receipt' : 'Receipt'],
   ], errors);
@@ -228,7 +230,11 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
   function validate(submitting) {
     const next = {};
     if (!form.lib_category_id) next.lib_category_id = 'Choose a line item.';
-    if (!form.description.trim()) next.description = 'Describe the expense.';
+    // A new expense needs both; an older record is checked only on what changes.
+    const description = descriptionError(form.description, editing ? expense.edit?.description : undefined);
+    if (description) next.description = description;
+    const payee = payeeError(form.payee, editing ? expense.edit?.payee : undefined);
+    if (payee) next.payee = payee;
     const amountError = moneyError(form.amount, { positive: true });
     if (amountError) next.amount = GENERIC_MONEY.includes(amountError) ? 'Enter an amount greater than zero.' : amountError;
     else if (itemsCap > 0 && moneyNumber(form.amount) > itemsCap) next.amount = `Enter the receipt amount, at most the items’ ${peso(itemsCap)}.`;
@@ -465,8 +471,9 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
             </fieldset>
           )}
           <div className="program-field full">
-            <FormLabel htmlFor="ld-exp-desc" required>Description</FormLabel>
-            <input id="ld-exp-desc" className="program-input" autoComplete="off" maxLength={500} value={form.description} onChange={set('description')} disabled={locked} {...invalidProps('ld-exp-desc', errors.description)} />
+            <FormLabel htmlFor="ld-exp-desc" required>Description (what it is for)</FormLabel>
+            <input id="ld-exp-desc" className="program-input" autoComplete="off" maxLength={500} placeholder={DESCRIPTION_PLACEHOLDER} value={form.description} onChange={set('description')} disabled={locked} {...invalidProps('ld-exp-desc', errors.description, 'ld-exp-desc-hint')} />
+            {!errors.description && <FormHint id="ld-exp-desc-hint">{DESCRIPTION_HINT}</FormHint>}
             <FieldError id="ld-exp-desc" message={errors.description} />
           </div>
           <div className="program-field">
@@ -481,13 +488,14 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
             <FieldError id="ld-exp-date" message={errors.expense_date} />
           </div>
           <div className="program-field">
-            <FormLabel htmlFor="ld-exp-payee" optional>Payee</FormLabel>
+            <FormLabel htmlFor="ld-exp-payee" required={payeeNeeded} optional={!payeeNeeded}>Payee</FormLabel>
             <input id="ld-exp-payee" className="program-input" autoComplete="off" maxLength={255} value={form.payee} onChange={set('payee')} disabled={locked} {...invalidProps('ld-exp-payee', errors.payee)} />
             <FieldError id="ld-exp-payee" message={errors.payee} />
           </div>
           <div className="program-field">
-            <FormLabel htmlFor="ld-exp-ref" optional>Reference no. (OR / voucher)</FormLabel>
-            <input id="ld-exp-ref" className="program-input" autoComplete="off" maxLength={100} value={form.reference_no} onChange={set('reference_no')} disabled={locked} {...invalidProps('ld-exp-ref', errors.reference_no)} />
+            <FormLabel htmlFor="ld-exp-ref" optional>OR / voucher no.</FormLabel>
+            <input id="ld-exp-ref" className="program-input" autoComplete="off" maxLength={100} value={form.reference_no} onChange={set('reference_no')} disabled={locked} {...invalidProps('ld-exp-ref', errors.reference_no, 'ld-exp-ref-hint')} />
+            {!errors.reference_no && <FormHint id="ld-exp-ref-hint">{REFERENCE_HINT}</FormHint>}
             <FieldError id="ld-exp-ref" message={errors.reference_no} />
           </div>
 

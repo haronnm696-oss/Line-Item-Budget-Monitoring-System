@@ -134,7 +134,7 @@ class ConnectionWalkthroughTest extends TestCase
         $released = fn () => $this->actingAs($this->pl)->getJson("/api/projects/{$p}/tranches")->assertOk()->json('summary.released_amount');
         $this->assertEquals(0, $released());
         $this->actingAs($this->ra)->postJson("/api/projects/{$p}/expenses", [
-            'lib_category_id' => $this->supplies->id, 'description' => 'Too early', 'amount' => 100, 'expense_date' => '2026-11-10',
+            'lib_category_id' => $this->supplies->id, 'description' => 'Too early, before any release', 'payee' => 'Campus Supply', 'amount' => 100, 'expense_date' => '2026-11-10',
         ])->assertStatus(422)->assertJsonPath('errors.amount.0', \App\Services\ProjectFinancialService::NO_RELEASE);
         [$audit, $notes] = $this->mark();
         $request = $this->actingAs($this->pl)->postJson("/api/projects/{$p}/budget-requests", [

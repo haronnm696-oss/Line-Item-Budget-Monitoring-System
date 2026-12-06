@@ -148,6 +148,7 @@ class ProjectFinancialService
                     'date' => $date->toDateString(),
                     'description' => 'Payroll ' . $label . ' (' . $people . ' ' . ($people === 1 ? 'person' : 'people') . ')',
                     'reference_no' => $batch ? $batch->reference() : 'PAY-' . $first->monthKey(),
+                    'period' => $label,
                     'people' => $people,
                     'recorded_by' => $batch?->preparedBy?->name,
                     'verified_by' => $batch?->verifiedBy?->name,

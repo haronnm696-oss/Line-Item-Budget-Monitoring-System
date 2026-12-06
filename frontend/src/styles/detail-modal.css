@@ -61,6 +61,17 @@
 .dm-note-label{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--pg-muted,#6B5F5F);margin-bottom:2px}
 .dm-note.is-risk .dm-note-label{color:var(--pg-risk,#8E1B1B)}
 
+/* Transactions: approval trail (status is text plus icon) */
+.tx-trail{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.tx-trail-step{display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.tx-trail-icon{flex-shrink:0;width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:800;background:#F3ECE0;color:var(--pg-brand,#6F1D2A)}
+.tx-trail-step.is-returned .tx-trail-icon{background:var(--pg-risk-bg,#FDECEC);color:var(--pg-risk,#8E1B1B)}
+.tx-trail-step.is-verified .tx-trail-icon{background:#E6F2EA;color:var(--pg-healthy,#1E5A37)}
+.tx-trail-when{color:var(--pg-muted,#6B5F5F)}
+.tx-trail-reason{margin-top:2px;font-size:13px;color:var(--pg-muted,#6B5F5F)}
+.ld-link.tx-open{text-align:left;min-height:44px}
+
 /* Budget realignment: FROM → TO cards */
 .dm-move{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:stretch}
 .dm-move-arrow{align-self:center;font-size:22px;font-weight:800;color:var(--pg-brand,#6F1D2A)}
