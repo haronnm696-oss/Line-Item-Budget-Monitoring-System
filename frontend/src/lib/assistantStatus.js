@@ -42,7 +42,7 @@ export function stagePill(status, type = null, fulfilment = null) {
 /** Tabs of My submissions, in order. */
 export const SUBMISSION_TABS = [
   ['drafts', 'Drafts'],
-  ['waiting', 'Waiting'],
+  ['waiting', 'Pending'],
   ['returned', 'Returned'],
   ['approved', 'Approved'],
   // Finished records: verified expenses and payroll, fulfilled or cancelled

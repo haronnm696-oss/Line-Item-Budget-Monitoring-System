@@ -12,7 +12,7 @@ import RecordExpenseDialog from '../../components/leader/RecordExpenseDialog';
 import { useRoleBadges } from '../../layouts/roleBadges';
 
 const TABS = [
-  ['waiting', 'Waiting for you'],
+  ['waiting', 'Pending'],
   ['returned', 'Returned'],
   ['approved', 'Approved by you'],
 ];
@@ -25,7 +25,7 @@ const TYPES = [
 ];
 
 const EMPTY = {
-  waiting: 'Nothing is waiting for you.',
+  waiting: 'No pending submissions.',
   returned: 'Nothing has been returned.',
   approved: 'You have not approved anything yet.',
 };
@@ -121,7 +121,7 @@ export default function Submissions() {
               <ReviewRow
                 key={item.key}
                 item={item}
-                // "Waiting" and "Returned" hold one stage each (the tab says it); "Approved by you" rows move on to later stages.
+                // "Pending" and "Returned" hold one stage each (the tab says it); "Approved by you" rows move on to later stages.
                 showStage={tab === 'approved'}
                 onOpen={(row) => updateQuery({ open: row.key })}
               />

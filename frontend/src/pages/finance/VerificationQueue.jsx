@@ -13,7 +13,7 @@ import QueueTable from '../../components/finance/QueueTable';
 import { useVerifyActions } from '../../components/finance/useVerifyActions';
 
 const TABS = [
-  ['waiting', 'Waiting for you'],
+  ['waiting', 'Pending'],
   ['verified', 'Verified by you'],
   // The tab value stays 'rejected' (API); the item goes back with a reason.
   ['rejected', 'Returned by you'],
@@ -24,7 +24,7 @@ const TYPES = [
   ['payroll', 'Payroll'],
 ];
 const EMPTY = {
-  waiting: 'Nothing is waiting for verification.',
+  waiting: 'No pending verifications.',
   verified: 'You have not verified anything on this project yet.',
   rejected: 'You have not returned anything on this project.',
 };
