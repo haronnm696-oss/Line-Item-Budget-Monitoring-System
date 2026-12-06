@@ -136,21 +136,24 @@ test('the Researcher Overview has no Reports card; Transaction summary is full w
   assert.doesNotMatch(page, /pl-row-charts/);
 });
 
-// The Researcher's menu: "Read-only access" badge from PageTitle (no eyebrow).
+// The Researcher's menu: a plain PageTitle (no eyebrow, no read-only badge).
 const RESEARCHER_PAGES = [
-  ['pages/dashboards/ResearcherDashboard.jsx', /<PageTitle title="[^"]+" readOnly \/>/],
-  ['pages/researcher/ResearcherBudget.jsx', /<PageTitle title="Budget" readOnly \/>/],
-  ['pages/leader/Transactions.jsx', /<PageTitle title=\{transactionsTitle\(roleCode\)\} readOnly=\{readOnly\} \/>/],
-  ['pages/Reports.jsx', /<PageTitle title="Reports" readOnly=\{isReadOnlyRole\(roleCode\)\} \/>/],
+  ['pages/dashboards/ResearcherDashboard.jsx', /<PageTitle title="[^"]+" \/>/],
+  ['pages/researcher/ResearcherBudget.jsx', /<PageTitle title="Budget" \/>/],
+  ['pages/leader/Transactions.jsx', /<PageTitle title=\{transactionsTitle\(roleCode\)\} \/>/],
+  ['pages/Reports.jsx', /<PageTitle title="Reports" \/>/],
 ];
 
-test('every Researcher page shows the read-only badge in the same place', () => {
+test('no Researcher page shows a "Read-only access" badge', () => {
   for (const [path, title] of RESEARCHER_PAGES) {
     const page = source(path);
     assert.match(page, title, path);
-    assert.doesNotMatch(page, /Read-only access/, `${path}: the badge comes from PageTitle`);
+    assert.doesNotMatch(page, /Read-only access|res-readonly|<PageTitle[^>]*readOnly/, path);
   }
-  assert.match(source('components/PageTitle.jsx'), /res-readonly"><span aria-hidden="true">👁<\/span> Read-only access/);
+  const pageTitle = source('components/PageTitle.jsx');
+  assert.doesNotMatch(pageTitle, /Read-only access|res-readonly|readOnly/);
+  assert.match(pageTitle, /<h1 className="program-h1">\{title\}<\/h1>/);
+  assert.doesNotMatch(source('styles/global.css'), /\.res-readonly|\.res-title/);
 });
 
 test('the Reports page hides the Project field with one project and shows no payroll register to Researchers', () => {
