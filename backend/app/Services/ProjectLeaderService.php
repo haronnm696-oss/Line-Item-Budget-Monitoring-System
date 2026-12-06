@@ -3,10 +3,12 @@
 namespace App\Services;
 
 use App\Models\ApprovalRequest;
+use App\Models\AuditTrail;
 use App\Models\Document;
 use App\Models\Expense;
 use App\Models\PayrollBatch;
 use App\Models\Project;
+use App\Models\ProjectUser;
 use App\Models\PurchaseRequest;
 use App\Support\PurchaseRequestItems;
 use App\Models\User;
@@ -417,6 +419,8 @@ class ProjectLeaderService
             'meta' => ['page' => $page, 'per_page' => self::PER_PAGE, 'total' => $total, 'last_page' => $lastPage, 'amount' => $amount],
             'line_items' => $project->libCategories()->orderBy('category_type')->orderBy('id')->get()
                 ->map(fn ($item) => ['id' => $item->id, 'name' => $item->line_item_name, 'type' => $item->category_type])->values()->all(),
+            // Names of the two funding sources ("DOST", "MSU"), for "Funded by".
+            'labels' => ProjectFinancialService::sourceLabels($project),
         ];
     }
 
@@ -449,7 +453,14 @@ class ProjectLeaderService
         $payroll = ($missingReceipt ? collect() : ProjectFinancialService::payrollEntries([(int) $project->id]))
             ->filter(fn (array $p) => (! $from || $p['date'] >= $from) && (! $to || $p['date'] <= $to)
                 && (! $lineItem || (int) $p['lib_category_id'] === (int) $lineItem)
-                && (! $type || $p['type'] === $type))
+                && (! $type || $p['type'] === $type));
+
+        // Who prepared, approved and verified each batch (never the pay per person).
+        $batches = PayrollBatch::query()->whereIn('id', $payroll->pluck('batch_id')->filter()->unique()->values())
+            ->with(['preparedBy', 'submittedBy', 'plReviewedBy', 'verifiedBy'])->get()->keyBy('id');
+        $people = $this->trailPeople((int) $project->id, $expenses, $batches);
+
+        $payroll = $payroll
             ->map(fn (array $p) => [
                 'kind' => 'payroll',
                 'id' => $p['key'],
@@ -466,9 +477,9 @@ class ProjectLeaderService
                 'recorded_by' => $p['recorded_by'],
                 'verified_by' => $p['verified_by'],
                 'verified_at' => $p['verified_at'],
-            ]);
+            ] + $this->payrollTrail($p, $p['batch_id'] ? $batches->get($p['batch_id']) : null, $people));
 
-        return collect($this->transactionRows($expenses))->concat($payroll)
+        return collect($this->transactionRows($expenses, $people))->concat($payroll)
             ->sortBy([['date', 'desc'], ['verified_at', 'desc']])
             ->values();
     }
@@ -476,15 +487,22 @@ class ProjectLeaderService
     public function spentQuery(Project $project)
     {
         return ProjectFinancialService::onlySpent($project->expenses())
-            ->with(['libCategory', 'recordedBy', 'verifiedBy'])
+            ->with(['libCategory', 'recordedBy', 'plReviewedBy', 'verifiedBy', 'purchaseRequest'])
             ->withCount(['receipts', 'documents'])
             ->orderByDesc('expense_date')
             ->orderByDesc('id');
     }
 
-    public function transactionRows($expenses): array
+    /**
+     * Transactions rows for verified expenses: what was paid, to whom, when,
+     * from which source, and the approval trail (trailPeople()).
+     */
+    public function transactionRows($expenses, ?array $people = null): array
     {
-        return collect($expenses)->map(fn (Expense $expense) => [
+        $expenses = collect($expenses);
+        $people ??= $this->trailPeople((int) ($expenses->first()?->project_id ?? 0), $expenses, collect());
+
+        return $expenses->map(fn (Expense $expense) => [
             'kind' => 'expense',
             'id' => $expense->id,
             'date' => $expense->expense_date?->toDateString(),
@@ -499,6 +517,169 @@ class ProjectLeaderService
             'recorded_by' => $expense->recordedBy?->name,
             'verified_by' => $expense->verifiedBy?->name,
             'verified_at' => $expense->verified_at?->toIso8601String(),
+            'expense_date' => $expense->expense_date?->toDateString(),
+            'funding_source' => $expense->funding_source ?: 'funder',
+            'purchase_request' => $expense->purchaseRequest ? [
+                'id' => $expense->purchaseRequest->id,
+                'pr_no' => $expense->purchaseRequest->pr_no,
+                'reference' => $expense->purchaseRequest->pr_no ?: 'PR-' . $expense->purchaseRequest->id,
+                'purpose' => $expense->purchaseRequest->description,
+            ] : null,
+            'submitted_at' => $expense->submitted_at?->toIso8601String(),
+            'pl_reviewed_by' => $expense->plReviewedBy?->name,
+            'pl_reviewed_at' => $expense->pl_reviewed_at?->toIso8601String(),
+            'trail' => $this->expenseTrail($expense, $people),
         ])->values()->all();
+    }
+
+    /** Most likely role of a person for a step, in the order tried. */
+    private const TRAIL_ROLES = [
+        'submitted' => ['research-assistant', 'project-leader', 'finance-admin', 'researcher'],
+        'approved' => ['project-leader'],
+        'verified' => ['finance-admin', 'program-leader'],
+        'returned' => ['project-leader', 'finance-admin', 'program-leader'],
+    ];
+
+    /**
+     * Everything the trails need, in a few queries: each person's roles on
+     * the project (and their primary role, as a fallback), their names, and
+     * the returns on record (audit entries "returned" / "rejected").
+     *
+     * @param Collection<int, Expense> $expenses
+     * @param Collection<int, PayrollBatch> $batches
+     */
+    private function trailPeople(int $projectId, Collection $expenses, Collection $batches): array
+    {
+        $returns = collect();
+        foreach (['Expense' => $expenses, 'PayrollBatch' => $batches] as $type => $records) {
+            $ids = $records->pluck('id')->filter()->values();
+            if ($ids->isEmpty()) {
+                continue;
+            }
+            $returns[$type] = AuditTrail::query()
+                ->where('model_type', $type)->whereIn('model_id', $ids)
+                ->whereIn('action', ['returned', 'rejected'])
+                ->orderBy('created_at')->orderBy('id')
+                ->get(['id', 'user_id', 'action', 'model_id', 'reason', 'created_at'])
+                ->groupBy('model_id');
+        }
+
+        $userIds = $expenses->flatMap(fn (Expense $e) => [$e->recorded_by, $e->pl_reviewed_by, $e->verified_by])
+            ->merge($batches->flatMap(fn (PayrollBatch $b) => [$b->prepared_by, $b->submitted_by, $b->pl_reviewed_by, $b->verified_by]))
+            ->merge($returns->flatten(2)->pluck('user_id'))
+            ->filter()->unique()->values();
+
+        $users = $userIds->isEmpty() ? collect() : User::query()->whereIn('id', $userIds)->with('primaryRole')->get()->keyBy('id');
+        $roles = $userIds->isEmpty() || ! $projectId ? collect() : ProjectUser::query()
+            ->where('project_id', $projectId)->whereIn('user_id', $userIds)->with('role')->orderBy('id')->get()
+            ->groupBy('user_id')
+            ->map(fn (Collection $rows) => $rows->map(fn (ProjectUser $row) => $row->role?->slug)->filter()->unique()->values()->all());
+
+        return ['users' => $users, 'roles' => $roles, 'returns' => $returns];
+    }
+
+    /** ['id', 'name', 'role'] of a user for a step, or null. */
+    private function trailPerson(array $people, $userId, string $step): ?array
+    {
+        $user = $userId ? $people['users']->get($userId) : null;
+        if (! $user) {
+            return null;
+        }
+
+        $slugs = $people['roles']->get($user->id, []);
+        $slug = collect(self::TRAIL_ROLES[$step])->first(fn ($s) => in_array($s, $slugs, true))
+            ?? ($slugs[0] ?? $user->primaryRole?->slug);
+
+        return ['id' => $user->id, 'name' => $user->name, 'role' => ProgramUserService::ROLE_LABELS[$slug] ?? null];
+    }
+
+    /** True when the user is a Project Leader of the project (their own records skip the approval step). */
+    private function leadsProject(array $people, $userId): bool
+    {
+        return $userId && in_array('project-leader', $people['roles']->get($userId, []), true);
+    }
+
+    /** Earlier returns of a record, oldest first. */
+    private function returnSteps(array $people, string $type, $id): array
+    {
+        $entries = $people['returns'][$type] ?? collect();
+
+        return collect($entries->get($id, []))->map(fn (AuditTrail $entry) => [
+            'step' => 'returned',
+            'by' => $this->trailPerson($people, $entry->user_id, 'returned'),
+            'at' => $entry->created_at?->toIso8601String(),
+            'reason' => $entry->reason,
+        ])->values()->all();
+    }
+
+    /** Approval step: by the Project Leader, skipped for their own record, or none on record (older data). */
+    private function approvalStep(array $people, $reviewerId, $reviewedAt, bool $byLeader): array
+    {
+        if ($reviewerId) {
+            return ['step' => 'approved', 'by' => $this->trailPerson($people, $reviewerId, 'approved'), 'at' => $reviewedAt?->toIso8601String(), 'note' => null];
+        }
+
+        return [
+            'step' => 'approved',
+            'by' => null,
+            'at' => null,
+            'note' => $byLeader ? 'Recorded by the Project Leader; sent straight to Finance' : 'No Project Leader approval on record.',
+        ];
+    }
+
+    /**
+     * Who did what on a verified expense, in order: earlier returns (with
+     * their reason), recorded and submitted, approved, verified.
+     */
+    private function expenseTrail(Expense $expense, array $people): array
+    {
+        return array_merge($this->returnSteps($people, 'Expense', $expense->id), [
+            ['step' => 'submitted', 'by' => $this->trailPerson($people, $expense->recorded_by, 'submitted'), 'at' => $expense->submitted_at?->toIso8601String()],
+            $this->approvalStep($people, $expense->pl_reviewed_by, $expense->pl_reviewed_at, $this->leadsProject($people, $expense->recorded_by)),
+            ['step' => 'verified', 'by' => $this->trailPerson($people, $expense->verified_by, 'verified'), 'at' => $expense->verified_at?->toIso8601String()],
+        ]);
+    }
+
+    /**
+     * Payroll detail for Transactions: period, number of personnel and the
+     * trail (prepared, approved, verified). Never the pay per person, so it
+     * is safe for every role that may open Transactions.
+     */
+    private function payrollTrail(array $entry, ?PayrollBatch $batch, array $people): array
+    {
+        if (! $batch) {
+            // Older payroll rows without a batch: only the verifier is known.
+            $verifier = $entry['verified_by'] ? ['id' => null, 'name' => $entry['verified_by'], 'role' => null] : null;
+
+            return [
+                'period' => $entry['period'] ?? null,
+                'people' => $entry['people'] ?? null,
+                'submitted_at' => null,
+                'pl_reviewed_by' => null,
+                'pl_reviewed_at' => null,
+                'trail' => [
+                    ['step' => 'submitted', 'by' => null, 'at' => null],
+                    $this->approvalStep($people, null, null, false),
+                    ['step' => 'verified', 'by' => $verifier, 'at' => $entry['verified_at']],
+                ],
+            ];
+        }
+
+        $submitter = $batch->submitted_by && (int) $batch->submitted_by !== (int) $batch->prepared_by
+            ? $this->trailPerson($people, $batch->submitted_by, 'submitted') : null;
+        $byLeader = $this->leadsProject($people, $batch->prepared_by) || $this->leadsProject($people, $batch->submitted_by);
+
+        return [
+            'period' => $batch->monthLabel(),
+            'people' => $entry['people'] ?? null,
+            'submitted_at' => $batch->submitted_at?->toIso8601String(),
+            'pl_reviewed_by' => $batch->plReviewedBy?->name,
+            'pl_reviewed_at' => $batch->pl_reviewed_at?->toIso8601String(),
+            'trail' => array_merge($this->returnSteps($people, 'PayrollBatch', $batch->id), [
+                ['step' => 'submitted', 'by' => $this->trailPerson($people, $batch->prepared_by, 'submitted'), 'submitted_by' => $submitter, 'at' => $batch->submitted_at?->toIso8601String()],
+                $this->approvalStep($people, $batch->pl_reviewed_by, $batch->pl_reviewed_at, $byLeader),
+                ['step' => 'verified', 'by' => $this->trailPerson($people, $batch->verified_by, 'verified'), 'at' => $batch->verified_at?->toIso8601String()],
+            ]),
+        ];
     }
 }

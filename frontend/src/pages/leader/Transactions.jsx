@@ -23,6 +23,7 @@ import { peso } from '../../components/money';
 import { NoReleaseHint, ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 import { formatDate } from '../../lib/datetime';
+import { detailFields, fundedBy, trailSteps, transactionEyebrow } from '../../lib/transactionDetails';
 
 const FILTERS = ['from', 'to', 'line_item', 'category', 'receipt'];
 
@@ -34,6 +35,12 @@ const FILTERS = ['from', 'to', 'line_item', 'category', 'receipt'];
  * "Missing receipt" (?receipt=missing) keeps only verified expenses without
  * a receipt: the Finance Overview's "Missing receipts" KPI opens it, and
  * Finance/Admin can ask for the receipt (Notify RA) from each row.
+ *
+ * A row's description opens its details: what it was for, payee, OR /
+ * voucher no., funding source, linked purchase request, and the approval
+ * trail (recorded and submitted, approved, verified, earlier returns with
+ * their reason), then its documents. Payroll shows the period, head count
+ * and the same trail, never pay per person.
  */
 export default function Transactions() {
   const picker = useAssignedProject();
@@ -64,6 +71,7 @@ export default function Transactions() {
 
   const rows = Array.isArray(result.data?.transactions) ? result.data.transactions : [];
   const meta = result.data?.meta;
+  const labels = result.data?.labels;
   const [lineItems, setLineItems] = useState([]);
   // Keep the last line-item options while a filtered page loads.
   const freshItems = result.data?.line_items;
@@ -174,7 +182,11 @@ export default function Transactions() {
                       <tr key={`${row.kind ?? 'expense'}-${row.id}`}>
                         <td>{formatDate(row.date)}</td>
                         <td>
-                          <div className="project-name">{row.kind === 'payroll' ? <><span className="ra-type">Payroll</span> {row.description}</> : row.description}</div>
+                          <div className="project-name">
+                            <button type="button" className="ld-link tx-open" onClick={() => setDocsFor(row)}>
+                              {row.kind === 'payroll' ? <><span className="ra-type">Payroll</span> {row.description}</> : row.description}
+                            </button>
+                          </div>
                           <div className="project-code">
                             {[row.payee, row.reference_no && `Ref. ${row.reference_no}`, row.verified_by && `Verified by ${row.verified_by}`].filter(Boolean).join(' · ')}
                           </div>
@@ -234,23 +246,43 @@ export default function Transactions() {
         <DetailModal
           titleId="tx-docs-title"
           title={docsFor.description}
-          eyebrow={`${docsFor.kind === 'payroll' ? 'Payroll' : 'Expense'} · ${formatDate(docsFor.date)}`}
+          eyebrow={transactionEyebrow(docsFor)}
           icon={docsFor.kind === 'payroll' ? '₱' : '▤'}
           chips={<ProgramPill value="Verified" />}
           amount={docsFor.amount}
-          amountCaption="Amount"
+          amountCaption={fundedBy(docsFor, labels) ? `Amount from ${fundedBy(docsFor, labels)}` : 'Total gross pay'}
           onClose={() => setDocsFor(null)}
         >
           <dl className="ld-fields">
-            <div><dt>Date</dt><dd>{formatDate(docsFor.date)}</dd></div>
-            <div><dt>Line item</dt><dd>{docsFor.line_item}{docsFor.category ? ` (${docsFor.category})` : ''}</dd></div>
-            <div><dt>Verified by</dt><dd>{docsFor.verified_by}</dd></div>
-            {docsFor.payee && <div><dt>Payee</dt><dd>{docsFor.payee}</dd></div>}
-            {docsFor.reference_no && <div><dt>Reference</dt><dd>{docsFor.reference_no}</dd></div>}
+            {detailFields(docsFor, labels).map(([label, value]) => (
+              <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+            ))}
           </dl>
+          <h3 className="ld-panel-sub">Approval trail</h3>
+          {trailSteps(docsFor).length === 0 ? (
+            <p className="ld-muted">No approval trail on record.</p>
+          ) : (
+            <ol className="tx-trail">
+              {trailSteps(docsFor).map((step) => (
+                <li key={step.key} className={`tx-trail-step is-${step.step}`}>
+                  <span className="tx-trail-icon" aria-hidden="true">{step.icon}</span>
+                  <div>
+                    {step.note ? (
+                      <div className="tx-trail-line">{step.note}</div>
+                    ) : (
+                      <div className="tx-trail-line"><b>{step.label}</b> {step.who} · <span className="tx-trail-when">{step.when}</span></div>
+                    )}
+                    {step.reason && <div className="tx-trail-reason">Reason: “{step.reason}”</div>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
           <h3 className="ld-panel-sub">Documents</h3>
           {docsFor.kind === 'payroll'
-            ? (docsFor.batch_id ? <DocumentList type="payroll" id={docsFor.batch_id} /> : <p className="ld-muted">No payroll files.</p>)
+            ? (readOnly
+              ? <p className="ld-muted">Payroll files are not shown to Researchers.</p>
+              : (docsFor.batch_id ? <DocumentList type="payroll" id={docsFor.batch_id} /> : <p className="ld-muted">No payroll files.</p>))
             : <DocumentList type="expense" id={docsFor.id} />}
         </DetailModal>
       )}

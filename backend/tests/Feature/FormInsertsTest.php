@@ -101,7 +101,7 @@ class FormInsertsTest extends TestCase
         $this->actingAs($this->assistant);
         $this->postJson("/api/projects/{$projectId}/expenses", [
             'lib_category_id' => $mooe, 'funding_source' => 'funder', 'description' => 'Laboratory reagents',
-            'amount' => '2,500.50', 'expense_date' => '2026-03-10', 'payee' => null, 'reference_no' => null, 'purchase_request_id' => null,
+            'amount' => '2,500.50', 'expense_date' => '2026-03-10', 'payee' => 'Campus Supply', 'reference_no' => null, 'purchase_request_id' => null,
         ])->assertCreated();
         $this->postJson("/api/projects/{$projectId}/purchase-requests", [
             'purpose' => 'Glassware', 'supplier' => null, 'funding_source' => 'funder',

@@ -83,6 +83,36 @@ export function defaultLineItemId(items, remembered = '') {
   return singleLineItemId(items) || remembered || '';
 }
 
+/** A new expense says what was paid for in at least this many characters (the server checks too). */
+export const DESCRIPTION_MIN = 10;
+export const DESCRIPTION_PLACEHOLDER = 'Electricity bill for the field station, November 2026';
+export const DESCRIPTION_HINT = 'Say what was paid for, where, and for which period.';
+export const REFERENCE_HINT = 'Official receipt or voucher number.';
+
+/**
+ * Error for the description, or ''. A new expense (`original` undefined)
+ * needs DESCRIPTION_MIN characters. An older record being edited is not
+ * checked again unless its description changes.
+ */
+export function descriptionError(text, original) {
+  const value = String(text ?? '').trim();
+  if (!value) return 'Describe what was paid for.';
+  if (original !== undefined && value === String(original ?? '').trim()) return '';
+  // Characters, not UTF-16 units (the server counts the same way).
+  if ([...value].length < DESCRIPTION_MIN) return `Describe what was paid for in at least ${DESCRIPTION_MIN} characters (what, where and for which period).`;
+  return '';
+}
+
+/**
+ * Error for the payee, or ''. Required for a new expense; an older record
+ * without one can still be edited, but a payee on record cannot be cleared.
+ */
+export function payeeError(text, original) {
+  if (String(text ?? '').trim()) return '';
+  const needed = original === undefined || String(original ?? '').trim() !== '';
+  return needed ? 'Enter the payee (who was paid).' : '';
+}
+
 function requestValues(request) {
   if (!request) return { lib_category_id: '', amount: '', payee: '', description: '' };
   return {

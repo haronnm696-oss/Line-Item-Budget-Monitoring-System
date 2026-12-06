@@ -109,19 +109,26 @@ class ExpenseController extends Controller
         return response()->json(['message' => 'Expense deleted.']);
     }
 
+    /**
+     * A new expense needs a payee and a description of at least
+     * ExpenseWorkflowService::DESCRIPTION_MIN characters. An edit ($partial)
+     * leaves older records as they are: the workflow checks only what
+     * changes, after its role checks (requireDetails()).
+     */
     private function validated(Request $request, Project $project, bool $partial = false): array
     {
         $required = $partial ? 'sometimes' : 'required';
+        $new = $partial ? [] : ['min:' . ExpenseWorkflowService::DESCRIPTION_MIN];
 
         return $request->validate([
             'lib_category_id' => [$required, 'integer', Rule::exists((new LibCategory())->getTable(), 'id')->where('project_id', $project->id)],
-            'description' => [$required, 'string', 'max:500'],
+            'description' => array_merge([$required, 'string'], $new, ['max:500']),
             'amount' => array_merge([$required, 'gt:0'], MoneyInput::RULES),
             // Funder by default; the implementing agency only on a line item with a counterpart.
             'funding_source' => ['sometimes', 'nullable', Rule::in(LibCategory::SOURCES)],
             'expense_date' => ['bail', $required, new DateInRange(), 'date'],
             'reference_no' => ['nullable', 'string', 'max:100'],
-            'payee' => ['nullable', 'string', 'max:255'],
+            'payee' => [$partial ? 'nullable' : 'required', 'string', 'max:255'],
             // An approved purchase request of this project that the expense fulfils.
             'purchase_request_id' => ['nullable', 'integer', Rule::exists((new PurchaseRequest())->getTable(), 'id')->where('project_id', $project->id)->whereNull('deleted_at')],
             // The request's items this expense pays (all on its line item); without it, every open item on that line item.
@@ -130,6 +137,8 @@ class ExpenseController extends Controller
         ], [
             'lib_category_id.exists' => 'Choose a line item of this project.',
             'purchase_request_id.exists' => 'Choose a purchase request of this project.',
+            'description.min' => ExpenseWorkflowService::DESCRIPTION_MESSAGE,
+            'payee.required' => ExpenseWorkflowService::PAYEE_MESSAGE,
         ]);
     }
 
