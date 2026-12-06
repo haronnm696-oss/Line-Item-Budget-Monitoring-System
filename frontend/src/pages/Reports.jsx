@@ -20,7 +20,6 @@ import {
   projectInfo, projectSignatoriesFrom, reportDocumentHtml, reportGeneratedText, reportNoteHtml, reportTableHtml,
 } from '../lib/reportTemplate';
 import { canSeePayrollRegister, reportDownloadOptions, reportTypesFor, showReportProjectField } from '../lib/reportDownloads';
-import { isReadOnlyRole } from '../lib/pageHead';
 import PageTitle from '../components/PageTitle';
 import { NO_ACTIVE_PROJECT_TEXT } from '../lib/leaderRule';
 import { myProjects, notAssignedText, pickProject, projectRoleFor } from '../lib/myProjects';
@@ -605,7 +604,7 @@ export default function Reports({ programMode = false, initialCode = '' }) {
       {!programMode && (
         <div className="pl-head">
           <div>
-            <PageTitle title="Reports" readOnly={isReadOnlyRole(roleCode)} />
+            <PageTitle title="Reports" />
             {!showProjectField && listRow && (
               <p className="program-sub">{`${listRow.title} · ${listRow.code}`}</p>
             )}

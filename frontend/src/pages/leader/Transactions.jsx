@@ -86,7 +86,7 @@ export default function Transactions() {
     <div className="ld-page">
       <div className="pl-head">
         <div>
-          <PageTitle title={transactionsTitle(roleCode)} readOnly={readOnly} />
+          <PageTitle title={transactionsTitle(roleCode)} />
           <ProjectLine picker={picker} />
           <ReleasedLine releases={funds.releases} />
         </div>

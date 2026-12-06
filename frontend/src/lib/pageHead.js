@@ -1,6 +1,6 @@
 // Page titles shared by several roles. Kept free of JSX for node:test.
 
-/** Researchers only read: their pages carry the "Read-only access" badge. */
+/** Researchers only read (e.g. Transactions hides payroll files from them). */
 export function isReadOnlyRole(roleCode) {
   return roleCode === 'RES';
 }

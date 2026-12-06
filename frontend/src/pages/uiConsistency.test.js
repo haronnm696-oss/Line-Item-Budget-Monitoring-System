@@ -195,7 +195,7 @@ test('every Overview page is titled "Overview" with the project line (Program Le
     const text = source(`pages/dashboards/${page}.jsx`);
     assert.match(text, /<h1 className="program-h1">Overview<\/h1>\s*<ProjectLine picker=\{picker\} project=\{data\?\.project \?\? picker\.project\} \/>/, page);
   }
-  assert.match(source('pages/dashboards/ResearcherDashboard.jsx'), /<PageTitle title="Overview" readOnly \/>\s*<ProjectLine picker=\{picker\} project=\{data\?\.project \?\? picker\.project\} \/>/);
+  assert.match(source('pages/dashboards/ResearcherDashboard.jsx'), /<PageTitle title="Overview" \/>\s*<ProjectLine picker=\{picker\} project=\{data\?\.project \?\? picker\.project\} \/>/);
 });
 
 test('muted second line under the subtitle: same style as the Project Leader\'s (pl-meta)', () => {

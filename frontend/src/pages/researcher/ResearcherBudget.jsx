@@ -25,7 +25,7 @@ export default function ResearcherBudget() {
     <div className="ld-page">
       <div className="pl-head">
         <div>
-          <PageTitle title="Budget" readOnly />
+          <PageTitle title="Budget" />
           <ProjectLine picker={picker} />
         </div>
       </div>
