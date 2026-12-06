@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
 const SUPPORT_EMAIL = (import.meta.env.VITE_SUPPORT_EMAIL || '').trim();
@@ -44,7 +44,7 @@ const FEATURES = [
   {
     icon: 'file',
     title: 'Funder-ready reports',
-    text: 'Export the funder’s official line-item budget form, plus ledgers and summaries, as PDF or CSV.',
+    text: 'Export the official line-item budget form (Form B) with the funder’s name and share, plus ledgers and summaries, as PDF or CSV.',
   },
 ];
 
@@ -63,20 +63,12 @@ const ROLES = [
   },
   {
     name: 'Finance/Admin Staff',
-    text: 'Verifies expenses and payroll against their documents and records PR, SAI and ALOBS numbers.',
+    text: 'Verifies expenses and payroll and records PR, SAI and ALOBS numbers.',
   },
   {
     name: 'Researcher',
     text: 'Views budgets and exports reports.',
   },
-];
-
-const FUNDERS = [
-  'Government agencies',
-  'Research councils',
-  'Local government units',
-  'Private organizations',
-  'International partners',
 ];
 
 function FeatureIcon({ name }) {
@@ -171,8 +163,37 @@ export default function Landing() {
     return () => document.documentElement.classList.remove('landing-scroll');
   }, []);
 
+  // Reveal sections on scroll. Content is hidden only under .landing-anim, which
+  // is added here, so without JS or with reduced motion everything stays visible.
+  const pageRef = useRef(null);
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page || typeof window.IntersectionObserver !== 'function') return undefined;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const observer = new window.IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            observer.unobserve(entry.target);
+          }
+        }
+      },
+      { threshold: 0.15, rootMargin: '0px 0px -40px 0px' },
+    );
+
+    page.classList.add('landing-anim');
+    page.querySelectorAll('[data-reveal]').forEach((el) => observer.observe(el));
+
+    return () => {
+      observer.disconnect();
+      page.classList.remove('landing-anim');
+    };
+  }, []);
+
   return (
-    <div className="landing-page">
+    <div className="landing-page" ref={pageRef}>
       <a className="landing-skip" href="#main">Skip to content</a>
 
       <header className="landing-hero">
@@ -186,8 +207,8 @@ export default function Landing() {
             <div className="landing-nav__right">
               <div className="landing-nav__links">
                 <a className="landing-nav__link" href="#features">Features</a>
-                <a className="landing-nav__link" href="#how">How it works</a>
                 <a className="landing-nav__link" href="#roles">Roles</a>
+                <a className="landing-nav__link" href="#how">How it works</a>
               </div>
               <Link to="/login" className="landing-pill landing-pill--outline landing-pill--sm">
                 Sign in
@@ -223,7 +244,7 @@ export default function Landing() {
                   <strong>₱7,198,376.00</strong>
                 </div>
                 <div className="landing-sample__tile">
-                  <span>Total disbursed</span>
+                  <span>Total spent</span>
                   <strong>₱3,951,310.00</strong>
                 </div>
                 <div className="landing-sample__tile">
@@ -256,8 +277,8 @@ export default function Landing() {
               </div>
 
               <div className="landing-sample__pills">
-                <span className="landing-status landing-status--healthy">1 Healthy</span>
-                <span className="landing-status landing-status--watch">1 Watch</span>
+                <span className="landing-status landing-status--healthy">2 On track</span>
+                <span className="landing-status landing-status--watch">1 Awaiting release</span>
                 <span className="landing-status landing-status--risk">1 At risk</span>
               </div>
             </aside>
@@ -266,34 +287,20 @@ export default function Landing() {
       </header>
 
       <main id="main">
-        <section id="how" className="landing-section landing-section--page">
-          <div className="landing-container">
-            <h2>How it works</h2>
-            <p className="landing-sub">
-              Accounts are reviewed before first use, so only authorized personnel can see
-              project funds.
-            </p>
-            <ol className="landing-steps">
-              {STEPS.map((step, index) => (
-                <li className="landing-step" key={step.title}>
-                  <span className="landing-step__number" aria-hidden="true">{index + 1}</span>
-                  <div>
-                    <h3>{step.title}</h3>
-                    <p>{step.text}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
         <section id="features" className="landing-section landing-section--alt">
           <div className="landing-container">
-            <h2>Everything a funded project needs</h2>
-            <p className="landing-sub">From the approved budget to the final report, in one system.</p>
+            <h2 data-reveal>Everything a funded project needs</h2>
+            <p className="landing-sub" data-reveal>
+              From the approved budget to the final report, in one system.
+            </p>
             <div className="landing-features">
-              {FEATURES.map((feature) => (
-                <article className="landing-feature" key={feature.title}>
+              {FEATURES.map((feature, index) => (
+                <article
+                  className="landing-feature"
+                  key={feature.title}
+                  data-reveal
+                  style={{ '--i': index }}
+                >
                   <span className="landing-feature__icon" aria-hidden="true">
                     <FeatureIcon name={feature.icon} />
                   </span>
@@ -307,13 +314,18 @@ export default function Landing() {
 
         <section id="roles" className="landing-section landing-section--page">
           <div className="landing-container">
-            <h2>Made for every role</h2>
-            <p className="landing-sub">
+            <h2 data-reveal>Made for every role</h2>
+            <p className="landing-sub" data-reveal>
               Each person lands on a dashboard built for their work and sees only what they need.
             </p>
             <div className="landing-roles">
-              {ROLES.map((role) => (
-                <article className="landing-role" key={role.name}>
+              {ROLES.map((role, index) => (
+                <article
+                  className="landing-role"
+                  key={role.name}
+                  data-reveal
+                  style={{ '--i': index }}
+                >
                   <h3>{role.name}</h3>
                   <p>{role.text}</p>
                 </article>
@@ -322,30 +334,29 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="landing-section landing-section--alt landing-funders">
+        <section id="how" className="landing-section landing-section--alt">
           <div className="landing-container">
-            <h2>Works with any funder</h2>
-            <p className="landing-sub">
-              Each funder gets its own report template, so exports match the format it expects.
+            <h2 data-reveal>How it works</h2>
+            <p className="landing-sub" data-reveal>
+              Accounts are reviewed before first use, so only authorized personnel can see
+              project funds.
             </p>
-            <div className="landing-funders__pills">
-              {FUNDERS.map((funder) => (
-                <span className="landing-funder-pill" key={funder}>{funder}</span>
+            <ol className="landing-steps">
+              {STEPS.map((step, index) => (
+                <li
+                  className="landing-step"
+                  key={step.title}
+                  data-reveal
+                  style={{ '--i': index }}
+                >
+                  <span className="landing-step__number" aria-hidden="true">{index + 1}</span>
+                  <div>
+                    <h3>{step.title}</h3>
+                    <p>{step.text}</p>
+                  </div>
+                </li>
               ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="landing-cta">
-          <div className="landing-container">
-            <h2>Ready to get started?</h2>
-            <p>Sign in, or request access and wait for the Program Leader’s approval.</p>
-            <div className="landing-cta__actions">
-              <Link to="/login" className="landing-pill landing-pill--light">Sign in</Link>
-              <Link to="/register" className="landing-pill landing-pill--outline">
-                Request access
-              </Link>
-            </div>
+            </ol>
           </div>
         </section>
       </main>
