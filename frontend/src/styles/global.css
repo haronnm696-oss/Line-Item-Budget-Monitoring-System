@@ -2530,7 +2530,6 @@ button.pp-menu-item{
   outline-offset:2px;
 }
 .landing-hero a:focus-visible,
-.landing-cta a:focus-visible,
 .landing-footer a:focus-visible{
   outline-color:rgba(250,247,242,.75);
 }
@@ -2808,8 +2807,7 @@ button.pp-menu-item{
 .landing-section--alt{
   background:var(--landing-alt);
 }
-.landing-section h2,
-.landing-cta h2{
+.landing-section h2{
   color:var(--brand);
   font-size:32px;
   font-weight:700;
@@ -2924,56 +2922,6 @@ button.pp-menu-item{
   font-size:14px;
   line-height:1.5;
 }
-.landing-funders{
-  padding:56px 0;
-}
-.landing-funders h2{
-  font-size:26px;
-}
-.landing-funders__pills{
-  display:flex;
-  flex-wrap:wrap;
-  gap:10px;
-  margin-top:20px;
-}
-.landing-funder-pill{
-  display:inline-flex;
-  align-items:center;
-  min-height:38px;
-  padding:8px 16px;
-  border:1px solid #D6CBBB;
-  border-radius:999px;
-  background:#fff;
-  color:var(--brand-ink);
-  font-size:14px;
-  font-weight:500;
-  line-height:1.2;
-}
-.landing-cta{
-  padding:64px 24px;
-  background:var(--brand);
-  color:var(--landing-on-brand);
-  text-align:center;
-}
-.landing-cta h2{
-  color:var(--landing-on-brand);
-}
-.landing-cta p{
-  max-width:620px;
-  margin:12px auto 0;
-  color:var(--landing-on-brand-muted);
-  font-size:16px;
-  line-height:1.6;
-}
-.landing-cta__actions{
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  flex-wrap:wrap;
-  gap:14px;
-  margin-top:28px;
-}
-
 /* Footer */
 .landing-footer{
   padding:36px 0;
@@ -3090,6 +3038,72 @@ button.pp-menu-item{
 @media (prefers-reduced-motion: no-preference){
   html.landing-scroll{
     scroll-behavior:smooth;
+  }
+}
+
+/* Landing motion: everything here runs only when the user allows motion.
+   Reveal targets are hidden only under .landing-anim, which Landing.jsx adds
+   when IntersectionObserver exists, so content never stays hidden. */
+@media (prefers-reduced-motion: no-preference){
+  @keyframes landing-fade-up{
+    from{opacity:0;transform:translateY(14px)}
+    to{opacity:1;transform:none}
+  }
+  @keyframes landing-card-in{
+    from{opacity:0;transform:translateY(16px) scale(.96)}
+    to{opacity:1;transform:none}
+  }
+  @keyframes landing-fill{
+    from{transform:scaleX(0)}
+    to{transform:scaleX(1)}
+  }
+  @keyframes landing-fade{
+    from{opacity:0}
+    to{opacity:1}
+  }
+
+  /* Hero */
+  .landing-hero .landing-eyebrow,
+  .landing-hero h1,
+  .landing-hero__lead,
+  .landing-actions{
+    animation:landing-fade-up .6s ease-out backwards;
+  }
+  .landing-hero h1{animation-delay:.08s}
+  .landing-hero__lead{animation-delay:.16s}
+  .landing-actions{animation-delay:.24s}
+  .landing-sample{
+    animation:landing-card-in .7s cubic-bezier(.2,.7,.2,1) .2s backwards;
+  }
+  .landing-sample__fill{
+    transform-origin:left center;
+    animation:landing-fill .9s cubic-bezier(.2,.7,.2,1) .7s backwards;
+  }
+  .landing-sample__pills .landing-status{
+    animation:landing-fade .4s ease-out 1.1s backwards;
+  }
+  .landing-sample__pills .landing-status:nth-child(2){animation-delay:1.2s}
+  .landing-sample__pills .landing-status:nth-child(3){animation-delay:1.3s}
+
+  /* Scroll reveal: a keyframe (not a transition) so the hover lift below still works. */
+  .landing-anim [data-reveal]{
+    opacity:0;
+  }
+  .landing-anim [data-reveal].is-visible{
+    opacity:1;
+    animation:landing-fade-up .55s ease-out backwards;
+    animation-delay:calc(var(--i, 0) * 70ms);
+  }
+
+  /* Hover lift */
+  .landing-feature,
+  .landing-role{
+    transition:transform .2s ease, box-shadow .2s ease;
+  }
+  .landing-feature:hover,
+  .landing-role:hover{
+    transform:translateY(-3px);
+    box-shadow:0 12px 28px -12px rgba(36,8,15,.22);
   }
 }
 
