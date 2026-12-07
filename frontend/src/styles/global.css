@@ -742,6 +742,13 @@ select.auth-input{padding-right:36px}
   grid-template-columns:1fr 1fr;
   gap:14px;
 }
+/* First · Middle · Last name (Create account); one column on mobile, below. */
+.signin-grid-3{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:14px;
+  align-items:start;
+}
 .signin-control__chevron{
   position:absolute;
   right:14px;
@@ -1022,7 +1029,8 @@ select.signin-input:disabled{
   }
 }
 @media (max-width: 599px){
-  .signin-grid-2{
+  .signin-grid-2,
+  .signin-grid-3{
     grid-template-columns:1fr;
   }
 }
@@ -1399,6 +1407,10 @@ select.signin-input:disabled{
 .profile-who{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;flex:1 1 0}
 .profile-who b{font-size:16px;color:var(--pg-ink);overflow-wrap:anywhere}
 .profile-who span{font-size:13px;color:var(--pg-muted);overflow-wrap:anywhere}
+.profile-names{margin-top:16px;padding-top:14px;border-top:1px solid var(--pg-border)}
+.profile-names .ld-hint{margin:10px 0 0}
+.profile-names-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width: 599px){.profile-names-list{grid-template-columns:1fr}}
 .profile-who em.profile-role{margin-top:4px;padding:2px 10px;border-radius:999px;background:rgba(111,29,42,.08);font-size:12px;font-style:normal;font-weight:600;color:var(--pg-brand)}
 .profile-links{display:flex;flex-wrap:wrap;align-items:center;column-gap:18px;margin-top:2px}
 /* Text links (44px tall tap target, no box). */
@@ -1627,6 +1639,8 @@ select.signin-input:disabled{
 .program-modal-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .program-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .program-form-grid .full{grid-column:1 / -1}
+/* First · Middle · Last name (Add user, Edit user): one row, one column on small screens. */
+.program-name-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
 .program-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;padding-top:14px;border-top:1px solid var(--pg-card-border)}
 .program-help{font-size:12px;color:var(--pg-muted);margin-top:4px}
 .program-checkbox{display:flex;align-items:flex-start;gap:8px;font-size:13px;color:var(--pg-ink)}
@@ -1658,6 +1672,7 @@ select.signin-input:disabled{
   .program-content{padding:18px 16px 40px;gap:16px}
   .program-kpis{grid-template-columns:1fr}
   .program-form-grid{grid-template-columns:1fr}
+  .program-name-row{grid-template-columns:1fr}
   .program-row{flex-wrap:wrap}
   .program-row-actions{width:100%;justify-content:flex-end}
   .program-card-head{flex-wrap:wrap}

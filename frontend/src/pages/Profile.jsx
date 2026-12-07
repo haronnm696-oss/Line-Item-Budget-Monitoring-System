@@ -329,6 +329,18 @@ export default function Profile() {
             </div>
           </div>
         )}
+
+        {/* Read-only: only the Program Leader changes names (Users and roles → Edit user). */}
+        {!image && (
+          <div className="profile-names">
+            <dl className="ld-fields profile-names-list" aria-label="Your name">
+              <div><dt>First name</dt><dd>{user?.first_name || '—'}</dd></div>
+              <div><dt>Middle name</dt><dd>{user?.middle_name || 'None'}</dd></div>
+              <div><dt>Last name</dt><dd>{user?.last_name || '—'}</dd></div>
+            </dl>
+            <p className="ld-hint">To change your name, ask the Program Leader.</p>
+          </div>
+        )}
       </section>
 
       <ChangePasswordCard user={user} onChanged={setNotice} />

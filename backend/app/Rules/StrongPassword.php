@@ -11,12 +11,15 @@ use Illuminate\Contracts\Validation\Rule;
 class StrongPassword implements Rule
 {
     private string $firstName;
+    private string $middleName;
     private string $lastName;
     private string $email;
 
-    public function __construct(?string $firstName = '', ?string $lastName = '', ?string $email = '')
+    /** $middleName is last so existing three-argument callers keep working. */
+    public function __construct(?string $firstName = '', ?string $lastName = '', ?string $email = '', ?string $middleName = '')
     {
         $this->firstName = trim((string) $firstName);
+        $this->middleName = trim((string) $middleName);
         $this->lastName = trim((string) $lastName);
         $this->email = trim((string) $email);
     }
@@ -52,6 +55,7 @@ class StrongPassword implements Rule
 
         $parts = [
             $this->firstName,
+            $this->middleName,
             $this->lastName,
             $this->firstName . $this->lastName,
             $this->firstName . ' ' . $this->lastName,

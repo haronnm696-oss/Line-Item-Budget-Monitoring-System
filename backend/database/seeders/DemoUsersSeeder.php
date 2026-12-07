@@ -30,8 +30,9 @@ class DemoUsersSeeder extends Seeder
         $accounts = [
             [
                 'first_name' => 'Rahana',
+                'middle_name' => 'Mangotara',
                 'last_name' => 'Bayabao',
-                'name' => 'Dr. Rahana Bayabao',
+                'title' => 'Dr.',
                 'email' => 'program.leader@gmail.com',
                 'employee_id' => 'MSU-05561',
                 'position' => 'Program Leader, OVCRE',
@@ -42,7 +43,7 @@ class DemoUsersSeeder extends Seeder
             [
                 'first_name' => 'Aminah',
                 'last_name' => 'Macarambon',
-                'name' => 'Dr. Aminah Macarambon',
+                'title' => 'Dr.',
                 'email' => 'project.leader@gmail.com',
                 'employee_id' => 'MSU-04182',
                 'position' => 'Project Leader, Urban Mobility',
@@ -52,8 +53,9 @@ class DemoUsersSeeder extends Seeder
             ],
             [
                 'first_name' => 'Sittie Ayesah',
+                'middle_name' => 'Pangarungan',
                 'last_name' => 'Alonto',
-                'name' => 'Dr. Sittie Ayesah Alonto',
+                'title' => 'Dr.',
                 'email' => 'project.leader2@gmail.com',
                 'employee_id' => 'MSU-04183',
                 'position' => 'Project Leader, Halal Goat Value Chain',
@@ -64,7 +66,7 @@ class DemoUsersSeeder extends Seeder
             [
                 'first_name' => 'Jamal',
                 'last_name' => 'Macaraya',
-                'name' => 'Engr. Jamal Macaraya',
+                'title' => 'Engr.',
                 'email' => 'project.leader3@gmail.com',
                 'employee_id' => 'MSU-04184',
                 'position' => 'Project Leader, Weaving Heritage Archive',
@@ -74,8 +76,9 @@ class DemoUsersSeeder extends Seeder
             ],
             [
                 'first_name' => 'Norhaya',
+                'middle_name' => 'Lucman',
                 'last_name' => 'Dimakaling',
-                'name' => 'Dr. Norhaya Dimakaling',
+                'title' => 'Dr.',
                 'email' => 'project.leader4@gmail.com',
                 'employee_id' => 'MSU-04185',
                 'position' => 'Project Leader, Community Nutrition',
@@ -86,7 +89,6 @@ class DemoUsersSeeder extends Seeder
             [
                 'first_name' => 'Norjannah',
                 'last_name' => 'Haron',
-                'name' => 'Norjannah Haron',
                 'email' => 'assistant@gmail.com',
                 'employee_id' => 'MSU-09214',
                 'position' => 'Research Assistant',
@@ -96,8 +98,8 @@ class DemoUsersSeeder extends Seeder
             ],
             [
                 'first_name' => 'Faisal',
+                'middle_name' => 'Abdullah',
                 'last_name' => 'Sarip',
-                'name' => 'Faisal Sarip',
                 'email' => 'finance@gmail.com',
                 'employee_id' => 'MSU-03327',
                 'position' => 'Finance/Admin Officer, OVCRE',
@@ -108,7 +110,6 @@ class DemoUsersSeeder extends Seeder
             [
                 'first_name' => 'Sittie',
                 'last_name' => 'Dimaporo',
-                'name' => 'Sittie Dimaporo',
                 'email' => 'researcher@gmail.com',
                 'employee_id' => 'MSU-11048',
                 'position' => 'Researcher',
@@ -128,8 +129,15 @@ class DemoUsersSeeder extends Seeder
                 ['email' => strtolower($account['email'])],
                 [
                     'first_name' => $account['first_name'],
+                    // Some demo accounts have a middle name, some do not.
+                    'middle_name' => $account['middle_name'] ?? null,
                     'last_name' => $account['last_name'],
-                    'name' => $account['name'],
+                    // "Dr. Rahana M. Bayabao": the optional title, then User::displayName().
+                    'name' => trim(($account['title'] ?? '') . ' ' . User::displayName(
+                        $account['first_name'],
+                        $account['middle_name'] ?? null,
+                        $account['last_name']
+                    )),
                     'employee_id' => $account['employee_id'],
                     'password' => Hash::make('password123'),
                     'position' => $account['position'],

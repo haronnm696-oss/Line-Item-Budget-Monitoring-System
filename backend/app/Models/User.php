@@ -50,14 +50,54 @@ class User extends Authenticatable
         return ['required', 'string', 'max:' . $max, 'regex:' . self::NAME_REGEX];
     }
 
-    /** Messages for nameRules(). */
+    /** Validation rules for an optional name (middle name): nameRules() but nullable. */
+    public static function optionalNameRules(int $max = 255): array
+    {
+        return ['nullable', 'string', 'max:' . $max, 'regex:' . self::NAME_REGEX];
+    }
+
+    /** Messages for nameRules() and optionalNameRules(). */
     public static function nameMessages(): array
     {
         return [
             'first_name.regex' => self::NAME_MESSAGE,
+            'middle_name.regex' => self::NAME_MESSAGE,
             'last_name.regex' => self::NAME_MESSAGE,
             'name.regex' => self::NAME_MESSAGE,
         ];
+    }
+
+    /**
+     * The one format for a person's full name (the `name` column, shown on
+     * every screen, report and signature line): "First M. Last", or
+     * "First Last" with no middle name. The initial is the middle name's
+     * first letter, uppercased: "De la Paz" gives "D.". Same as the frontend
+     * (lib/displayName.js).
+     */
+    public static function displayName(?string $first, ?string $middle, ?string $last): string
+    {
+        $initial = self::middleInitial($middle);
+
+        return trim(preg_replace('/\s+/u', ' ', implode(' ', array_filter(
+            [trim((string) $first), $initial, trim((string) $last)],
+            fn ($part) => $part !== ''
+        ))));
+    }
+
+    /** "D." for "De la Paz"; '' when blank or there is no letter. */
+    public static function middleInitial(?string $middle): string
+    {
+        if (! preg_match('/\pL/u', (string) $middle, $match)) {
+            return '';
+        }
+
+        return mb_strtoupper($match[0]) . '.';
+    }
+
+    /** "First M. Last" from this user's saved name parts. */
+    public function composedName(): string
+    {
+        return self::displayName($this->first_name, $this->middle_name, $this->last_name);
     }
 
     /**
@@ -89,7 +129,7 @@ class User extends Authenticatable
     }
 
     protected $fillable = [
-        'name', 'first_name', 'last_name', 'email', 'password', 'employee_id', 'contact_number', 'college', 'department', 'role_id',
+        'name', 'first_name', 'middle_name', 'last_name', 'email', 'password', 'employee_id', 'contact_number', 'college', 'department', 'role_id',
         'position', 'email_verified_at', 'is_active', 'registration_reviewed_by', 'registration_rejected_at',
         'registration_rejection_reason', 'last_login_at',
     ];

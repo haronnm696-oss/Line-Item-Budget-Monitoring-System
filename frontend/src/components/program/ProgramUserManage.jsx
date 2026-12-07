@@ -1,7 +1,18 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ACCOUNT_ROLE_OPTIONS, ALL_ACCOUNT_ROLE_OPTIONS } from '../../lib/roles';
-import { POSITION_MAX, contactNumberCounter, contactNumberError, isEmailFormat, nameError, positionError } from '../../lib/authValidation';
+import {
+  MIDDLE_NAME_HINT,
+  MIDDLE_NAME_MAX,
+  POSITION_MAX,
+  contactNumberCounter,
+  contactNumberError,
+  isEmailFormat,
+  middleNameError,
+  nameError,
+  positionError,
+} from '../../lib/authValidation';
+import { displayName, nameParts } from '../../lib/displayName';
 import ContactNumberInput from '../ContactNumberInput';
 import AcademicUnitFields from '../AcademicUnitFields';
 import ErrorSummary from '../ErrorSummary';
@@ -186,14 +197,20 @@ function Dialog({ title, labelId, busy, onClose, children }) {
 }
 
 /**
- * Edit details: name, email, position, college / unit (required, the same
- * rules as Create account) and contact number (optional). Opens with the
- * saved values, including the college, department or office name; the
- * employee ID is not edited here.
+ * Edit details: first, middle (optional) and last name, email, position,
+ * college / unit (required, the same rules as Create account) and contact
+ * number (optional). Opens with the saved values, including the college,
+ * department or office name; the employee ID is not edited here. The server
+ * builds the full name ("First M. Last") from the three name fields. An
+ * older account without saved name parts opens with its name split
+ * (lib/displayName.js nameParts).
  */
 export function EditDetailsDialog({ user, busy, onSave, onClose }) {
+  const [initialNames] = useState(() => nameParts(user));
   const [form, setForm] = useState({
-    name: user.name ?? '',
+    first_name: initialNames.first,
+    middle_name: initialNames.middle,
+    last_name: initialNames.last,
     position: user.position ?? '',
     email: user.email ?? '',
     contact_number: user.contact_number ?? '',
@@ -213,8 +230,12 @@ export function EditDetailsDialog({ user, busy, onSave, onClose }) {
     // applies only when it is changed. The server checks the same.
     const emailChanged = email !== String(user.email ?? '').trim().toLowerCase();
     // A saved name is kept while unchanged; a changed one must match.
-    const nameMessage = form.name.trim() ? nameError(form.name, { original: user.name ?? '' }) : 'Name is required.';
-    if (nameMessage) next.name = nameMessage;
+    const firstMessage = form.first_name.trim() ? nameError(form.first_name, { original: initialNames.first }) : 'First name is required.';
+    if (firstMessage) next.first_name = firstMessage;
+    const middleMessage = middleNameError(form.middle_name, { original: initialNames.middle });
+    if (middleMessage) next.middle_name = middleMessage;
+    const lastMessage = form.last_name.trim() ? nameError(form.last_name, { original: initialNames.last }) : 'Last name is required.';
+    if (lastMessage) next.last_name = lastMessage;
     if (!email) next.email = 'Email is required.';
     else if (emailChanged && !isEmailFormat(email)) next.email = 'Enter a valid email address.';
     const positionMessage = positionError(form.position);
@@ -239,7 +260,9 @@ export function EditDetailsDialog({ user, busy, onSave, onClose }) {
     event.preventDefault();
     if (busy || !problems.check()) return;
     onSave({
-      name: form.name.trim(),
+      first_name: form.first_name.trim(),
+      middle_name: form.middle_name.trim() || null,
+      last_name: form.last_name.trim(),
       position: form.position.trim(),
       email,
       contact_number: form.contact_number || null,
@@ -247,25 +270,38 @@ export function EditDetailsDialog({ user, busy, onSave, onClose }) {
     }, problems.fail);
   }
 
-  const textField = (key, label, type = 'text', autoComplete = undefined) => (
-    <FormField id={`pu-edit-${key}`} label={label} required error={errors[key]}>
-      <input
-        id={`pu-edit-${key}`}
-        className="program-input"
-        type={type}
-        value={form[key]}
-        autoComplete={autoComplete}
-        disabled={busy}
-        aria-invalid={Boolean(errors[key]) || undefined}
-        onChange={(event) => change(key, event.target.value)}
-      />
+  const textField = (key, label, type = 'text', autoComplete = undefined, extra = {}) => (
+    <FormField id={`pu-edit-${key}`} label={label} required={!extra.optional} optional={extra.optional} hint={extra.hint} error={errors[key]}>
+      {(a11y) => (
+        <input
+          {...a11y}
+          className="program-input"
+          type={type}
+          value={form[key]}
+          autoComplete={autoComplete}
+          placeholder={extra.placeholder}
+          maxLength={extra.maxLength}
+          disabled={busy}
+          onChange={(event) => change(key, event.target.value)}
+        />
+      )}
     </FormField>
   );
+
+  // The full name the server will save: "First M. Last".
+  const preview = displayName(form.first_name, form.middle_name, form.last_name);
 
   return (
     <Dialog title={`Edit details · ${user.name}`} labelId="pu-edit-title" busy={busy} onClose={onClose}>
       <form onSubmit={submit} noValidate className="pu-form">
-        {textField('name', 'Name', 'text', 'off')}
+        <div className="program-name-row">
+          {textField('first_name', 'First name', 'text', 'off', { placeholder: 'Juan' })}
+          {textField('middle_name', 'Middle name', 'text', 'off', {
+            optional: true, hint: MIDDLE_NAME_HINT, placeholder: 'Santos', maxLength: MIDDLE_NAME_MAX,
+          })}
+          {textField('last_name', 'Last name', 'text', 'off', { placeholder: 'Dela Cruz' })}
+        </div>
+        {preview && <div className="ld-hint" aria-live="polite">Shown as: <strong>{preview}</strong></div>}
         {textField('email', 'Email', 'email', 'off')}
         <FormField id="pu-edit-position" label="Position" required error={errors.position}>
           <input
@@ -311,7 +347,11 @@ export function EditDetailsDialog({ user, busy, onSave, onClose }) {
         {/* Until the list of units loads there is no college field to link to. */}
         <ErrorSummary
           errors={errorList([
-            ['name', 'pu-edit-name', 'Name'],
+            ['first_name', 'pu-edit-first_name', 'First name'],
+            ['middle_name', 'pu-edit-middle_name', 'Middle name'],
+            ['last_name', 'pu-edit-last_name', 'Last name'],
+            // The full name the server builds (on the first name field).
+            ['name', 'pu-edit-first_name', 'Name'],
             ['email', 'pu-edit-email', 'Email'],
             ['position', 'pu-edit-position', 'Position'],
             ...(unitForm ? [

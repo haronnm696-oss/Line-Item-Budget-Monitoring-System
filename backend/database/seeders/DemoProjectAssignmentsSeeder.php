@@ -50,10 +50,12 @@ class DemoProjectAssignmentsSeeder extends Seeder
 
     /** Same profiles as DemoUsersSeeder, used only when the account is missing. */
     private const LEADER_PROFILES = [
-        'project.leader@gmail.com' => ['Aminah', 'Macarambon', 'Dr. Aminah Macarambon', 'MSU-04182', 'Project Leader, Urban Mobility', 'College of Social Sciences and Humanities', 'Sociology'],
-        'project.leader2@gmail.com' => ['Sittie Ayesah', 'Alonto', 'Dr. Sittie Ayesah Alonto', 'MSU-04183', 'Project Leader, Halal Goat Value Chain', 'College of Business Administration and Accountancy', 'Management'],
-        'project.leader3@gmail.com' => ['Jamal', 'Macaraya', 'Engr. Jamal Macaraya', 'MSU-04184', 'Project Leader, Weaving Heritage Archive', 'College of Information and Computing Sciences', 'Information Sciences'],
-        'project.leader4@gmail.com' => ['Norhaya', 'Dimakaling', 'Dr. Norhaya Dimakaling', 'MSU-04185', 'Project Leader, Community Nutrition', 'College of Health Sciences', 'Nursing'],
+        // [first, middle (or null), last, title, employee ID, position, college, department]
+        // Same people as DemoUsersSeeder; name = title + User::displayName().
+        'project.leader@gmail.com' => ['Aminah', null, 'Macarambon', 'Dr.', 'MSU-04182', 'Project Leader, Urban Mobility', 'College of Social Sciences and Humanities', 'Sociology'],
+        'project.leader2@gmail.com' => ['Sittie Ayesah', 'Pangarungan', 'Alonto', 'Dr.', 'MSU-04183', 'Project Leader, Halal Goat Value Chain', 'College of Business Administration and Accountancy', 'Management'],
+        'project.leader3@gmail.com' => ['Jamal', null, 'Macaraya', 'Engr.', 'MSU-04184', 'Project Leader, Weaving Heritage Archive', 'College of Information and Computing Sciences', 'Information Sciences'],
+        'project.leader4@gmail.com' => ['Norhaya', 'Lucman', 'Dimakaling', 'Dr.', 'MSU-04185', 'Project Leader, Community Nutrition', 'College of Health Sciences', 'Nursing'],
     ];
 
     private bool $dryRun = false;
@@ -318,10 +320,12 @@ class DemoProjectAssignmentsSeeder extends Seeder
 
     private function createLeader(string $email, Role $role): User
     {
-        [$first, $last, $name, $employeeId, $position, $college, $department] = self::LEADER_PROFILES[$email];
+        [$first, $middle, $last, $title, $employeeId, $position, $college, $department] = self::LEADER_PROFILES[$email];
+        $name = trim($title . ' ' . User::displayName($first, $middle, $last));
 
         $user = User::firstOrCreate(['email' => $email], [
             'first_name' => $first,
+            'middle_name' => $middle,
             'last_name' => $last,
             'name' => $name,
             // Only reuse the demo employee ID if nobody else holds it.

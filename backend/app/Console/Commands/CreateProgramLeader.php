@@ -22,6 +22,7 @@ class CreateProgramLeader extends Command
 {
     protected $signature = 'lib:create-program-leader
         {--first-name= : First name}
+        {--middle-name= : Middle name (optional)}
         {--last-name= : Last name}
         {--email= : Email address used to sign in}
         {--position=Program Leader : Position shown on reports}';
@@ -44,6 +45,8 @@ class CreateProgramLeader extends Command
         }
 
         $firstName = trim((string) ($this->option('first-name') ?: $this->ask('First name')));
+        // Optional and never asked for: only the option sets it.
+        $middleName = trim((string) $this->option('middle-name')) ?: null;
         $lastName = trim((string) ($this->option('last-name') ?: $this->ask('Last name')));
         $email = strtolower(trim((string) ($this->option('email') ?: $this->ask('Email'))));
         $position = trim((string) $this->option('position')) ?: 'Program Leader';
@@ -53,6 +56,7 @@ class CreateProgramLeader extends Command
 
         $validator = Validator::make([
             'first_name' => $firstName,
+            'middle_name' => $middleName,
             'last_name' => $lastName,
             'email' => $email,
             'position' => $position,
@@ -60,10 +64,11 @@ class CreateProgramLeader extends Command
             'password_confirmation' => $confirmation,
         ], [
             'first_name' => User::nameRules(),
+            'middle_name' => User::optionalNameRules(100),
             'last_name' => User::nameRules(),
             'email' => ['required', 'email:rfc', 'max:255', 'unique:users,email'],
             'position' => ['required', 'string', 'max:255'],
-            'password' => ['required', 'string', 'confirmed', new StrongPassword($firstName, $lastName, $email)],
+            'password' => ['required', 'string', 'confirmed', new StrongPassword($firstName, $lastName, $email, $middleName)],
         ], User::nameMessages());
 
         if ($validator->fails()) {
@@ -74,17 +79,18 @@ class CreateProgramLeader extends Command
             return self::FAILURE;
         }
 
-        $user = DB::transaction(function () use ($role, $firstName, $lastName, $email, $position, $password) {
+        $user = DB::transaction(function () use ($role, $firstName, $middleName, $lastName, $email, $position, $password) {
             // Checked again inside the transaction in case two runs overlap.
             if ($this->activeProgramLeaderExists()) {
                 return null;
             }
 
             // The explicit entry below replaces the observer's generic one.
-            return AuditLogger::muted(function () use ($role, $firstName, $lastName, $email, $position, $password) {
+            return AuditLogger::muted(function () use ($role, $firstName, $middleName, $lastName, $email, $position, $password) {
                 $user = User::create([
-                    'name' => trim($firstName . ' ' . $lastName),
+                    'name' => User::displayName($firstName, $middleName, $lastName),
                     'first_name' => $firstName,
+                    'middle_name' => $middleName,
                     'last_name' => $lastName,
                     'email' => $email,
                     'password' => Hash::make($password),

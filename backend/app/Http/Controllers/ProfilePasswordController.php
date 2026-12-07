@@ -46,7 +46,7 @@ class ProfilePasswordController extends Controller
                 'required',
                 'string',
                 'confirmed',
-                new StrongPassword($user->first_name ?? '', $user->last_name ?? '', (string) $user->email),
+                new StrongPassword($user->first_name ?? '', $user->last_name ?? '', (string) $user->email, $user->middle_name ?? ''),
             ],
         ]);
 

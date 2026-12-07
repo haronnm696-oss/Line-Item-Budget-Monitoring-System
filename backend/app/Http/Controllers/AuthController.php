@@ -43,6 +43,10 @@ class AuthController extends Controller
         return [
             'id' => $user->id,
             'name' => $user->name,
+            // Name parts (Profile shows them); null on older accounts.
+            'first_name' => $user->first_name,
+            'middle_name' => $user->middle_name,
+            'last_name' => $user->last_name,
             'email' => $user->email,
             'employee_id' => $user->employee_id,
             'role' => $code,
@@ -124,6 +128,7 @@ class AuthController extends Controller
         // Validation errors never depend on whether the address is taken.
         $data = AcademicUnits::validateRequest($request, [
             'first_name' => User::nameRules(100),
+            'middle_name' => User::optionalNameRules(100),
             'last_name' => User::nameRules(100),
             'email' => ['required', 'email:rfc', 'max:255'],
             'password' => [
@@ -132,7 +137,8 @@ class AuthController extends Controller
                 new StrongPassword(
                     (string) $request->input('first_name'),
                     (string) $request->input('last_name'),
-                    (string) $request->input('email')
+                    (string) $request->input('email'),
+                    (string) $request->input('middle_name')
                 ),
             ],
             'contact_number' => User::contactNumberRules(required: true),
@@ -163,8 +169,10 @@ class AuthController extends Controller
         // Create account does not collect an employee ID; one sent anyway is
         // ignored. Public registration never assigns a role.
         $fields = [
-            'name' => trim($data['first_name'] . ' ' . $data['last_name']),
+            'name' => User::displayName($data['first_name'], $data['middle_name'] ?? null, $data['last_name']),
             'first_name' => $data['first_name'],
+            // Always set: a reopened (rejected) request without one clears the old one.
+            'middle_name' => $data['middle_name'] ?? null,
             'last_name' => $data['last_name'],
             'password' => Hash::make($data['password']),
             'contact_number' => $data['contact_number'] ?? null,
@@ -363,7 +371,8 @@ class AuthController extends Controller
                 new StrongPassword(
                     $user->first_name ?? '',
                     $user->last_name ?? '',
-                    $email
+                    $email,
+                    $user->middle_name ?? ''
                 ),
             ],
         ]);

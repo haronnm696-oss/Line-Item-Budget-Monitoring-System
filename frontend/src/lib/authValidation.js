@@ -78,6 +78,20 @@ export function nameError(value, { original } = {}) {
   return NAME_RE.test(text) ? '' : NAME_MESSAGE;
 }
 
+// Middle name: optional, same characters as a name, at most 100 characters
+// (User::optionalNameRules(100)).
+export const MIDDLE_NAME_MAX = 100;
+export const MIDDLE_NAME_HINT = 'Leave blank if you have none.';
+
+/** '' when blank or valid, else the message. */
+export function middleNameError(value, { original } = {}) {
+  const text = String(value ?? '').trim();
+  if (text.length > MIDDLE_NAME_MAX && !(original != null && text === String(original).trim())) {
+    return `Middle name must be ${MIDDLE_NAME_MAX} characters or fewer.`;
+  }
+  return nameError(text, { original });
+}
+
 // Job position (Create account, Add user, Edit details): 2-100 characters of
 // letters, numbers, spaces and . , - ' ( ) / & only ("R&D Officer"), never an
 // email address. Same rule and messages as the backend (User::positionRules).
@@ -105,13 +119,16 @@ export function isEmailFormat(value) {
   return EMAIL_FORMAT_RE.test(String(value || '').trim());
 }
 
-export function isPersonalPassword(password, firstName, lastName, email) {
+// True when the password does NOT contain the name or email (the rule is met).
+// The middle name is last so older four-argument callers keep working.
+export function isPersonalPassword(password, firstName, lastName, email, middleName) {
   const value = String(password || '').toLowerCase();
   if (!value) return false;
 
   const localPart = String(email || '').split('@')[0];
   const personalParts = [
     firstName,
+    middleName,
     lastName,
     `${firstName || ''}${lastName || ''}`,
     `${firstName || ''} ${lastName || ''}`,
@@ -124,7 +141,7 @@ export function isPersonalPassword(password, firstName, lastName, email) {
   return !personalParts.some((part) => value.includes(part));
 }
 
-export function passwordRules(password, firstName, lastName, email) {
+export function passwordRules(password, firstName, lastName, email, middleName) {
   const value = String(password || '');
 
   return [
@@ -134,7 +151,7 @@ export function passwordRules(password, firstName, lastName, email) {
     {
       key: 'personal',
       label: 'Not your name or email',
-      met: isPersonalPassword(value, firstName, lastName, email),
+      met: isPersonalPassword(value, firstName, lastName, email, middleName),
     },
   ];
 }
