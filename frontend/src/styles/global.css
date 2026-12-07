@@ -2199,12 +2199,18 @@ select.signin-input:disabled{
 }
 .pl-spend-row:first-child{border-top:none;padding-top:2px}
 .pl-spend-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
-.pl-spend-title{display:flex;align-items:baseline;gap:8px;min-width:0}
+/* Wraps so a long title takes its own line (one line, ellipsis) and code · funder drops below it */
+.pl-spend-title{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;row-gap:2px;min-width:0}
+.pl-spend-title .pl-project-link{min-width:0;max-width:100%}
 .pl-spend-title b{
+  display:block;
   font-size:13.5px;font-weight:650;letter-spacing:-.015em;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
-.pl-spend-title span{font-size:11px;color:var(--pg2-muted);white-space:nowrap}
+.pl-spend-title span{
+  font-size:11px;color:var(--pg2-muted);white-space:nowrap;
+  min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;
+}
 .pl-bar-line{display:grid;grid-template-columns:44px minmax(60px,1fr) 52px;align-items:center;gap:10px}
 .pl-bar-label{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--pg2-muted);font-weight:700}
 .pl-bar-line b{
