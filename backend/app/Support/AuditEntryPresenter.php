@@ -145,6 +145,7 @@ class AuditEntryPresenter
         'title' => 'Title',
         'name' => 'Name',
         'first_name' => 'First name',
+        'middle_name' => 'Middle name',
         'last_name' => 'Last name',
         'email' => 'Email',
         'employee_id' => 'Employee ID',
@@ -269,7 +270,7 @@ class AuditEntryPresenter
         ],
         'Liquidation' => ['title', 'project_tranche_id', 'amount', 'due_date', 'submitted_at', 'status', 'reviewed_by', 'remarks'],
         'User' => [
-            'name', 'first_name', 'last_name', 'email', 'employee_id', 'position', 'contact_number',
+            'name', 'first_name', 'middle_name', 'last_name', 'email', 'employee_id', 'position', 'contact_number',
             'college', 'department', 'role_id', 'role', 'is_active',
         ],
         'ProjectUser' => ['user_id', 'role_id', 'role'],

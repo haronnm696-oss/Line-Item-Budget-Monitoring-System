@@ -18,6 +18,9 @@ import {
   contactNumberError,
   isEmailFormat,
   mapRegisterFieldErrors,
+  MIDDLE_NAME_HINT,
+  MIDDLE_NAME_MAX,
+  middleNameError,
   nameError,
   passwordRules,
   positionError,
@@ -41,6 +44,7 @@ const SUCCESS_BRAND = {};
 
 const FIELD_IDS = {
   firstName: 'reg-first-name',
+  middleName: 'reg-middle-name',
   lastName: 'reg-last-name',
   email: 'reg-email',
   contactNumber: 'reg-contact',
@@ -57,6 +61,7 @@ const FIELD_NAMES = Object.keys(FIELD_IDS);
 // The error summary's lines, in the form's field order.
 const FIELD_LABELS = {
   firstName: 'First name',
+  middleName: 'Middle name',
   lastName: 'Last name',
   email: 'Email address',
   contactNumber: 'Contact number',
@@ -74,6 +79,7 @@ const SUMMARY_ROWS = [
 
 const SERVER_FIELD_MAP = {
   first_name: 'firstName',
+  middle_name: 'middleName',
   last_name: 'lastName',
   email: 'email',
   contact_number: 'contactNumber',
@@ -97,6 +103,9 @@ function fieldError(name, data, units) {
   switch (name) {
     case 'firstName':
       return value ? nameError(value) : 'Enter your first name.';
+    case 'middleName':
+      // Optional: blank is fine.
+      return middleNameError(value);
     case 'lastName':
       return value ? nameError(value) : 'Enter your last name.';
     case 'email':
@@ -108,7 +117,7 @@ function fieldError(name, data, units) {
       return positionError(value);
     case 'password': {
       if (!value) return 'Enter a password.';
-      const rules = passwordRules(data.password, data.firstName, data.lastName, data.email);
+      const rules = passwordRules(data.password, data.firstName, data.lastName, data.email, data.middleName);
       return rules.every((rule) => rule.met) ? '' : 'Your password must meet all four rules below.';
     }
     case 'confirmPassword':
@@ -134,6 +143,7 @@ export default function Register() {
 
   const [formData, setFormData] = useState({
     firstName: '',
+    middleName: '',
     lastName: '',
     email: '',
     contactNumber: '',
@@ -157,7 +167,7 @@ export default function Register() {
   const unitList = useAcademicUnits();
   const units = unitList.status === 'ready' ? unitList.data : null;
   const { showDepartment, showOffice, departments, officeLabel, officeMax } = unitFieldsFor(units, formData.college);
-  const rules = passwordRules(formData.password, formData.firstName, formData.lastName, formData.email);
+  const rules = passwordRules(formData.password, formData.firstName, formData.lastName, formData.email, formData.middleName);
   const showPasswordFeedback = formData.password.length > 0;
 
   function errorFor(name) {
@@ -229,6 +239,7 @@ export default function Register() {
     try {
       await signUp({
         first_name: formData.firstName.trim(),
+        middle_name: formData.middleName.trim(),
         last_name: formData.lastName.trim(),
         email: formData.email.trim(),
         password: formData.password,
@@ -297,7 +308,8 @@ export default function Register() {
 
       <form className="signin-form signin-form--register" onSubmit={handleRegister} noValidate>
         <AuthSection title="Personal">
-          <div className="signin-grid-2">
+          {/* First · Middle · Last in one row (one per line on mobile). */}
+          <div className="signin-grid-3">
             <AuthField
               id="reg-first-name"
               label="First name"
@@ -317,6 +329,30 @@ export default function Register() {
                 aria-invalid={Boolean(errorFor('firstName'))}
                 aria-describedby={describedBy('firstName', 'reg-first-name-error')}
                 required
+              />
+            </AuthField>
+
+            <AuthField
+              id="reg-middle-name"
+              label="Middle name"
+              icon="user"
+              error={errorFor('middleName')}
+              hint={MIDDLE_NAME_HINT}
+              hintId="reg-middle-name-hint"
+            >
+              <input
+                id="reg-middle-name"
+                className={inputClass('middleName')}
+                type="text"
+                name="middleName"
+                value={formData.middleName}
+                onChange={handleChange}
+                onBlur={handleBlur}
+                placeholder="Santos"
+                autoComplete="additional-name"
+                maxLength={MIDDLE_NAME_MAX}
+                aria-invalid={Boolean(errorFor('middleName'))}
+                aria-describedby={describedBy('middleName', 'reg-middle-name-error', ['reg-middle-name-hint'])}
               />
             </AuthField>
 
@@ -341,6 +377,9 @@ export default function Register() {
                 required
               />
             </AuthField>
+          </div>
+
+          <div className="signin-grid-2">
 
             <AuthField
               id="reg-email"

@@ -57,7 +57,11 @@ test('Create account, Add user and Edit details check the name before sending', 
   assert.match(register, /'Enter your first name\.'/);
   assert.equal(register.match(/return value \? nameError\(value\) :/g).length, 2);
   assert.match(read('../components/program/ProgramAddUserModal.jsx'), /for \(const key of \['first_name', 'last_name'\]\) \{\s*const message = nameError\(values\[key\]\);/);
-  assert.match(read('../components/program/ProgramUserManage.jsx'), /nameError\(form\.name, \{ original: user\.name \?\? '' \}\)/);
+  // Edit details: First / Middle / Last name, each kept while unchanged.
+  const manage = read('../components/program/ProgramUserManage.jsx');
+  assert.match(manage, /nameError\(form\.first_name, \{ original: initialNames\.first \}\)/);
+  assert.match(manage, /middleNameError\(form\.middle_name, \{ original: initialNames\.middle \}\)/);
+  assert.match(manage, /nameError\(form\.last_name, \{ original: initialNames\.last \}\)/);
 });
 
 test('position must be a 2-100 character job title, never an email (same rule as the server)', () => {

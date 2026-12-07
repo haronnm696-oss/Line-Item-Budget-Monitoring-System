@@ -263,8 +263,9 @@ class ProgramUserService
 
         $user = AuditLogger::transaction(function () use ($data, $role, $email, $employeeId, $actor) {
             $user = User::create([
-                'name' => trim($data['first_name'] . ' ' . $data['last_name']),
+                'name' => User::displayName($data['first_name'], $data['middle_name'] ?? null, $data['last_name']),
                 'first_name' => $data['first_name'],
+                'middle_name' => $data['middle_name'] ?? null,
                 'last_name' => $data['last_name'],
                 'email' => $email,
                 'employee_id' => $employeeId,
@@ -336,7 +337,9 @@ class ProgramUserService
             ->when($term !== '', function ($query) use ($term) {
                 $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term) . '%';
                 // Name or email; employee ID still matches for older accounts (not advertised).
+                // The full middle name matches too (`name` shows only its initial).
                 $query->where(fn ($w) => $w->where('name', 'like', $like)
+                    ->orWhere('middle_name', 'like', $like)
                     ->orWhere('email', 'like', strtolower($like))
                     ->orWhere('employee_id', 'like', $like));
             })
@@ -458,6 +461,11 @@ class ProgramUserService
         return [
             'id' => $user->id,
             'name' => $user->name,
+            // Edit user opens with the name parts filled in (null on older
+            // accounts: the form then splits `name`).
+            'first_name' => $user->first_name,
+            'middle_name' => $user->middle_name,
+            'last_name' => $user->last_name,
             'email' => $user->email,
             'employee_id' => $user->employee_id,
             'position' => $user->position,
@@ -513,7 +521,11 @@ class ProgramUserService
 
         $updated = AuditLogger::transaction(function () use ($user, $data, $actor, &$emailChange) {
             $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
-            $fields = ['name', 'position', 'email', 'contact_number', 'college', 'department'];
+            // Name parts only when sent (Edit user form); `name` is built from them.
+            $fields = ['name', 'first_name', 'middle_name', 'last_name', 'position', 'email', 'contact_number', 'college', 'department'];
+            if (array_key_exists('first_name', $data) || array_key_exists('last_name', $data)) {
+                $data['middle_name'] = $data['middle_name'] ?? null;
+            }
             $old = $locked->only($fields);
 
             $locked->update(array_intersect_key($data, array_flip($fields)));
@@ -1164,13 +1176,16 @@ class ProgramUserService
      * "verified" flag either: registration stamps email_verified_at
      * itself, so it proves nothing.
      */
-    public const PENDING_FIELDS = ['id', 'name', 'email', 'position', 'college', 'department', 'contact_number', 'created_at'];
+    public const PENDING_FIELDS = ['id', 'name', 'first_name', 'middle_name', 'last_name', 'email', 'position', 'college', 'department', 'contact_number', 'created_at'];
 
     protected function pendingPayload(User $user): array
     {
         return [
             'id' => $user->id,
             'name' => $user->name,
+            'first_name' => $user->first_name,
+            'middle_name' => $user->middle_name,
+            'last_name' => $user->last_name,
             'email' => $user->email,
             'position' => $user->position,
             'college' => $user->college,
@@ -1187,6 +1202,9 @@ class ProgramUserService
         return [
             'id' => $user->id,
             'name' => $user->name,
+            'first_name' => $user->first_name,
+            'middle_name' => $user->middle_name,
+            'last_name' => $user->last_name,
             'email' => $user->email,
             'employee_id' => $user->employee_id,
             'position' => $user->position,

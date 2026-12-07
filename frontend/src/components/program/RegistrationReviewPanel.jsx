@@ -199,6 +199,8 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
       onClose={onClose}
     >
       <dl className="ld-fields rr-fields">
+        {/* The title shows "First M. Last"; the full middle name is here. */}
+        <div><dt>Middle name</dt><dd>{user.middle_name || 'None'}</dd></div>
         <div>
           <dt>Email</dt>
           <dd className="rr-email">

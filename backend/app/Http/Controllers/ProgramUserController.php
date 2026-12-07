@@ -130,14 +130,34 @@ class ProgramUserController extends Controller
         // unchanged; a new or changed one must match.
         $contactChanged = $request->input('contact_number') !== (trim((string) $user->contact_number) ?: null);
 
-        // Same for the name: a saved one is kept while unchanged.
+        // The Edit user form sends First / Middle / Last name; `name` is then
+        // built from them (User::displayName). An older client sends `name`
+        // only, which is saved as typed.
+        $splitName = $request->has('first_name') || $request->has('last_name');
+        if ($splitName) {
+            $request->merge(['name' => User::displayName(
+                (string) $request->input('first_name'),
+                (string) $request->input('middle_name'),
+                (string) $request->input('last_name')
+            )]);
+        }
+
+        // Same for the name: a saved one is kept while unchanged (the name
+        // parts are checked only when the full name they make changes).
         $nameChanged = $request->input('name') !== trim((string) $user->name);
+        $partRules = fn (bool $required, int $max) => $nameChanged
+            ? ($required ? User::nameRules($max) : User::optionalNameRules($max))
+            : [$required ? 'required' : 'nullable', 'string', 'max:' . $max];
 
         // Position and college / unit: required, same rules as Create account.
         // College fields not sent: the saved ones are kept (an older client);
         // a saved pair not in the list is kept while unchanged (AcademicUnits::check).
         // Email uniqueness is case-insensitive: emails are stored lowercase.
-        $data = AcademicUnits::validateRequest($request, [
+        $data = AcademicUnits::validateRequest($request, ($splitName ? [
+            'first_name' => $partRules(true, 255),
+            'middle_name' => $partRules(false, 100),
+            'last_name' => $partRules(true, 255),
+        ] : []) + [
             'name' => $nameChanged ? User::nameRules() : ['required', 'string', 'max:255'],
             'position' => User::positionRules(),
             'email' => ['required', 'email:rfc', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
@@ -165,6 +185,7 @@ class ProgramUserController extends Controller
 
         $data = AcademicUnits::validateRequest($request, [
             'first_name' => User::nameRules(),
+            'middle_name' => User::optionalNameRules(100),
             'last_name' => User::nameRules(),
             'email' => [
                 'required', 'email:rfc', 'max:255',
@@ -332,6 +353,9 @@ class ProgramUserController extends Controller
         return [
             'id' => $user->id,
             'name' => $user->name,
+            'first_name' => $user->first_name,
+            'middle_name' => $user->middle_name,
+            'last_name' => $user->last_name,
             'email' => $user->email,
             'employee_id' => $user->employee_id,
             'position' => $user->position,

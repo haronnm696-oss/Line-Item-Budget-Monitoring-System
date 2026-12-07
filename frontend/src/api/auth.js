@@ -1,6 +1,7 @@
 import client from './client';
 import { ENDPOINTS } from './endpoints';
 import { ROLE_MAP, normalizeRole } from '../lib/roles';
+import { displayName } from '../lib/displayName';
 import {
   isValidLoginEmail,
   isEmailFormat,
@@ -93,11 +94,12 @@ export async function login(email, password, remember = false) {
   }
 }
 
-export async function register({ name: _name, email, password, first_name, last_name, employee_id, contact_number, college, department, office_name, position } = {}) {
+export async function register({ name: _name, email, password, first_name, middle_name, last_name, employee_id, contact_number, college, department, office_name, position } = {}) {
   const cleanEmail = normalizeEmail(email);
   const cleanFirstName = (first_name || '').trim();
+  const cleanMiddleName = (middle_name || '').trim();
   const cleanLastName = (last_name || '').trim();
-  const cleanName = [cleanFirstName, cleanLastName].filter(Boolean).join(' ').trim();
+  const cleanName = displayName(cleanFirstName, cleanMiddleName, cleanLastName);
 
   if (!cleanFirstName || !cleanLastName) {
     throw new Error('First and last name are required.');
@@ -139,6 +141,8 @@ export async function register({ name: _name, email, password, first_name, last_
     await client.get(ENDPOINTS.csrf); // prime the XSRF cookie for Sanctum SPA auth
     const res = await client.post(ENDPOINTS.register, {
       first_name: cleanFirstName,
+      // Optional: blank is sent as '' and saved as no middle name.
+      middle_name: cleanMiddleName,
       last_name: cleanLastName,
       email: cleanEmail,
       password,

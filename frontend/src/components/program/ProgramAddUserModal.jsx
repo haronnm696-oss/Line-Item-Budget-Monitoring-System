@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { contactNumberCounter, contactNumberError, isEmailFormat, nameError } from '../../lib/authValidation';
+import {
+  contactNumberCounter,
+  contactNumberError,
+  isEmailFormat,
+  MIDDLE_NAME_HINT,
+  MIDDLE_NAME_MAX,
+  middleNameError,
+  nameError,
+} from '../../lib/authValidation';
 import ContactNumberInput from '../ContactNumberInput';
 import AcademicUnitFields from '../AcademicUnitFields';
 import ErrorSummary from '../ErrorSummary';
@@ -19,6 +27,7 @@ const REQUIRED_MESSAGE = 'First name, last name, email, position and role are re
 export default function ProgramAddUserModal({ open, busy = false, onSave, onClose }) {
   const [form, setForm] = useState({
     firstName: '',
+    middleName: '',
     lastName: '',
     email: '',
     position: '',
@@ -35,6 +44,7 @@ export default function ProgramAddUserModal({ open, busy = false, onSave, onClos
   // Keys as the server names them, so its field errors land on the same fields.
   const values = {
     first_name: form.firstName,
+    middle_name: form.middleName,
     last_name: form.lastName,
     email: form.email,
     position: form.position,
@@ -54,6 +64,9 @@ export default function ProgramAddUserModal({ open, busy = false, onSave, onClos
       const message = nameError(values[key]);
       if (message) next[key] = message;
     }
+    // Optional: blank is fine.
+    const middle = middleNameError(values.middle_name);
+    if (middle) next.middle_name = middle;
     if (!next.email && !isEmailFormat(form.email.trim())) next.email = 'Enter a valid email address.';
     if (unitsReady) Object.assign(next, academicUnitErrors(form, units.data));
     else next.units = 'The list of colleges and units has not loaded yet.';
@@ -89,6 +102,7 @@ export default function ProgramAddUserModal({ open, busy = false, onSave, onClos
 
     onSave({
       first_name: form.firstName.trim(),
+      middle_name: form.middleName.trim() || null,
       last_name: form.lastName.trim(),
       email: form.email.trim().toLowerCase(),
       position: form.position.trim(),
@@ -111,15 +125,34 @@ export default function ProgramAddUserModal({ open, busy = false, onSave, onClos
 
         <form onSubmit={handleSubmit} noValidate>
           <div className="program-form-grid">
-            <div className="program-field">
-              <FormLabel htmlFor="pu-first" required>First name</FormLabel>
-              <input {...a11y('pu-first', 'first_name')} className="program-input" value={form.firstName} disabled={busy} onChange={(event) => setForm({ ...form, firstName: event.target.value })} placeholder="Juan" autoComplete="given-name" />
-              {ownError('pu-first', 'first_name')}
-            </div>
-            <div className="program-field">
-              <FormLabel htmlFor="pu-last" required>Last name</FormLabel>
-              <input {...a11y('pu-last', 'last_name')} className="program-input" value={form.lastName} disabled={busy} onChange={(event) => setForm({ ...form, lastName: event.target.value })} placeholder="Dela Cruz" autoComplete="family-name" />
-              {ownError('pu-last', 'last_name')}
+            <div className="program-name-row full">
+              <div className="program-field">
+                <FormLabel htmlFor="pu-first" required>First name</FormLabel>
+                <input {...a11y('pu-first', 'first_name')} className="program-input" value={form.firstName} disabled={busy} onChange={(event) => setForm({ ...form, firstName: event.target.value })} placeholder="Juan" autoComplete="given-name" />
+                {ownError('pu-first', 'first_name')}
+              </div>
+              <div className="program-field">
+                <FormLabel htmlFor="pu-middle" optional>Middle name</FormLabel>
+                <input
+                  id="pu-middle"
+                  className="program-input"
+                  value={form.middleName}
+                  disabled={busy}
+                  onChange={(event) => setForm({ ...form, middleName: event.target.value })}
+                  placeholder="Santos"
+                  autoComplete="additional-name"
+                  maxLength={MIDDLE_NAME_MAX}
+                  aria-invalid={Boolean(errors.middle_name) || undefined}
+                  aria-describedby={errors.middle_name ? 'pu-middle-error pu-middle-hint' : 'pu-middle-hint'}
+                />
+                <div className="ld-hint" id="pu-middle-hint">{MIDDLE_NAME_HINT}</div>
+                {ownError('pu-middle', 'middle_name')}
+              </div>
+              <div className="program-field">
+                <FormLabel htmlFor="pu-last" required>Last name</FormLabel>
+                <input {...a11y('pu-last', 'last_name')} className="program-input" value={form.lastName} disabled={busy} onChange={(event) => setForm({ ...form, lastName: event.target.value })} placeholder="Dela Cruz" autoComplete="family-name" />
+                {ownError('pu-last', 'last_name')}
+              </div>
             </div>
             <div className="program-field">
               <FormLabel htmlFor="pu-email" required>Email address</FormLabel>
@@ -171,6 +204,7 @@ export default function ProgramAddUserModal({ open, busy = false, onSave, onClos
           <ErrorSummary
             errors={errorList([
               ['first_name', 'pu-first', 'First name'],
+              ['middle_name', 'pu-middle', 'Middle name'],
               ['last_name', 'pu-last', 'Last name'],
               ['email', 'pu-email', 'Email address'],
               ['position', 'pu-position', 'Position'],
