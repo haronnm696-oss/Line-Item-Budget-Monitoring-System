@@ -287,7 +287,7 @@ export default function ProgramLeaderDashboard() {
                   <li className="pl-spend-row" key={project.id}>
                     <div className="pl-spend-main">
                       <div className="pl-spend-title">
-                        <Link className="pl-project-link" to={`/program-projects/${project.id}`}><b>{project.title}</b></Link>
+                        <Link className="pl-project-link" to={`/program-projects/${project.id}`} title={project.title}><b>{project.title}</b></Link>
                         <span>{project.code}{project.funder ? ` · ${project.funder}` : ''}</span>
                       </div>
                       <div className="pl-bar-line">
