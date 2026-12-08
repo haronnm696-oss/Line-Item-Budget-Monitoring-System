@@ -1563,7 +1563,9 @@ select.signin-input:disabled{
 .program-bar-month{font-size:13px;color:var(--pg-ink)}
 .program-footnote{font-size:12px;color:var(--pg-muted);margin-top:10px}
 
-.program-scroll{overflow-x:auto}
+/* position:relative keeps absolutely positioned children (e.g. .pa-sr-only
+   header labels) inside the scroll box, so a wide table never widens the page. */
+.program-scroll{overflow-x:auto;position:relative}
 .program-table{width:100%;border-collapse:collapse}
 .program-table th{
   font-size:12px;font-weight:600;color:var(--pg-muted);text-align:left;
@@ -2461,6 +2463,36 @@ button.pp-menu-item{
 .pd-head{min-width:0}
 .pd-pills{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}
 .pd-reason{font-size:13px;color:var(--pg2-muted)}
+.pd-runs{font-size:13px;font-weight:600;color:var(--pg2-ink)}
+/* Project page tabs (components/program/DetailTabs.jsx). Segmented: grey
+   rounded box, the chosen tab white with a thin border. Underline: text
+   tabs with a maroon line under the chosen one. Both wrap on narrow
+   screens, so no label is ever cut off. */
+.pd-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:12px;background:var(--pg2-track)}
+.pd-tab{
+  display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;
+  border:1px solid transparent;border-radius:9px;background:none;
+  font:inherit;font-size:13.5px;font-weight:650;color:var(--pg2-muted);cursor:pointer;white-space:nowrap;
+}
+.pd-tab:hover{color:var(--pg2-ink)}
+.pd-tab:focus-visible{outline:2px solid var(--pg2-brand);outline-offset:2px}
+.pd-tabs .pd-tab.is-active{background:#fff;border-color:var(--line-strong);color:var(--pg2-ink);box-shadow:0 1px 2px rgba(34,29,26,.06)}
+.pd-tab-count{
+  display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;
+  border-radius:999px;background:rgba(34,29,26,.09);color:var(--pg2-ink);
+  font-size:11.5px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;
+}
+.pd-tab.is-active .pd-tab-count{background:var(--pg2-brand);color:#fff}
+.pd-subtabs{display:flex;flex-wrap:wrap;gap:0 22px;border-bottom:1px solid var(--pg2-border)}
+.pd-subtabs .pd-tab{padding:0 2px;border:0;border-bottom:2px solid transparent;border-radius:0;margin-bottom:-1px}
+.pd-subtabs .pd-tab.is-active{color:var(--pg2-brand);border-bottom-color:var(--pg2-brand)}
+.pd-tab-panel{display:flex;flex-direction:column;gap:16px;min-width:0}
+.pd-tab-panel[hidden]{display:none}
+.pd-tab-panel:focus-visible{outline:2px solid var(--pg2-brand);outline-offset:4px;border-radius:4px}
+@media (max-width: 640px){
+  .pd-tab{padding:0 10px;font-size:13px}
+  .pd-subtabs{gap:0 16px}
+}
 .pd-agreement{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--pg2-muted, var(--muted))}
 .program-shell .pd-kpi-value{font-size:24px}
 .pd-table{min-width:640px}
@@ -4440,15 +4472,9 @@ button.pp-menu-item{
   .li-seg-option + .li-seg-option{border-left:0;border-top:1px solid var(--pg-border)}
 }
 
-/* Project status card (ProjectStatusCard): timeline, closeout checklist, actions. */
-.pst-timeline{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:0;min-width:0}
-.pst-step{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 140px;padding:10px 16px 10px 18px;border-left:2px solid var(--pg-border)}
-.pst-step::before{content:"";position:absolute;left:-6px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--pg-brand)}
-.pst-step.is-superseded::before{background:var(--pg-border)}
-.pst-step-label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--pg-muted)}
-.pst-step-date{font-size:14px;font-weight:600;color:#2A2222}
-.pst-step.is-superseded .pst-step-date{color:var(--pg-muted);font-weight:400}
-.pst-step-note{font-size:12px;color:var(--pg-muted);overflow-wrap:anywhere}
+/* Project page header lifecycle notes (ProjectLifecycleMenu's LifecycleNotes):
+   termination reason, closeout checklist. */
+.pd-lifecycle-notes{max-width:680px}
 .pst-reason{margin:12px 0 0;overflow-wrap:anywhere}
 .pst-checks{margin-top:14px;border-top:1px solid var(--pg-border);padding-top:12px}
 .pst-checks-title{font-size:13px;font-weight:650;color:#2A2222;margin-bottom:8px}
@@ -4460,15 +4486,7 @@ button.pp-menu-item{
 .pst-checklist li.is-ok .pst-check-mark{background:var(--pg-healthy-bg);color:var(--pg-healthy)}
 .pst-checklist li.is-missing .pst-check-mark{background:#FBE9E7;color:var(--pg-risk)}
 .pst-check-detail{font-size:12px;color:var(--pg-muted);overflow-wrap:anywhere}
-.pst-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px}
-.pst-actions .program-btn{min-height:44px}
-.pst-complete-hint{flex-basis:100%;margin:0}
 .project-line-status{flex:none}
-@media (max-width: 600px){
-  .pst-timeline{flex-direction:column}
-  .pst-step{flex-basis:auto}
-  .pst-actions .program-btn{flex:1 1 100%}
-}
 
 /* Form errors (lib/formErrors, components/ErrorSummary.jsx). The attribute is
    repeated so these win over the page and focus rules above. */

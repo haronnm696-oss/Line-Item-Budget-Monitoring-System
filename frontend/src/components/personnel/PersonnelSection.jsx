@@ -4,6 +4,7 @@ import { apiUrl, fieldErrors } from '../../api/leader';
 import client from '../../api/client';
 import { performWrite } from '../../lib/apiResult';
 import { useApiData } from '../../lib/useApiData';
+import { useReportCount } from '../../lib/useReportCount';
 import { formatDate } from '../../lib/datetime';
 import { periodText, specialOrderLabel, specialOrderPreview, validatePersonnel } from '../../lib/personnel';
 import { honorariumPreview, monthlyRate, otherPersonnelTotal, psLineItemDetails, startPersonnelForm, withLineItem } from '../../lib/personnelDialog';
@@ -34,19 +35,21 @@ import { menuOptions, personnelActions } from '../../lib/projectRowActions';
  * `teamCount` (project page): with no Team yet, the member picker says to
  * add the person to the Team first. `formB` (Program Leader's project page,
  * optional): the PS line items' monthly rate and funder share for the dialog.
+ * `onCount` (optional): told the number of personnel once loaded.
  */
-export default function PersonnelSection({ projectId, teamCount, formB = null }) {
+export default function PersonnelSection({ projectId, teamCount, formB = null, onCount = null }) {
   const list = useApiData(projectId ? ENDPOINTS.personnel(projectId) : null);
   const [dialog, setDialog] = useState(null); // { kind: 'form' | 'remove' | 'order', record?, url? }
   const [notice, setNotice] = useState('');
   const [previewing, setPreviewing] = useState(null); // a record whose Special Order is shown
+  const data = list.data;
+  const records = Array.isArray(data?.personnel) ? data.personnel : [];
+  useReportCount(onCount, list.status === 'ready' ? records.length : null);
 
   // Not allowed for this role: the section is not shown at all.
   if (list.status === 'error' && list.error?.status === 403) return null;
 
-  const data = list.data;
   const access = data?.access;
-  const records = Array.isArray(data?.personnel) ? data.personnel : [];
   const full = access === 'edit' || access === 'view';
   const editable = access === 'edit';
 

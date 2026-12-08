@@ -21,6 +21,7 @@ import { academicUnitErrors, academicUnitPayload, unitFormFromUser } from '../..
 import { errorList, invalidProps } from '../../lib/formErrors';
 import { useAcademicUnits } from '../../lib/useAcademicUnits';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
+import { projectTabPath } from '../../lib/projectDetailTabs';
 
 /**
  * "Manage" menu for one person: a real menu button (aria-haspopup="menu",
@@ -672,7 +673,7 @@ function AssignmentRow({ user, assignment, programWide, onFix, onRemove, onDone 
 
       {!programWide && !removing && (
         <div className="pu-asg-pay">
-          <Link className="au-link" to={`/program-projects/${assignment.project_id}#personnel-title`}>
+          <Link className="au-link" to={projectTabPath(assignment.project_id, 'team', 'personnel')}>
             Pay and Special Order: Personnel on the project page
           </Link>
         </div>

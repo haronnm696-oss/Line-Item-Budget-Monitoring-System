@@ -4,6 +4,7 @@ import { apiUrl, fieldErrors } from '../../api/leader';
 import client from '../../api/client';
 import { performWrite } from '../../lib/apiResult';
 import { useApiData } from '../../lib/useApiData';
+import { useReportCount } from '../../lib/useReportCount';
 import { formatDate } from '../../lib/datetime';
 import { PROJECT_DOCUMENT_TYPES } from '../../lib/projectAgreement';
 import { Dialog, Field, RemoveDialog } from '../program/ProjectSetup';
@@ -31,16 +32,18 @@ const TYPE_LABEL = Object.fromEntries(PROJECT_DOCUMENT_TYPES);
  *   download  Project Leader, Finance/Admin, Researcher, Research Assistant:
  *             preview and download
  */
-export default function ProjectDocumentsSection({ projectId }) {
+export default function ProjectDocumentsSection({ projectId, onCount = null }) {
   const list = useApiData(projectId ? ENDPOINTS.projectSetupDocuments(projectId) : null);
   const [dialog, setDialog] = useState(null); // { kind: 'upload' } | { kind: 'remove', doc, url }
   const [preview, setPreview] = useState(null);
   const [notice, setNotice] = useState('');
+  const documents = Array.isArray(list.data?.documents) ? list.data.documents : [];
+  // `onCount` (optional, project page tab badge): the number of documents once loaded.
+  useReportCount(onCount, list.status === 'ready' ? documents.length : null);
 
   if (list.status === 'error' && list.error?.status === 403) return null;
 
   const access = list.data?.access;
-  const documents = Array.isArray(list.data?.documents) ? list.data.documents : [];
   const manage = access === 'manage';
   const canDownload = access === 'manage' || access === 'download';
 
