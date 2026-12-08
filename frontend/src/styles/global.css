@@ -3320,7 +3320,6 @@ button.pp-menu-item{
 }
 .pa-audit-link:hover{text-decoration:underline;text-underline-offset:2px}
 .pa-audit-link:focus-visible{outline:3px solid rgba(111,29,42,.4);outline-offset:2px;border-radius:4px}
-.pa-more{display:flex;justify-content:center;padding-top:14px;border-top:1px solid #F1ECE4}
 @media (max-width: 720px){
   .pa-decided-row{flex-direction:column;gap:6px}
 }
@@ -3512,6 +3511,33 @@ button.pp-menu-item{
 .au-reason{margin-top:2px}
 .au-foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-top:14px;border-top:1px solid #F1ECE4;margin-top:6px}
 .au-count{font-size:13px;color:#4A4040}
+/* Program Leader audit log is paged: the page scrolls, not the card (wide tables still scroll sideways). */
+.au-scroll.is-paged{max-height:none;overflow-x:auto;overflow-y:visible}
+
+/* Numbered pagination (components/common/Pagination.jsx): the bottom of a list's card. */
+.pg-foot{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin-top:6px;padding-top:14px;border-top:1px solid #F1ECE4}
+.pg-count{font-size:13px;color:#4A4040;font-variant-numeric:tabular-nums}
+.pg-nav{display:flex;align-items:center;gap:6px;min-width:0}
+.pg-pages{display:flex;align-items:center;gap:6px;list-style:none;margin:0;padding:0}
+.pg-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;padding:0 12px;
+  border:1px solid var(--pg-border);border-radius:10px;background:#fff;
+  font:inherit;font-size:13.5px;font-weight:650;color:var(--pg-ink);font-variant-numeric:tabular-nums;cursor:pointer;
+}
+.pg-btn:hover:not(:disabled):not(.is-current){border-color:var(--pg-brand);color:var(--pg-brand)}
+.pg-btn.is-current{background:var(--pg-brand);border-color:var(--pg-brand);color:#fff;cursor:default}
+.pg-btn:disabled{opacity:.45;cursor:not-allowed}
+.pg-btn:focus-visible{outline:2px solid var(--pg-brand);outline-offset:2px}
+.pg-gap{min-width:20px;text-align:center;color:var(--pg-muted)}
+.pg-compact{display:none;font-size:13px;font-weight:650;color:var(--pg-ink);white-space:nowrap}
+/* While another page loads, the current rows stay (dimmed) so nothing jumps. */
+.pg-stale{opacity:.55;transition:opacity .15s ease}
+@media (max-width: 640px){
+  .pg-foot{flex-direction:column;align-items:stretch}
+  .pg-nav{justify-content:space-between}
+  .pg-pages{display:none}
+  .pg-compact{display:inline}
+}
 .au-tz{margin:12px 0 0;font-size:12px;color:#6B5F5F}
 .program-shell .program-table tr.pu-highlight td{background:#FBF3DF}
 .program-shell .program-table tr.pu-highlight td:first-child{box-shadow:inset 3px 0 0 #6F1D2A}

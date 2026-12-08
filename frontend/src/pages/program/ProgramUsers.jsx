@@ -32,6 +32,8 @@ import {
 } from '../../components/program/ProgramUserManage';
 import { formatDate } from '../../lib/datetime';
 import { ALL_ACCOUNT_ROLE_OPTIONS } from '../../lib/roles';
+import Pagination from '../../components/common/Pagination';
+import { PAGE_SIZE, readPage, resetPage, withPage } from '../../lib/pagination';
 
 const FILTERS = ['q', 'role', 'project', 'status', 'user'];
 
@@ -93,7 +95,11 @@ function Assignments({ user, onFix, fixing }) {
 export default function ProgramUsers() {
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = Object.fromEntries(FILTERS.map((key) => [key, searchParams.get(key) ?? '']));
-  const requestKey = FILTERS.map((key) => filters[key]).join('|');
+  const filterKey = FILTERS.map((key) => filters[key]).join('|');
+  // ?page= (15 accounts a page). With ?user= and no page, the server opens that person's page.
+  const pageParam = searchParams.has('page') ? String(readPage(searchParams)) : '';
+  const requestKey = `${filterKey}|${pageParam}`;
+  const listTop = useRef(null);
   const hasFilters = ['q', 'role', 'project', 'status', 'user'].some((key) => filters[key] !== '');
 
   // ---- pending registrations: each card opens the Review panel (?review=<id>)
@@ -113,7 +119,6 @@ export default function ProgramUsers() {
   // Project Leaders leading more than one active project (flagged, never changed automatically).
   const [leaderConflicts, setLeaderConflicts] = useState([]);
   const [reloadToken, setReloadToken] = useState(0);
-  const [moreBusy, setMoreBusy] = useState(false);
   const controllerRef = useRef(null);
 
   // ---- dialogs
@@ -156,11 +161,15 @@ export default function ProgramUsers() {
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
-    const params = Object.fromEntries(requestKey.split('|').map((value, index) => [FILTERS[index], value]));
+    const parts = requestKey.split('|');
+    const pageValue = parts.pop();
+    const params = Object.fromEntries(parts.map((value, index) => [FILTERS[index], value]));
+    // No page with ?user=: the server returns the page that contains that person.
+    const pageNumber = pageValue || (params.user ? '' : '1');
     try {
-      const data = await fetchProgramUsers({ ...params, page: 1 }, { signal: controller.signal });
+      const data = await fetchProgramUsers({ ...params, page: pageNumber, per_page: PAGE_SIZE }, { signal: controller.signal });
       if (controllerRef.current !== controller) return;
-      setResult({ key: requestKey, users: data.users ?? [], meta: data.meta ?? {} });
+      setResult({ key: requestKey, filterKey: parts.join('|'), users: data.users ?? [], meta: data.meta ?? {} });
       setLeaderConflicts(Array.isArray(data.leader_conflicts) ? data.leader_conflicts : []);
       setOptions({
         roles: data.roles ?? [],
@@ -189,7 +198,7 @@ export default function ProgramUsers() {
     const term = searchText.trim();
     if (term === filters.q) return undefined;
     const timer = window.setTimeout(() => {
-      const next = new URLSearchParams(window.location.search);
+      const next = resetPage(new URLSearchParams(window.location.search));
       if (term) next.set('q', term);
       else next.delete('q');
       next.delete('user');
@@ -199,8 +208,8 @@ export default function ProgramUsers() {
   }, [searchText, filters.q, setSearchParams]);
 
   function setFilter(key, value) {
-    // Start from the live URL so two quick changes both stick.
-    const next = new URLSearchParams(window.location.search);
+    // Start from the live URL so two quick changes both stick; a filter change starts at page 1.
+    const next = resetPage(new URLSearchParams(window.location.search));
     if (value) next.set(key, value);
     else next.delete(key);
     if (key !== 'user') next.delete('user');
@@ -208,26 +217,15 @@ export default function ProgramUsers() {
   }
 
   function clearFilters() {
-    const next = new URLSearchParams(window.location.search);
+    const next = resetPage(new URLSearchParams(window.location.search));
     FILTERS.forEach((key) => next.delete(key));
     setSearchText('');
     setSearchParams(next, { replace: true });
   }
 
-  async function loadMore() {
-    if (!result || moreBusy) return;
-    setMoreBusy(true);
-    const key = result.key;
-    try {
-      const data = await fetchProgramUsers({ ...filters, page: (result.meta.page ?? 1) + 1 });
-      setResult((current) => (current && current.key === key
-        ? { ...current, users: [...current.users, ...(data.users ?? [])], meta: data.meta ?? current.meta }
-        : current));
-    } catch (error) {
-      showToast(messageFor(error, 'Unable to load more accounts.'));
-    } finally {
-      setMoreBusy(false);
-    }
+  // A page is a history entry, so Back returns to the previous page.
+  function changePage(next) {
+    setSearchParams(withPage(window.location.search, next));
   }
 
   const refresh = () => setReloadToken((value) => value + 1);
@@ -341,11 +339,24 @@ export default function ProgramUsers() {
 
   const current = result?.key === requestKey ? result : null;
   const error = failure?.key === requestKey ? failure.message : '';
-  const loading = !current && !error;
-  const users = current?.users ?? [];
-  const total = current?.meta?.total ?? 0;
+  // Another page of the same filters is loading: keep showing this one (dimmed).
+  const shown = current ?? (!error && result?.filterKey === filterKey ? result : null);
+  const paging = !current && Boolean(shown);
+  const loading = !shown && !error;
+  const users = shown?.users ?? [];
+  const total = shown?.meta?.total ?? 0;
+  const lastPage = shown?.meta?.last_page ?? 1;
+  // The server says which page it returned (with ?user= it picks that person's page).
+  const page = shown?.meta?.page ?? readPage(searchParams);
   const highlightUserId = filters.user;
   const highlightMissing = highlightUserId !== '' && current && current.meta.focus_found === false;
+
+  // Past the last page (e.g. accounts left the filter): show the last page.
+  useEffect(() => {
+    if (current && total > 0 && pageParam !== '' && Number(pageParam) > lastPage) {
+      setSearchParams(withPage(window.location.search, lastPage), { replace: true });
+    }
+  }, [current, total, pageParam, lastPage, setSearchParams]);
 
   // ?user= scrolls to and highlights that person once the list has loaded.
   useEffect(() => {
@@ -518,7 +529,7 @@ export default function ProgramUsers() {
         </div>
       )}
 
-      <section className="program-card" aria-busy={loading} aria-label="Accounts">
+      <section ref={listTop} className="program-card" aria-busy={loading || paging} aria-label="Accounts">
         {highlightMissing && (
           <div className="program-banner info" role="status">
             The person you opened does not match these filters, or is not an approved account (for example, a rejected registration).
@@ -534,7 +545,7 @@ export default function ProgramUsers() {
           </div>
         ) : (
           <>
-            <div className="program-scroll">
+            <div className={`program-scroll${paging ? ' pg-stale' : ''}`}>
               <table className="program-table pu-table">
                 <thead>
                   <tr>
@@ -586,14 +597,16 @@ export default function ProgramUsers() {
                 </tbody>
               </table>
             </div>
-            <div className="au-foot">
-              <span className="au-count" aria-live="polite">Showing {users.length} of {total} accounts</span>
-              {current.meta.has_more && (
-                <button type="button" className="program-btn" onClick={loadMore} disabled={moreBusy}>
-                  {moreBusy ? 'Loading…' : 'Load more'}
-                </button>
-              )}
-            </div>
+            <Pagination
+              page={Math.min(page, lastPage)}
+              lastPage={lastPage}
+              total={total}
+              perPage={PAGE_SIZE}
+              noun="accounts"
+              busy={paging}
+              scrollTarget={listTop}
+              onChange={changePage}
+            />
           </>
         )}
       </section>

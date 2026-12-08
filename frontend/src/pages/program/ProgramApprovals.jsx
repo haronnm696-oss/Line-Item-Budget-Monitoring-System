@@ -8,6 +8,8 @@ import ApprovalPanel from '../../components/program/ApprovalPanel';
 import { peso } from '../../components/money';
 import { formatDate } from '../../lib/datetime';
 import { ALL_TYPES, approvalListError, typeOptions } from '../../lib/approvalFilters';
+import Pagination from '../../components/common/Pagination';
+import { PAGE_SIZE, clampPage, lastPageOf, pageSlice, readPage, resetPage, withPage } from '../../lib/pagination';
 
 const TABS = [
   ['pending', 'Pending'],
@@ -22,8 +24,6 @@ const EMPTY = {
   returned: 'No returned requests.',
   withdrawn: 'No withdrawn requests.',
 };
-
-const PAGE_SIZE = 20;
 
 const TYPE_PILL = {
   disbursement: 'Fund release',
@@ -79,8 +79,6 @@ function DecidedRow({ approval, onOpen, showProject }) {
   );
 }
 
-// The parent renders this with a key built from the tab and filters, so a
-// change remounts it and visibleCount starts again at PAGE_SIZE.
 // Placeholder rows built from the real row classes so they take the same
 // height as the rows they stand in for.
 function ListSkeleton({ status }) {
@@ -130,27 +128,16 @@ function ListSkeleton({ status }) {
   );
 }
 
-function DecidedList({ approvals, onOpen, showProject }) {
-  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-
+/** One page of a decided tab; `pagination` is the card's footer. */
+function DecidedList({ approvals, onOpen, showProject, listRef, pagination }) {
   return (
-    <section className="program-card">
+    <section ref={listRef} className="program-card">
       <ul className="pa-decided-list">
-        {approvals.slice(0, visibleCount).map((approval) => (
+        {approvals.map((approval) => (
           <DecidedRow key={approval.id} approval={approval} onOpen={onOpen} showProject={showProject} />
         ))}
       </ul>
-      {approvals.length > visibleCount && (
-        <div className="pa-more">
-          <button
-            type="button"
-            className="program-btn"
-            onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
-          >
-            Load more
-          </button>
-        </div>
-      )}
+      {pagination}
     </section>
   );
 }
@@ -170,6 +157,9 @@ export default function ProgramApprovals() {
   const project = searchParams.get('project') ?? '';
   const funder = searchParams.get('funder') ?? '';
   const hasFilters = type !== 'all' || project !== '' || funder !== '';
+  // ?page= (15 requests a page). The list arrives whole, so pages are cut here.
+  const page = readPage(searchParams);
+  const listTop = useRef(null);
 
   // Each response is stored with the tab + filter combination it was
   // requested for, so rows from another tab can never render here.
@@ -181,8 +171,9 @@ export default function ProgramApprovals() {
   // ?open=ID shows the review panel; Approve / Return live only there.
   const openId = /^\d+$/.test(searchParams.get('open') ?? '') ? Number(searchParams.get('open')) : null;
 
+  // Tab and filter changes: back to page 1.
   function updateQuery(changes) {
-    const next = new URLSearchParams(searchParams);
+    const next = resetPage(new URLSearchParams(searchParams));
     next.delete('status');
     if (!next.has('tab') && status !== 'pending') next.set('tab', status);
     Object.entries(changes).forEach(([key, value]) => {
@@ -263,6 +254,29 @@ export default function ProgramApprovals() {
   const approvals = isCurrent && Array.isArray(payload?.approvals)
     ? payload.approvals.filter((approval) => approval.status === status)
     : [];
+  const lastPage = lastPageOf(approvals.length);
+  const shownPage = clampPage(page, lastPage);
+  const pageRows = pageSlice(approvals, shownPage);
+
+  // Past the last page (e.g. the last request on it was just decided): show the last page.
+  useEffect(() => {
+    if (isCurrent && approvals.length > 0 && page > lastPage) {
+      setSearchParams(withPage(window.location.search, lastPage), { replace: true });
+    }
+  }, [isCurrent, approvals.length, page, lastPage, setSearchParams]);
+
+  // A page is a history entry, so Back returns to the previous page.
+  const pagination = (
+    <Pagination
+      page={shownPage}
+      lastPage={lastPage}
+      total={approvals.length}
+      perPage={PAGE_SIZE}
+      noun="requests"
+      scrollTarget={listTop}
+      onChange={(next) => setSearchParams(withPage(window.location.search, next))}
+    />
+  );
 
   const emptyState = (
     <section className="program-card pa-empty">
@@ -379,8 +393,8 @@ export default function ProgramApprovals() {
       ) : error ? null : approvals.length === 0 ? (
         emptyState
       ) : status === 'pending' ? (
-        <section className="program-card">
-          {approvals.map((approval) => {
+        <section ref={listTop} className="program-card">
+          {pageRows.map((approval) => {
             const isOwn = Number(approval.requested_by_id) === Number(user?.id);
 
             return (
@@ -425,10 +439,10 @@ export default function ProgramApprovals() {
               </div>
             );
           })}
+          {pagination}
         </section>
       ) : (
-        // Keyed so "Load more" resets to 20 rows when the tab or filters change.
-        <DecidedList key={`${status}|${type}|${project}|${funder}`} approvals={approvals} onOpen={openPanel} showProject={!project} />
+        <DecidedList approvals={pageRows} onOpen={openPanel} showProject={!project} listRef={listTop} pagination={pagination} />
       )}
 
       <ApprovalPanel key={openId ?? 'closed'} approvalId={openId} onClose={closePanel} onDecided={handleDecided} />

@@ -20,13 +20,15 @@ const TONE_ICON = { success: '✓', danger: '✕', neutral: '•' };
  *   project: { code?: string|null, title: string, href?: string|null } | null,
  *   details: import('react').ReactNode | null,
  * }>} props.rows
+ * @param {boolean} [props.paged] The list is one page of a paged list: no
+ *   scrolling inside the card (the page scrolls), only sideways when wide.
  */
-export default function AuditLogList({ rows, label = 'Audit entries' }) {
+export default function AuditLogList({ rows, label = 'Audit entries', paged = false }) {
   const [openId, setOpenId] = useState(null);
   const baseId = useId();
 
   return (
-    <div className="au-scroll">
+    <div className={`au-scroll${paged ? ' is-paged' : ''}`}>
       <table className="program-table au-table" aria-label={label}>
         <colgroup>
           <col className="au-col-time" />

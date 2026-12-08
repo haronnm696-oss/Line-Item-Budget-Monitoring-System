@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Support\AuditEntryPresenter;
 use App\Support\AuditSearch;
+use App\Support\Paging;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -20,8 +21,7 @@ use Illuminate\Http\Request;
  */
 class ProgramAuditController extends Controller
 {
-    public const PER_PAGE = 50;
-
+    /** Optional ?per_page= (5–100, default 15): see App\Support\Paging. */
     public function index(Request $request)
     {
         $data = $request->validate([
@@ -32,6 +32,7 @@ class ProgramAuditController extends Controller
             'from' => ['bail', 'nullable', new DateInRange(), 'date_format:Y-m-d'],
             'to' => ['bail', 'nullable', new DateInRange(), 'date_format:Y-m-d', 'after_or_equal:from'],
             'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => Paging::rules(),
         ]);
 
         $query = AuditTrail::query()
@@ -53,19 +54,16 @@ class ProgramAuditController extends Controller
 
         $total = (clone $query)->count();
         $page = (int) ($data['page'] ?? 1);
+        $perPage = Paging::perPage($data['per_page'] ?? null);
         $entries = $query
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->forPage($page, self::PER_PAGE)
+            ->forPage($page, $perPage)
             ->get();
 
         return response()->json([
             'entries' => (new AuditEntryPresenter())->present($entries),
-            'meta' => [
-                'total' => $total,
-                'page' => $page,
-                'per_page' => self::PER_PAGE,
-                'has_more' => $page * self::PER_PAGE < $total,
+            'meta' => Paging::meta($total, $page, $perPage) + [
                 'timezone' => AuditEntryPresenter::TIMEZONE,
             ],
             'options' => $this->options(),

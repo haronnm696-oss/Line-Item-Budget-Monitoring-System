@@ -13,6 +13,7 @@ use App\Notifications\AccountRejectedNotification;
 use App\Notifications\AccountSetupNotification;
 use App\Notifications\EmailChangedNotification;
 use App\Notifications\ProgramLeaderTransferredNotification;
+use App\Support\Paging;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -317,15 +318,14 @@ class ProgramUserService
         return $this->setupEmailSent;
     }
 
-    public const PER_PAGE = 25;
-
     /**
      * One row per person (approved accounts only), filtered and paged on the
-     * server. Relations are eager-loaded, so a page costs a fixed number of
-     * queries. With ?user= on the first page, the page is extended until it
-     * contains that person so the list can scroll to them.
+     * server (?per_page=, see App\Support\Paging). Relations are eager-loaded,
+     * so a page costs a fixed number of queries. With ?user= and no ?page=,
+     * the page that contains that person is returned (meta.page says which),
+     * so the list can highlight them.
      *
-     * @param array{q?: ?string, role?: ?string, project?: ?int, status?: ?string, user?: ?int, page?: ?int} $filters
+     * @param array{q?: ?string, role?: ?string, project?: ?int, status?: ?string, user?: ?int, page?: ?int, per_page?: ?int} $filters
      */
     public function directory(array $filters, User $actor): array
     {
@@ -352,17 +352,17 @@ class ProgramUserService
             ->when($status === 'inactive', fn ($query) => $query->where('is_active', false));
 
         $total = (clone $query)->count();
+        $perPage = Paging::perPage($filters['per_page'] ?? null);
         $page = max(1, (int) ($filters['page'] ?? 1));
-        $offset = ($page - 1) * self::PER_PAGE;
-        $limit = self::PER_PAGE;
         $focusFound = null;
 
         if (! empty($filters['user'])) {
             $ids = (clone $query)->orderBy('name')->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id);
             $index = $ids->search((int) $filters['user'], true);
             $focusFound = $index !== false;
-            if ($focusFound && $page === 1) {
-                $limit = (int) (ceil(($index + 1) / self::PER_PAGE) * self::PER_PAGE);
+            // No page asked for: open the page that contains the person.
+            if ($focusFound && empty($filters['page'])) {
+                $page = intdiv($index, $perPage) + 1;
             }
         }
 
@@ -372,19 +372,14 @@ class ProgramUserService
             ->with(['primaryRole', 'projectUsers.project', 'projectUsers.role'])
             ->orderBy('name')
             ->orderBy('id')
-            ->skip($offset)
-            ->take($limit)
+            ->forPage($page, $perPage)
             ->get();
 
         return [
             'users' => $users->map(fn (User $user) => $this->directoryRow($user, $actor, $activeLeaders))->values()->all(),
             // Project Leaders leading more than one active project (older data, never fixed automatically).
             'leader_conflicts' => ProjectLeaderRule::conflicts(),
-            'meta' => [
-                'total' => $total,
-                'page' => (int) (($offset + $limit) / self::PER_PAGE),
-                'per_page' => self::PER_PAGE,
-                'has_more' => $offset + $users->count() < $total,
+            'meta' => Paging::meta($total, $page, $perPage) + [
                 'status' => $status,
                 'focus_found' => $focusFound,
             ],

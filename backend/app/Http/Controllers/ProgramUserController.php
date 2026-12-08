@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\AvatarStorage;
 use App\Services\ProgramUserService;
 use App\Support\AcademicUnits;
+use App\Support\Paging;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -90,7 +91,7 @@ class ProgramUserController extends Controller
 
     /**
      * One row per person. Filters: q (name or email; employee ID also matches older accounts), role, project,
-     * status (active by default, inactive, all), user (focus), page.
+     * status (active by default, inactive, all), user (focus), page, per_page (5–100, default 15).
      */
     public function index(Request $request)
     {
@@ -101,6 +102,7 @@ class ProgramUserController extends Controller
             'status' => ['nullable', Rule::in(['active', 'inactive', 'all'])],
             'user' => ['nullable', 'integer'],
             'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => Paging::rules(),
         ]);
 
         $directory = $this->users->directory($data, $request->user());
