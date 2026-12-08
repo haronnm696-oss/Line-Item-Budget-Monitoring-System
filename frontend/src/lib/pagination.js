@@ -1,11 +1,12 @@
 /*
  * Numbered pagination for the Program Leader's lists (Audit log, Approvals,
- * Users and roles): 15 rows a page, the page in the URL (?page=2, page 1 has
+ * Users and roles): PAGE_SIZE rows a page, the page in the URL (?page=2, page 1 has
  * no parameter), back to page 1 whenever a filter or the search changes.
  * The component is components/common/Pagination.jsx.
  */
 
-export const PAGE_SIZE = 15;
+// The one place the page size is set (the server's default, Paging::DEFAULT_PER_PAGE, matches).
+export const PAGE_SIZE = 10;
 
 /** The page number in a query string: a whole number ≥ 1, else 1. */
 export function readPage(search) {

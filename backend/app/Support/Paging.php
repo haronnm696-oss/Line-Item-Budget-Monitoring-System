@@ -4,13 +4,13 @@ namespace App\Support;
 
 /**
  * Page size and page meta for the Program Leader's numbered lists (Audit log,
- * Users and roles). `per_page` is optional: 15 by default, kept between 5 and
+ * Users and roles). `per_page` is optional: 10 by default, kept between 5 and
  * 100 (a value outside that range is clamped, not refused, so no caller
  * breaks). The meta keeps `has_more` for callers that still read it.
  */
 class Paging
 {
-    public const DEFAULT_PER_PAGE = 15;
+    public const DEFAULT_PER_PAGE = 10;
     public const MIN_PER_PAGE = 5;
     public const MAX_PER_PAGE = 100;
 

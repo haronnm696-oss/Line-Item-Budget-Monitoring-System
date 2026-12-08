@@ -91,7 +91,7 @@ class ProgramUserController extends Controller
 
     /**
      * One row per person. Filters: q (name or email; employee ID also matches older accounts), role, project,
-     * status (active by default, inactive, all), user (focus), page, per_page (5–100, default 15).
+     * status (active by default, inactive, all), user (focus), page, per_page (5–100, default Paging::DEFAULT_PER_PAGE).
      */
     public function index(Request $request)
     {

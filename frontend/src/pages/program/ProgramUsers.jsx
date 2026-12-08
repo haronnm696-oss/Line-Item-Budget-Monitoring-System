@@ -96,7 +96,7 @@ export default function ProgramUsers() {
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = Object.fromEntries(FILTERS.map((key) => [key, searchParams.get(key) ?? '']));
   const filterKey = FILTERS.map((key) => filters[key]).join('|');
-  // ?page= (15 accounts a page). With ?user= and no page, the server opens that person's page.
+  // ?page= (PAGE_SIZE accounts a page). With ?user= and no page, the server opens that person's page.
   const pageParam = searchParams.has('page') ? String(readPage(searchParams)) : '';
   const requestKey = `${filterKey}|${pageParam}`;
   const listTop = useRef(null);

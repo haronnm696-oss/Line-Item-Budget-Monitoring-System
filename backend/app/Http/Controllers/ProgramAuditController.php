@@ -21,7 +21,7 @@ use Illuminate\Http\Request;
  */
 class ProgramAuditController extends Controller
 {
-    /** Optional ?per_page= (5–100, default 15): see App\Support\Paging. */
+    /** Optional ?per_page= (5–100, default Paging::DEFAULT_PER_PAGE): see App\Support\Paging. */
     public function index(Request $request)
     {
         $data = $request->validate([
