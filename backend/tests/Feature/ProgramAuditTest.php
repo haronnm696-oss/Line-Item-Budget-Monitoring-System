@@ -306,7 +306,7 @@ class ProgramAuditTest extends TestCase
         $this->assertContains(['value' => 'rejected', 'label' => 'Rejected'], $options['actions']);
     }
 
-    public function test_pages_of_fifty_newest_first_with_a_total(): void
+    public function test_pages_of_fifteen_newest_first_with_a_total_and_last_page(): void
     {
         foreach (range(1, 60) as $i) {
             Carbon::setTestNow(Carbon::parse('2026-11-01 00:00:00')->addMinutes($i));
@@ -314,15 +314,58 @@ class ProgramAuditTest extends TestCase
         }
 
         $first = $this->feed();
-        $this->assertCount(50, $first['entries']);
+        $this->assertCount(15, $first['entries']);
         $this->assertSame(60, $first['meta']['total']);
+        $this->assertSame(1, $first['meta']['page']);
+        $this->assertSame(15, $first['meta']['per_page']);
+        $this->assertSame(4, $first['meta']['last_page']);
         $this->assertTrue($first['meta']['has_more']);
         $this->assertSame('New 60', $first['entries'][0]['changes'][0]['new']);
 
-        $second = $this->feed(['page' => 2]);
-        $this->assertCount(10, $second['entries']);
-        $this->assertFalse($second['meta']['has_more']);
-        $this->assertSame('New 1', $second['entries'][9]['changes'][0]['new']);
+        $last = $this->feed(['page' => 4]);
+        $this->assertCount(15, $last['entries']);
+        $this->assertFalse($last['meta']['has_more']);
+        $this->assertSame('New 1', $last['entries'][14]['changes'][0]['new']);
+
+        // Past the last page: no entries, and last_page says where to go.
+        $past = $this->feed(['page' => 9]);
+        $this->assertSame([], $past['entries']);
+        $this->assertSame(4, $past['meta']['last_page']);
+    }
+
+    public function test_per_page_is_optional_and_kept_between_5_and_100(): void
+    {
+        foreach (range(1, 120) as $i) {
+            Carbon::setTestNow(Carbon::parse('2026-11-01 00:00:00')->addMinutes($i));
+            AuditTrail::record($this->leader, 'updated', $this->project, ['title' => "Old {$i}"], ['title' => "New {$i}"]);
+        }
+
+        $twenty = $this->feed(['per_page' => 20, 'page' => 2]);
+        $this->assertCount(20, $twenty['entries']);
+        $this->assertSame(20, $twenty['meta']['per_page']);
+        $this->assertSame(6, $twenty['meta']['last_page']);
+        $this->assertSame('New 100', $twenty['entries'][0]['changes'][0]['new']);
+
+        $small = $this->feed(['per_page' => 1]);
+        $this->assertCount(5, $small['entries'], 'below the minimum: 5');
+        $this->assertSame(5, $small['meta']['per_page']);
+        $this->assertSame(24, $small['meta']['last_page']);
+
+        $large = $this->feed(['per_page' => 500]);
+        $this->assertCount(100, $large['entries'], 'above the maximum: 100');
+        $this->assertSame(100, $large['meta']['per_page']);
+        $this->assertSame(2, $large['meta']['last_page']);
+
+        $this->actingAs($this->leader)->getJson('/api/program/audit?per_page=many')->assertStatus(422);
+    }
+
+    public function test_an_empty_log_still_has_one_page(): void
+    {
+        DB::table('audit_trails')->delete();
+        $meta = $this->feed(['action' => 'no-such-action'])['meta'];
+        $this->assertSame(0, $meta['total']);
+        $this->assertSame(1, $meta['last_page']);
+        $this->assertFalse($meta['has_more']);
     }
 
     public function test_presenting_a_page_does_not_grow_queries_with_the_number_of_entries(): void

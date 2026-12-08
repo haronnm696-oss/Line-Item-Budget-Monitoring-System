@@ -6,6 +6,8 @@ import { PH_TIME_LABEL } from '../../lib/datetime';
 import { projectCode, recordTypeLine, visibleChanges, visibleEntries } from '../../lib/auditDisplay';
 import { SEARCH_DEBOUNCE_MS, recordLine, searchParam } from '../../lib/auditLogList';
 import AuditLogList from '../../components/AuditLogList';
+import Pagination from '../../components/common/Pagination';
+import { PAGE_SIZE, readPage, resetPage, withPage } from '../../lib/pagination';
 
 // `q` (the search box) is searched on the server across all entries.
 // There is no User filter: the search box finds entries by user name.
@@ -87,9 +89,13 @@ export default function ProgramAudit() {
   // An old link's ?user=<id>: used until the user's name is known, then
   // replaced by that name in the search box (see the effect below).
   const legacyUser = searchParams.get('user') ?? '';
+  // ?page= (numbered pagination, 15 entries a page); a filter change goes back to page 1.
+  const page = readPage(searchParams);
   // JSON, not a joined string: search text may contain any character.
-  const requestKey = JSON.stringify([...FILTERS.map((key) => filters[key]), legacyUser]);
+  const filterKey = JSON.stringify([...FILTERS.map((key) => filters[key]), legacyUser]);
+  const requestKey = JSON.stringify([filterKey, page]);
   const hasFilters = FILTERS.some((key) => filters[key] !== '') || legacyUser !== '';
+  const listTop = useRef(null);
 
   // The search box: typed text is sent as `q` after a short pause. When the
   // URL's q changes from elsewhere (Clear filters, a link), the box follows.
@@ -104,7 +110,7 @@ export default function ProgramAudit() {
     if (value === filters.q) return undefined;
     const timer = window.setTimeout(() => {
       // From the live URL, like setFilter below.
-      const next = new URLSearchParams(window.location.search);
+      const next = resetPage(new URLSearchParams(window.location.search));
       if (value) next.set('q', value);
       else next.delete('q');
       setSearchParams(next, { replace: true });
@@ -112,13 +118,12 @@ export default function ProgramAudit() {
     return () => window.clearTimeout(timer);
   }, [searchText, filters.q, setSearchParams]);
 
-  // Each result is tagged with the filters it was requested for, so a page
-  // of the previous filter is never shown under new filters.
-  const [result, setResult] = useState(null); // { key, entries, meta, options }
+  // Each result is tagged with the filters and page it was requested for, so
+  // a page of the previous filter is never shown under new filters. While
+  // another page of the same filters loads, the current page stays (dimmed).
+  const [result, setResult] = useState(null); // { key, filterKey, entries, meta }
   const [failure, setFailure] = useState(null); // { key, message }
   const [attempt, setAttempt] = useState(0);
-  const [moreBusy, setMoreBusy] = useState(false);
-  const [moreError, setMoreError] = useState('');
   const [options, setOptions] = useState({ actions: [], projects: [], users: [] });
   const controllerRef = useRef(null);
 
@@ -126,15 +131,15 @@ export default function ProgramAudit() {
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
-    const values = JSON.parse(requestKey);
+    const [filterPart, pageNumber] = JSON.parse(requestKey);
+    const values = JSON.parse(filterPart);
     const params = { ...Object.fromEntries(FILTERS.map((key, index) => [key, values[index]])), user: values[FILTERS.length] };
     try {
-      const data = await fetchProgramAudit({ ...params, page: 1 }, { signal: controller.signal });
+      const data = await fetchProgramAudit({ ...params, page: pageNumber, per_page: PAGE_SIZE }, { signal: controller.signal });
       if (controllerRef.current !== controller) return;
-      setResult({ key: requestKey, entries: data.entries ?? [], meta: data.meta ?? {} });
+      setResult({ key: requestKey, filterKey: filterPart, entries: data.entries ?? [], meta: data.meta ?? {} });
       if (data.options) setOptions(data.options);
       setFailure(null);
-      setMoreError('');
     } catch (error) {
       if (controller.signal.aborted || controllerRef.current !== controller) return;
       setFailure({ key: requestKey, message: messageFor(error, 'Unable to load the audit log.') });
@@ -153,51 +158,51 @@ export default function ProgramAudit() {
     if (!legacyUser) return;
     const name = (options.users ?? []).find((user) => String(user.id) === legacyUser)?.name;
     if (!name) return;
-    const next = new URLSearchParams(window.location.search);
+    const next = resetPage(new URLSearchParams(window.location.search));
     next.delete('user');
     next.set('q', name);
     setSearchParams(next, { replace: true });
   }, [legacyUser, options.users, setSearchParams]);
 
-  async function loadMore() {
-    if (!result || moreBusy) return;
-    setMoreBusy(true);
-    setMoreError('');
-    const key = result.key;
-    try {
-      const data = await fetchProgramAudit({ ...filters, user: legacyUser, page: (result.meta.page ?? 1) + 1 });
-      setResult((current) => (current && current.key === key
-        ? { ...current, entries: [...current.entries, ...(data.entries ?? [])], meta: data.meta ?? current.meta }
-        : current));
-    } catch (error) {
-      setMoreError(messageFor(error, 'Unable to load more entries.'));
-    } finally {
-      setMoreBusy(false);
-    }
-  }
-
   // Start from the live URL (updated immediately by each replace), so two
   // quick changes such as From then To both stick. React Router's own
-  // searchParams only catch up on the next render.
+  // searchParams only catch up on the next render. A filter change starts
+  // again at page 1.
   function setFilter(key, value) {
-    const next = new URLSearchParams(window.location.search);
+    const next = resetPage(new URLSearchParams(window.location.search));
     if (value) next.set(key, value);
     else next.delete(key);
     setSearchParams(next, { replace: true });
   }
 
   function clearFilters() {
-    const next = new URLSearchParams(window.location.search);
+    const next = resetPage(new URLSearchParams(window.location.search));
     [...FILTERS, 'user'].forEach((key) => next.delete(key));
     setSearchText('');
     setSearchParams(next, { replace: true });
   }
 
+  // A page is a history entry, so Back returns to the previous page.
+  function changePage(next) {
+    setSearchParams(withPage(window.location.search, next));
+  }
+
   const current = result?.key === requestKey ? result : null;
   const error = failure?.key === requestKey ? failure.message : '';
-  const loading = !current && !error;
-  const entries = current?.entries ?? [];
-  const total = current?.meta?.total ?? 0;
+  // Another page of the same filters is loading: keep showing this one.
+  const shown = current ?? (!error && result?.filterKey === filterKey ? result : null);
+  const paging = !current && Boolean(shown);
+  const loading = !shown && !error;
+  const entries = shown?.entries ?? [];
+  const total = shown?.meta?.total ?? 0;
+  const lastPage = shown?.meta?.last_page ?? 1;
+
+  // Past the last page (e.g. entries outside the filter now, or an old link): show the last page.
+  useEffect(() => {
+    if (current && total > 0 && page > lastPage) {
+      setSearchParams(withPage(window.location.search, lastPage), { replace: true });
+    }
+  }, [current, total, page, lastPage, setSearchParams]);
 
   // Keep a linked project selectable even before options arrive.
   const projectOptions = options.projects ?? [];
@@ -270,7 +275,7 @@ export default function ProgramAudit() {
         </div>
       )}
 
-      <section className="program-card au-card" aria-busy={loading} aria-label="Audit entries">
+      <section ref={listTop} className="program-card au-card" aria-busy={loading || paging} aria-label="Audit entries">
         {loading ? (
           <div className="program-empty">Loading audit entries…</div>
         ) : error ? null : entries.length === 0 ? (
@@ -280,22 +285,20 @@ export default function ProgramAudit() {
           </div>
         ) : (
           <>
-            <AuditLogList rows={visibleEntries(entries).map((entry) => auditRow(entry, projectOptions))} />
-
-            <div className="au-foot">
-              <span className="au-count" aria-live="polite">Showing {entries.length} of {total} entries</span>
-              {current.meta.has_more && (
-                <button type="button" className="program-btn" onClick={loadMore} disabled={moreBusy}>
-                  {moreBusy ? 'Loading…' : 'Load more'}
-                </button>
-              )}
-              {moreError && (
-                <span className="program-error" role="alert">
-                  {moreError}{' '}
-                  <button type="button" className="pp-clear" onClick={loadMore}>Try again</button>
-                </span>
-              )}
+            <div className={paging ? 'pg-stale' : undefined}>
+              <AuditLogList paged rows={visibleEntries(entries).map((entry) => auditRow(entry, projectOptions))} />
             </div>
+
+            <Pagination
+              page={Math.min(page, lastPage)}
+              lastPage={lastPage}
+              total={total}
+              perPage={PAGE_SIZE}
+              noun="entries"
+              busy={paging}
+              scrollTarget={listTop}
+              onChange={changePage}
+            />
           </>
         )}
         <p className="au-tz">Times in {PH_TIME_LABEL}.</p>

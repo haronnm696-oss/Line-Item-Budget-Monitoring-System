@@ -94,7 +94,7 @@ test('names have no role tips and the project code has a title on hover, no ⓘ'
 });
 
 test('both pages use the compact list and keep the hiding rules for repeated lines', () => {
-  assert.match(program, /<AuditLogList rows=\{visibleEntries\(entries\)\.map/);
+  assert.match(program, /<AuditLogList paged rows=\{visibleEntries\(entries\)\.map/);
   assert.match(program, /visibleChanges\(entry\)/);
   assert.match(leader, /<AuditLogList rows=\{filtered\.map\(auditRow\)\} \/>/);
 });
@@ -111,8 +111,9 @@ test('the search box comes first and is sent to the server as q after ~300 ms', 
   assert.match(program, /placeholder="Search user, record or action"/);
   assert.ok(program.indexOf('id="audit-search"') < program.indexOf('id="audit-action"'));
   assert.match(program, /next\.set\('q', value\);[\s\S]*?\}, SEARCH_DEBOUNCE_MS\);/);
-  assert.match(program, /fetchProgramAudit\(\{ \.\.\.params, page: 1 \}/);
-  assert.match(program, /fetchProgramAudit\(\{ \.\.\.filters, user: legacyUser, page:/);
+  assert.match(program, /fetchProgramAudit\(\{ \.\.\.params, page: pageNumber, per_page: PAGE_SIZE \}/);
+  // Typing in the search box goes back to page 1.
+  assert.match(program, /const next = resetPage\(new URLSearchParams\(window\.location\.search\)\);\s*if \(value\) next\.set\('q', value\);/);
 
   // Project Leader / Finance: q on /api/audit, no search on the client.
   assert.match(leader, /placeholder="Search user, record or action"/);
@@ -135,12 +136,19 @@ test('there is no User dropdown; links to a user put the name in the search box'
   assert.match(program, /\[\.\.\.FILTERS, 'user'\]\.forEach\(\(key\) => next\.delete\(key\)\)/);
 });
 
-test('an empty result says "No entries match" with Clear filters; paging text stays', () => {
+test('an empty result says "No entries match" with Clear filters; numbered pages replace Load more', () => {
   for (const page of [program, leader]) {
     assert.match(page, /'No entries match'/);
     assert.match(page, /onClick=\{clearFilters\}>Clear filters</);
   }
-  assert.match(program, /Showing \{entries\.length\} of \{total\} entries/);
-  assert.match(program, /'Load more'/);
+  assert.doesNotMatch(program, /Load more|loadMore/);
+  assert.match(program, /<Pagination\s+page=\{Math\.min\(page, lastPage\)\}\s+lastPage=\{lastPage\}\s+total=\{total\}\s+perPage=\{PAGE_SIZE\}\s+noun="entries"/);
   assert.match(leader, /entries displayed|entr\{log\.length === 1 \? 'y' : 'ies'\} displayed/);
+});
+
+test('Program Leader audit log: no scrolling inside the card; the /audit page keeps its scroll box', () => {
+  assert.match(list, /className=\{`au-scroll\$\{paged \? ' is-paged' : ''\}`\}/);
+  assert.match(leader, /<AuditLogList rows=\{filtered\.map\(auditRow\)\} \/>/, '/audit is not paged');
+  const css = source('styles/global.css');
+  assert.match(css, /\.au-scroll\.is-paged\{max-height:none;overflow-x:auto;overflow-y:visible\}/);
 });

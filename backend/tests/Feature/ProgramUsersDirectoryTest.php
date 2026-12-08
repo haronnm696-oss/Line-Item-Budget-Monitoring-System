@@ -103,7 +103,7 @@ class ProgramUsersDirectoryTest extends TestCase
         $this->actingAs($this->leader)->getJson('/api/program/users?status=deleted')->assertStatus(422);
     }
 
-    public function test_pages_of_25_and_the_user_parameter_reaches_that_person(): void
+    public function test_pages_of_15_and_the_user_parameter_opens_that_persons_page(): void
     {
         $target = AuditLogger::muted(function () {
             foreach (range(1, 59) as $i) {
@@ -116,23 +116,62 @@ class ProgramUsersDirectoryTest extends TestCase
         });
 
         $first = $this->list();
-        $this->assertCount(25, $first['users']);
+        $this->assertCount(15, $first['users']);
         $this->assertSame(59, $first['meta']['total']);
+        $this->assertSame(15, $first['meta']['per_page']);
+        $this->assertSame(4, $first['meta']['last_page']);
         $this->assertTrue($first['meta']['has_more']);
 
-        $third = $this->list(['page' => 3]);
-        $this->assertCount(9, $third['users']);
-        $this->assertFalse($third['meta']['has_more']);
+        $fourth = $this->list(['page' => 4]);
+        $this->assertCount(14, $fourth['users']);
+        $this->assertSame(4, $fourth['meta']['page']);
+        $this->assertFalse($fourth['meta']['has_more']);
 
-        // ?user= alone shows all statuses and extends page 1 to include the person.
+        // ?user= alone shows all statuses and opens the page that contains the person.
         $focused = $this->list(['user' => $target->id]);
         $this->assertSame('all', $focused['meta']['status']);
         $this->assertTrue($focused['meta']['focus_found']);
         $this->assertContains($target->id, array_column($focused['users'], 'id'));
-        $this->assertCount(50, $focused['users']);
-        $this->assertSame(2, $focused['meta']['page'], 'Load more continues at page 3');
+        $this->assertCount(15, $focused['users']);
+        $index = array_search($target->id, $this->allIds(['status' => 'all']), true);
+        $this->assertSame(intdiv($index, 15) + 1, $focused['meta']['page']);
+        $this->assertGreaterThan(1, $focused['meta']['page']);
+
+        // An explicit page wins over the person's page.
+        $this->assertSame(1, $this->list(['user' => $target->id, 'page' => 1])['meta']['page']);
 
         $this->assertFalse($this->list(['user' => $target->id, 'status' => 'active'])['meta']['focus_found']);
+    }
+
+    public function test_per_page_is_optional_and_kept_between_5_and_100(): void
+    {
+        AuditLogger::muted(function () {
+            foreach (range(1, 30) as $i) {
+                $this->person('researcher', sprintf('Researcher %02d', $i), sprintf('MSU-3%04d', $i));
+            }
+        });
+        $total = $this->list()['meta']['total'];
+
+        $ten = $this->list(['per_page' => 10]);
+        $this->assertCount(10, $ten['users']);
+        $this->assertSame((int) ceil($total / 10), $ten['meta']['last_page']);
+
+        $small = $this->list(['per_page' => 2]);
+        $this->assertCount(5, $small['users'], 'below the minimum: 5');
+        $this->assertSame(5, $small['meta']['per_page']);
+
+        $large = $this->list(['per_page' => 1000]);
+        $this->assertSame(100, $large['meta']['per_page'], 'above the maximum: 100');
+        $this->assertCount($total, $large['users']);
+        $this->assertSame(1, $large['meta']['last_page']);
+
+        $this->actingAs($this->leader)->getJson('/api/program/users?per_page=all')->assertStatus(422);
+    }
+
+    /** Every id in list order (one large page). */
+    private function allIds(array $query = []): array
+    {
+        return array_column($this->list($query + ['per_page' => 100])['users'], 'id');
     }
 
     public function test_the_list_costs_the_same_number_of_queries_for_3_or_25_people(): void
