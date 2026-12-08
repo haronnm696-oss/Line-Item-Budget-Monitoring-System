@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { assignToProject, fetchProgramProject } from '../../api/program';
 import { ENDPOINTS } from '../../api/endpoints';
 import ProgramPill from '../../components/program/ProgramPill';
@@ -13,8 +13,10 @@ import FundingWarnings from '../../components/program/FundingWarnings';
 import FormBTable from '../../components/projects/FormBTable';
 import PersonnelSection from '../../components/personnel/PersonnelSection';
 import ProjectDocumentsSection from '../../components/projects/ProjectDocumentsSection';
-import ProjectStatusCard from '../../components/program/ProjectStatusCard';
-import { statusPill } from '../../lib/projectStatus';
+import ProjectLifecycleMenu, { LifecycleNotes } from '../../components/program/ProjectLifecycleMenu';
+import DetailTabs, { TabPanel } from '../../components/program/DetailTabs';
+import { lifecycleHeadline, statusPill } from '../../lib/projectStatus';
+import { DETAIL_SUB_TABS, DETAIL_TABS, detailTabCounts, detailTabSearch, readDetailTab } from '../../lib/projectDetailTabs';
 import PurchaseRequestsSection from '../../components/projects/PurchaseRequestsSection';
 import { GRANT_NOT_ENTERED, agreementLines } from '../../lib/projectAgreement';
 import { formBBlocker } from '../../lib/formBPrint';
@@ -47,6 +49,17 @@ export default function ProgramProjectDetail() {
   const [assignBusy, setAssignBusy] = useState(false);
   // Bumped after "Add member" so Personnel reloads its member list.
   const [teamVersion, setTeamVersion] = useState(0);
+  // Tab badges for the sections that load their own lists (null until loaded).
+  const [personnelCount, setPersonnelCount] = useState(null);
+  const [requestCount, setRequestCount] = useState(null);
+  const [documentCount, setDocumentCount] = useState(null);
+  // The chosen tab lives in the URL (?tab=…&sub=…); old #anchors still open their tab.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const { tab, sub } = readDetailTab(searchParams, location.hash);
+  const selectTab = (nextTab, nextSub = null) => {
+    setSearchParams(detailTabSearch(searchParams, nextTab, nextSub), { state: location.state, preventScrollReset: true });
+  };
 
   function saved(message) {
     setDialog(null);
@@ -100,6 +113,15 @@ export default function ProgramProjectDetail() {
   const releasePlan = releaseSummary(tranches, funderTotal);
   const splitPreview = splitAmounts(funderTotal);
   const assignable = canAssignTo(project);
+  const headline = lifecycleHeadline(data.lifecycle, project, formatDate);
+  const counts = detailTabCounts({
+    releases: tranches.length,
+    members: team.length,
+    personnel: personnelCount,
+    expenses: expenses.length,
+    requests: requestCount,
+    documents: documentCount,
+  });
 
   async function splitReleases() {
     if (splitBusy) return;
@@ -172,13 +194,17 @@ export default function ProgramProjectDetail() {
           <div className="pd-pills">
             <ProgramPill value={project.status} {...statusPill(project)} />
             <ProgramPill value={project.health} />
+            {headline && <span className="pd-runs">{headline}</span>}
             <span className="pd-reason">{project.health_reason}</span>
           </div>
+          <LifecycleNotes lifecycle={data.lifecycle} />
         </div>
         <div className="program-head-actions">
           {setup && (
             <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'details' })}>Edit details</button>
           )}
+          {/* Record extension, Mark completed, Reopen, Terminate: only those the lifecycle allows. */}
+          <ProjectLifecycleMenu projectId={project.id} lifecycle={data.lifecycle} onSaved={saved} />
           {formBReason ? (
             <button type="button" className="program-btn primary" disabled aria-describedby="pd-form-b-blocked">Export Form B</button>
           ) : (
@@ -229,264 +255,285 @@ export default function ProgramProjectDetail() {
         />
       </div>
 
-      <ProjectStatusCard projectId={project.id} lifecycle={data.lifecycle} onSaved={saved} />
+      {/* One tab shows at a time; the others stay mounted (hidden), so switching never reloads their data. */}
+      <DetailTabs label="Project sections" idPrefix="pd" tabs={DETAIL_TABS} current={tab} counts={counts} onSelect={(key) => selectTab(key)} />
 
-      <ProjectDocumentsSection projectId={project.id} />
-
-      <section className="program-card">
-        <div className="program-card-head">
-          <div>
-            <div className="program-card-title">Line-item budget (Form B)</div>
-            {/* The Project Leader prepares the LIB; the Program Leader approves or returns it (never edits it). */}
-            <div className="program-card-sub">
-              {lib?.status === 'submitted'
-                ? `Submitted by the Project Leader ${formatDateTime(lib.submitted_at)}: review it and approve or return it.`
-                : lib?.status === 'approved'
-                  ? 'Approved and locked: allocations change only through a realignment request.'
-                  : 'Prepared by the Project Leader, then submitted to you for approval.'}
+      <TabPanel idPrefix="pd" tabKey="budget" current={tab}>
+        <section className="program-card">
+          <div className="program-card-head">
+            <div>
+              <div className="program-card-title">Line-item budget (Form B)</div>
+              {/* The Project Leader prepares the LIB; the Program Leader approves or returns it (never edits it). */}
+              <div className="program-card-sub">
+                {lib?.status === 'submitted'
+                  ? `Submitted by the Project Leader ${formatDateTime(lib.submitted_at)}: review it and approve or return it.`
+                  : lib?.status === 'approved'
+                    ? 'Approved and locked: allocations change only through a realignment request.'
+                    : 'Prepared by the Project Leader, then submitted to you for approval.'}
+              </div>
             </div>
+            {lib && (
+              <div className="program-head-actions">
+                <LibPill status={lib.status} />
+                {lib.status === 'submitted' && lib.approval_id && (
+                  <button type="button" className="program-btn primary" onClick={() => openDialog({ kind: 'reviewLib' })}>Review LIB (Approve / Return)</button>
+                )}
+              </div>
+            )}
           </div>
           {lib && (
-            <div className="program-head-actions">
-              <LibPill status={lib.status} />
-              {lib.status === 'submitted' && lib.approval_id && (
-                <button type="button" className="program-btn primary" onClick={() => openDialog({ kind: 'reviewLib' })}>Review LIB (Approve / Return)</button>
-              )}
-            </div>
+            <p className="pu-hint" role="status">
+              Funder total {peso(lib.funder_total)} · {grantCheckText(lib.funder_total, lib.grant, peso)}
+            </p>
           )}
-        </div>
-        {lib && (
-          <p className="pu-hint" role="status">
-            Funder total {peso(lib.funder_total)} · {grantCheckText(lib.funder_total, lib.grant, peso)}
-          </p>
-        )}
-        {lib?.return_reason && (
-          <div className="program-banner error ld-return-banner" role="note"><b><span aria-hidden="true">↩ </span>Returned:</b> “{lib.return_reason}”</div>
-        )}
-        {setup && (
-          <p className={`ld-hint${left < 0 ? ' is-risk' : ''}`} role="status">
-            {left >= 0 ? `${peso(left)} left to allocate` : `⚠ ${peso(-left)} over the total budget`}
-            {setup.allocations_locked && (
-              <>
-                {' · '}
-                <Tip text="Verified expenses or payroll exist: allocated amounts change only through a realignment request.">
-                  <span aria-hidden="true">🔒 </span>Locked
-                </Tip>
-              </>
-            )}
-          </p>
-        )}
-        <FundingWarnings warnings={formB?.warnings} />
-        {sections.length === 0 ? (
-          <p className="pl-inbox-empty">No line items recorded yet.</p>
-        ) : (
-          <FormBTable formB={formB} />
-        )}
-      </section>
-
-      <section className="program-card">
-        <div className="program-card-head">
-          <div>
-            <div className="program-card-title">Releases</div>
-            <div className="program-card-sub">Per the MOA</div>
-          </div>
+          {lib?.return_reason && (
+            <div className="program-banner error ld-return-banner" role="note"><b><span aria-hidden="true">↩ </span>Returned:</b> “{lib.return_reason}”</div>
+          )}
           {setup && (
-            <div className="program-head-actions">
-              {tranches.length === 0 && funderTotal > 0 && (
-                <span className="pd-split">
-                  <button type="button" className="program-btn" disabled={splitBusy} onClick={splitReleases} aria-describedby="pd-split-hint">
-                    {splitBusy ? 'Adding…' : 'Split 70% / 30%'}
-                  </button>
-                  <Tip
-                    icon
-                    id="pd-split-hint"
-                    label="About Split 70% / 30%"
-                    text={`Adds the first two releases (${peso(splitPreview[0])} and ${peso(splitPreview[1])}) on the project start date and halfway through the period, with the project's next release numbers. You can edit both afterwards.`}
-                  />
-                </span>
+            <p className={`ld-hint${left < 0 ? ' is-risk' : ''}`} role="status">
+              {left >= 0 ? `${peso(left)} left to allocate` : `⚠ ${peso(-left)} over the total budget`}
+              {setup.allocations_locked && (
+                <>
+                  {' · '}
+                  <Tip text="Verified expenses or payroll exist: allocated amounts change only through a realignment request.">
+                    <span aria-hidden="true">🔒 </span>Locked
+                  </Tip>
+                </>
               )}
-              <button type="button" className="program-btn" onClick={() => { setSplitError(''); openDialog({ kind: 'tranche' }); }}>Add release</button>
-            </div>
+            </p>
           )}
-        </div>
-        {splitError && <div className="program-banner error" role="alert">{splitError}</div>}
-        {renumberError && <div className="program-banner error" role="alert">{renumberError}</div>}
-        {setup && funderTotal > 0 && (
-          <p className={`ld-hint${releasePlan.unscheduled < 0 ? ' is-risk' : ''}`} role="status">
-            Planned {peso(releasePlan.planned)} of {peso(releasePlan.funderTotal)} funder total ({formatShare(releasePlan.percent)})
-            {releasePlan.unscheduled >= 0
-              ? ` · ${peso(releasePlan.unscheduled)} not yet scheduled`
-              : ` · ⚠ ${peso(-releasePlan.unscheduled)} over the funder total`}
-          </p>
-        )}
-        {setup && setup.funder_total_source !== 'moa' && (
-          <p className="pu-hint" role="note">
-            <span aria-hidden="true">ⓘ </span>Enter the grant amount from the MOA for exact percentages.{' '}
-            <button type="button" className="link-btn pd-hint-link" onClick={() => openDialog({ kind: 'details' })}>Edit details</button>
-          </p>
-        )}
-        {setup?.can_renumber_releases && (
-          <p className="pu-hint" id="pd-renumber-hint">
-            <button type="button" className="link-btn pd-hint-link" disabled={renumberBusy} onClick={renumberReleases}>
-              {renumberBusy ? 'Renumbering…' : 'Renumber by planned date'}
-            </button>
-          </p>
-        )}
-        {tranches.length === 0 ? (
-          <p className="pl-inbox-empty">No releases scheduled.</p>
-        ) : (
-          <div className="program-scroll">
-            <table className="program-table pd-table">
-              <thead>
-                <tr>
-                  <th>No.</th>
-                  <th>Planned date</th>
-                  <th className="num">Amount</th>
-                  <th>Status</th>
-                  <th>Liquidation</th>
-                  {setup && <th><span className="pa-sr-only">Actions</span></th>}
-                </tr>
-              </thead>
-              <tbody>
-                {tranches.map((tranche) => (
-                  <tr key={tranche.id}>
-                    <td>
-                      <div className="project-name">{tranche.name}</div>
-                      {tranche.milestone && <div className="project-code">{tranche.milestone}</div>}
-                    </td>
-                    <td>{formatDate(tranche.planned_release_date)}</td>
-                    <td className="num">
-                      {peso(tranche.amount)}
-                      {funderTotal > 0 && <span className="project-code"> · {formatShare(releaseShare(tranche.amount, funderTotal))}</span>}
-                    </td>
-                    <td>
-                      <ProgramPill
-                        value={tranche.status}
-                        tone={tranche.status === 'Released' ? 'healthy' : tranche.status === 'Overdue' ? 'risk' : 'neutral'}
-                        icon={tranche.status === 'Released' ? '✓' : tranche.status === 'Overdue' ? '✕' : '•'}
-                      />
-                    </td>
-                    <td>
-                      {tranche.liquidation_status ? (
-                        <ProgramPill
-                          value={tranche.liquidation_status}
-                          tone={LIQUIDATION_TONE[tranche.liquidation_status] ?? 'neutral'}
-                          icon={tranche.liquidation_status === 'Not submitted' ? '⚠' : undefined}
-                        />
-                      ) : '—'}
-                    </td>
-                    {setup && (
-                      <td className="pd-actions">
-                        {setup.editable_tranches.includes(tranche.id) ? (
-                          <RowMenu name={tranche.name} options={menuOptions(trancheActions(tranche, { editable: true }), openDialog)} />
-                        ) : (
-                          <span className="project-code">{tranche.status === 'Released' ? '🔒 Released' : '🔒 Release requested'}</span>
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+          <FundingWarnings warnings={formB?.warnings} />
+          {sections.length === 0 ? (
+            <p className="pl-inbox-empty">No line items recorded yet.</p>
+          ) : (
+            <FormBTable formB={formB} />
+          )}
+        </section>
+      </TabPanel>
 
-      <section className="program-card">
-        <div className="program-card-head">
-          <div>
-            <div className="program-card-title">Team</div>
-          </div>
-          <div className="program-head-actions">
-            <Link className="program-card-link" to="/program-users">Users and roles</Link>
-            {setup && assignable && (
-              <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'assign' })}>Add member</button>
+      <TabPanel idPrefix="pd" tabKey="releases" current={tab}>
+        <section className="program-card">
+          <div className="program-card-head">
+            <div>
+              <div className="program-card-title">Releases</div>
+              <div className="program-card-sub">Per the MOA</div>
+            </div>
+            {setup && (
+              <div className="program-head-actions">
+                {tranches.length === 0 && funderTotal > 0 && (
+                  <span className="pd-split">
+                    <button type="button" className="program-btn" disabled={splitBusy} onClick={splitReleases} aria-describedby="pd-split-hint">
+                      {splitBusy ? 'Adding…' : 'Split 70% / 30%'}
+                    </button>
+                    <Tip
+                      icon
+                      id="pd-split-hint"
+                      label="About Split 70% / 30%"
+                      text={`Adds the first two releases (${peso(splitPreview[0])} and ${peso(splitPreview[1])}) on the project start date and halfway through the period, with the project's next release numbers. You can edit both afterwards.`}
+                    />
+                  </span>
+                )}
+                <button type="button" className="program-btn" onClick={() => { setSplitError(''); openDialog({ kind: 'tranche' }); }}>Add release</button>
+              </div>
             )}
           </div>
-        </div>
-        {setup && !assignable && (
-          <p className="pu-hint" role="note"><span aria-hidden="true">ⓘ </span>Completed and terminated projects take no new members.</p>
-        )}
-        {team.length === 0 ? (
-          <p className="pl-inbox-empty">No one is assigned yet.</p>
-        ) : (
-          <ul className="pd-list">
-            {team.map((member) => (
-              <li key={`${member.user_id}-${member.role_slug}`}>
-                <b>{member.name}</b>
-                <span>{member.role}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <PersonnelSection key={teamVersion} projectId={project.id} teamCount={team.length} formB={formB} />
-
-      <PurchaseRequestsSection projectId={project.id} />
-
-      <section className="program-card">
-        <div className="program-card-head">
-          <div>
-            <div className="program-card-title">Recent verified expenses</div>
-          </div>
-        </div>
-        {expenses.length === 0 ? (
-          <p className="pl-inbox-empty">No verified expenses yet.</p>
-        ) : (
-          <div className="program-scroll">
-            <table className="program-table pd-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Line item</th>
-                  <th>Payee</th>
-                  <th className="num">Amount</th>
-                  <th>Reference</th>
-                </tr>
-              </thead>
-              <tbody>
-                {expenses.map((expense) => (
-                  <tr key={expense.id}>
-                    <td>{formatDate(expense.date)}</td>
-                    <td>
-                      <div>{expense.line_item}</div>
-                      <div className="project-code">{expense.description}</div>
-                    </td>
-                    <td>{expense.payee}</td>
-                    <td className="num">{peso(expense.amount)}</td>
-                    <td>{expense.reference_no}</td>
+          {splitError && <div className="program-banner error" role="alert">{splitError}</div>}
+          {renumberError && <div className="program-banner error" role="alert">{renumberError}</div>}
+          {setup && funderTotal > 0 && (
+            <p className={`ld-hint${releasePlan.unscheduled < 0 ? ' is-risk' : ''}`} role="status">
+              Planned {peso(releasePlan.planned)} of {peso(releasePlan.funderTotal)} funder total ({formatShare(releasePlan.percent)})
+              {releasePlan.unscheduled >= 0
+                ? ` · ${peso(releasePlan.unscheduled)} not yet scheduled`
+                : ` · ⚠ ${peso(-releasePlan.unscheduled)} over the funder total`}
+            </p>
+          )}
+          {setup && setup.funder_total_source !== 'moa' && (
+            <p className="pu-hint" role="note">
+              <span aria-hidden="true">ⓘ </span>Enter the grant amount from the MOA for exact percentages.{' '}
+              <button type="button" className="link-btn pd-hint-link" onClick={() => openDialog({ kind: 'details' })}>Edit details</button>
+            </p>
+          )}
+          {setup?.can_renumber_releases && (
+            <p className="pu-hint" id="pd-renumber-hint">
+              <button type="button" className="link-btn pd-hint-link" disabled={renumberBusy} onClick={renumberReleases}>
+                {renumberBusy ? 'Renumbering…' : 'Renumber by planned date'}
+              </button>
+            </p>
+          )}
+          {tranches.length === 0 ? (
+            <p className="pl-inbox-empty">No releases scheduled.</p>
+          ) : (
+            <div className="program-scroll">
+              <table className="program-table pd-table">
+                <thead>
+                  <tr>
+                    <th>No.</th>
+                    <th>Planned date</th>
+                    <th className="num">Amount</th>
+                    <th>Status</th>
+                    <th>Liquidation</th>
+                    {setup && <th><span className="pa-sr-only">Actions</span></th>}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody>
+                  {tranches.map((tranche) => (
+                    <tr key={tranche.id}>
+                      <td>
+                        <div className="project-name">{tranche.name}</div>
+                        {tranche.milestone && <div className="project-code">{tranche.milestone}</div>}
+                      </td>
+                      <td>{formatDate(tranche.planned_release_date)}</td>
+                      <td className="num">
+                        {peso(tranche.amount)}
+                        {funderTotal > 0 && <span className="project-code"> · {formatShare(releaseShare(tranche.amount, funderTotal))}</span>}
+                      </td>
+                      <td>
+                        <ProgramPill
+                          value={tranche.status}
+                          tone={tranche.status === 'Released' ? 'healthy' : tranche.status === 'Overdue' ? 'risk' : 'neutral'}
+                          icon={tranche.status === 'Released' ? '✓' : tranche.status === 'Overdue' ? '✕' : '•'}
+                        />
+                      </td>
+                      <td>
+                        {tranche.liquidation_status ? (
+                          <ProgramPill
+                            value={tranche.liquidation_status}
+                            tone={LIQUIDATION_TONE[tranche.liquidation_status] ?? 'neutral'}
+                            icon={tranche.liquidation_status === 'Not submitted' ? '⚠' : undefined}
+                          />
+                        ) : '—'}
+                      </td>
+                      {setup && (
+                        <td className="pd-actions">
+                          {setup.editable_tranches.includes(tranche.id) ? (
+                            <RowMenu name={tranche.name} options={menuOptions(trancheActions(tranche, { editable: true }), openDialog)} />
+                          ) : (
+                            <span className="project-code">{tranche.status === 'Released' ? '🔒 Released' : '🔒 Release requested'}</span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </TabPanel>
 
-      <section className="program-card">
-        <div className="program-card-head">
-          <div>
-            <div className="program-card-title">Recent activity</div>
+      <TabPanel idPrefix="pd" tabKey="team" current={tab}>
+        <DetailTabs label="Team" idPrefix="pd-team" variant="underline" tabs={DETAIL_SUB_TABS.team} current={sub} counts={counts} onSelect={(key) => selectTab('team', key)} />
+        <TabPanel idPrefix="pd-team" tabKey="members" current={sub}>
+          <section className="program-card">
+            <div className="program-card-head">
+              <div>
+                <div className="program-card-title">Team</div>
+              </div>
+              <div className="program-head-actions">
+                <Link className="program-card-link" to="/program-users">Users and roles</Link>
+                {setup && assignable && (
+                  <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'assign' })}>Add member</button>
+                )}
+              </div>
+            </div>
+            {setup && !assignable && (
+              <p className="pu-hint" role="note"><span aria-hidden="true">ⓘ </span>Completed and terminated projects take no new members.</p>
+            )}
+            {team.length === 0 ? (
+              <p className="pl-inbox-empty">No one is assigned yet.</p>
+            ) : (
+              <ul className="pd-list">
+                {team.map((member) => (
+                  <li key={`${member.user_id}-${member.role_slug}`}>
+                    <b>{member.name}</b>
+                    <span>{member.role}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </TabPanel>
+        <TabPanel idPrefix="pd-team" tabKey="personnel" current={sub}>
+          <PersonnelSection key={teamVersion} projectId={project.id} teamCount={team.length} formB={formB} onCount={setPersonnelCount} />
+        </TabPanel>
+      </TabPanel>
+
+      <TabPanel idPrefix="pd" tabKey="spending" current={tab}>
+        <DetailTabs label="Spending" idPrefix="pd-spending" variant="underline" tabs={DETAIL_SUB_TABS.spending} current={sub} counts={counts} onSelect={(key) => selectTab('spending', key)} />
+        <TabPanel idPrefix="pd-spending" tabKey="expenses" current={sub}>
+          <section className="program-card">
+            <div className="program-card-head">
+              <div>
+                <div className="program-card-title">Recent verified expenses</div>
+              </div>
+            </div>
+            {expenses.length === 0 ? (
+              <p className="pl-inbox-empty">No verified expenses yet.</p>
+            ) : (
+              <div className="program-scroll">
+                <table className="program-table pd-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Line item</th>
+                      <th>Payee</th>
+                      <th className="num">Amount</th>
+                      <th>Reference</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {expenses.map((expense) => (
+                      <tr key={expense.id}>
+                        <td>{formatDate(expense.date)}</td>
+                        <td>
+                          <div>{expense.line_item}</div>
+                          <div className="project-code">{expense.description}</div>
+                        </td>
+                        <td>{expense.payee}</td>
+                        <td className="num">{peso(expense.amount)}</td>
+                        <td>{expense.reference_no}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </TabPanel>
+        <TabPanel idPrefix="pd-spending" tabKey="requests" current={sub}>
+          <PurchaseRequestsSection projectId={project.id} onCount={setRequestCount} />
+        </TabPanel>
+      </TabPanel>
+
+      <TabPanel idPrefix="pd" tabKey="documents" current={tab}>
+        <ProjectDocumentsSection projectId={project.id} onCount={setDocumentCount} />
+      </TabPanel>
+
+      <TabPanel idPrefix="pd" tabKey="activity" current={tab}>
+        <section className="program-card">
+          <div className="program-card-head">
+            <div>
+              <div className="program-card-title">Recent activity</div>
+            </div>
+            <Link className="program-card-link" to={`/program-audit?project=${project.id}`}>Audit log</Link>
           </div>
-          <Link className="program-card-link" to={`/program-audit?project=${project.id}`}>Audit log</Link>
-        </div>
-        {activity.length === 0 ? (
-          <p className="pl-inbox-empty">No recorded activity yet.</p>
-        ) : (
-          <ul className="pd-list">
-            {activity.map((entry) => (
-              <li key={entry.id}>
-                <b>{activityTitle(entry)}</b>
-                <span>
-                  {entry.user} · {formatDateTime(entry.created_at)}
-                  {entry.reason ? ` · ${entry.reason}` : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          {activity.length === 0 ? (
+            <p className="pl-inbox-empty">No recorded activity yet.</p>
+          ) : (
+            <ul className="pd-list">
+              {activity.map((entry) => (
+                <li key={entry.id}>
+                  <b>{activityTitle(entry)}</b>
+                  <span>
+                    {entry.user} · {formatDateTime(entry.created_at)}
+                    {entry.reason ? ` · ${entry.reason}` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </TabPanel>
 
       {setup && dialog?.kind === 'details' && (
         <ProjectFormDialog mode="edit" projectId={project.id} project={project} setup={setup} onClose={() => setDialog(null)} onSaved={saved} />

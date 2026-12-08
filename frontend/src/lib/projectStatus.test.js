@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   PROJECT_STATUSES, STATUS_PILLS, canRecordSpending, checklistRows, closeoutReady, extensionErrors, isClosedProject,
-  lifecycleTimeline, liquidationAllowed, noSpendingText, reopenErrors, spendingBlocked, statusKey, statusPill, statusText,
+  lifecycleHeadline, lifecycleMenuItems, lifecycleTimeline, liquidationAllowed, noSpendingText, reopenErrors, spendingBlocked, statusKey, statusPill, statusText,
   terminationErrors,
 } from './projectStatus.js';
 
@@ -97,11 +97,62 @@ test('the Projects page Status filter lists every status', () => {
   assert.match(source('pages/program/ProgramProjects.jsx'), /PROJECT_STATUSES\.map\(\(value\) => <option key=\{value\} value=\{value\}>\{value\}<\/option>\)/);
 });
 
-test('the Project status card: confirm dialogs, Mark completed disabled until the checks pass', () => {
-  const card = source('components/program/ProjectStatusCard.jsx');
-  assert.match(card, /disabled=\{!ready\}/);
+test('the header More menu keeps the lifecycle confirm dialogs; the Project status card is gone from the page', () => {
+  const menu = source('components/program/ProjectLifecycleMenu.jsx');
+  assert.match(menu, /const items = lifecycleMenuItems\(lifecycle\);/);
+  assert.match(menu, /buttonContent=\{<>More <span aria-hidden="true">▾<\/span><\/>\}/);
   for (const title of ['Record no-cost extension', 'Mark project completed', 'Terminate project', 'Reopen project']) {
-    assert.match(card, new RegExp(`<Dialog title="${title}"`));
+    assert.match(menu, new RegExp(`<Dialog title="${title}"`));
   }
-  assert.match(source('pages/program/ProgramProjectDetail.jsx'), /<ProjectStatusCard projectId=\{project\.id\} lifecycle=\{data\.lifecycle\} onSaved=\{saved\} \/>/);
+  const page = source('pages/program/ProgramProjectDetail.jsx');
+  assert.match(page, /<ProjectLifecycleMenu projectId=\{project\.id\} lifecycle=\{data\.lifecycle\} onSaved=\{saved\} \/>/);
+  assert.doesNotMatch(page, /ProjectStatusCard/);
+  // Header buttons in order: Edit details · More ▾ · Export Form B.
+  const edit = page.indexOf('>Edit details</button>');
+  const more = page.indexOf('<ProjectLifecycleMenu');
+  const exportB = page.indexOf('Export Form B');
+  assert.ok(edit > 0 && edit < more && more < exportB, 'Edit details, More, Export Form B');
+});
+
+const DAY = (iso) => `[${iso}]`;
+
+test('lifecycleHeadline: "Runs until …", or the status text when it is not running', () => {
+  const ongoing = { status_key: 'ongoing', current_end_date: '2026-12-31' };
+  assert.equal(lifecycleHeadline(ongoing, null, DAY), 'Runs until [2026-12-31]');
+  assert.equal(lifecycleHeadline({ status_key: 'extended', current_end_date: '2027-03-31' }, null, DAY), 'Runs until [2027-03-31]');
+  assert.equal(lifecycleHeadline({ status_key: 'planning', start_date: '2027-01-15' }, null, DAY), 'Starts on [2027-01-15]');
+  assert.equal(lifecycleHeadline({ status_key: 'for_closeout', current_end_date: '2026-11-30' }, null, DAY), 'Ended on [2026-11-30]');
+  assert.equal(lifecycleHeadline({ status_key: 'completed', completed_at: '2026-12-01' }, null, DAY), 'Completed on [2026-12-01]');
+  assert.equal(lifecycleHeadline({ status_key: 'terminated', terminated_at: '2026-10-02' }, null, DAY), 'Terminated on [2026-10-02]');
+  // No lifecycle in the payload: the project's own status and end date.
+  assert.equal(lifecycleHeadline(null, { status: 'Ongoing', end_date: '2026-06-30' }, DAY), 'Runs until [2026-06-30]');
+});
+
+test('More menu: Record extension and Terminate only while running; Mark completed / Reopen per lifecycle', () => {
+  const keys = (lifecycle) => lifecycleMenuItems(lifecycle).map((item) => item.key);
+  const running = { extend: true, terminate: true, complete: false, reopen: false };
+  assert.deepEqual(keys({ status_key: 'ongoing', actions: running }), ['extend', 'terminate']);
+  assert.deepEqual(keys({ status_key: 'extended', actions: running }), ['extend', 'terminate']);
+
+  const terminate = lifecycleMenuItems({ actions: running }).find((item) => item.key === 'terminate');
+  assert.equal(terminate.label, 'Terminate');
+  assert.equal(terminate.danger, true);
+  assert.equal(lifecycleMenuItems({ actions: running })[0].label, 'Record extension');
+
+  // For closeout: extension and terminate still allowed, plus Mark completed (disabled until the checks pass).
+  const checks = [{ key: 'report', ok: true }, { key: 'pending', ok: false }];
+  const closeout = { status_key: 'for_closeout', checks, actions: { extend: true, terminate: true, complete: true, reopen: false } };
+  assert.deepEqual(keys(closeout), ['extend', 'complete', 'terminate']);
+  const complete = lifecycleMenuItems(closeout).find((item) => item.key === 'complete');
+  assert.equal(complete.disabled, true);
+  assert.match(complete.note, /closeout checks/);
+  const ready = lifecycleMenuItems({ ...closeout, checks: checks.map((check) => ({ ...check, ok: true })) });
+  assert.equal(ready.find((item) => item.key === 'complete').disabled, false);
+
+  // Completed / Terminated: only Reopen. Planning: nothing (no More button).
+  const closed = { extend: false, terminate: false, complete: false, reopen: true };
+  assert.deepEqual(keys({ status_key: 'completed', actions: closed }), ['reopen']);
+  assert.deepEqual(keys({ status_key: 'terminated', actions: closed }), ['reopen']);
+  assert.deepEqual(keys({ status_key: 'planning', actions: { extend: false, terminate: false, complete: false, reopen: false } }), []);
+  assert.deepEqual(keys(null), []);
 });

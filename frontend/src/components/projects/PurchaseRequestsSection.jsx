@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
+import { useReportCount } from '../../lib/useReportCount';
 import { formatDate } from '../../lib/datetime';
 import LoadState from '../LoadState';
 import StagePill from '../assistant/StagePill';
@@ -14,12 +15,14 @@ const NUMBERS = [['pr', 'PR'], ['sai', 'SAI'], ['alobs', 'ALOBS']];
  * Purchase requests of one project (Program Leader's project page, read
  * only): purpose, stage (Partly fulfilled, Fulfilled, …), total, PR / SAI /
  * ALOBS numbers and, per request, the item table with each item's status
- * (Open, Linked (pending), Paid).
+ * (Open, Linked (pending), Paid). `onCount` (optional): told the number of
+ * requests shown once loaded.
  */
-export default function PurchaseRequestsSection({ projectId }) {
+export default function PurchaseRequestsSection({ projectId, onCount = null }) {
   const list = useApiData(projectId ? ENDPOINTS.purchaseRequests(projectId) : null);
   const rows = (Array.isArray(list.data?.purchase_requests) ? list.data.purchase_requests : [])
     .filter((row) => row.workflow_status !== 'draft');
+  useReportCount(onCount, list.status === 'ready' ? rows.length : null);
   const [open, setOpen] = useState(() => new Set());
   const toggle = (id) => setOpen((current) => {
     const next = new Set(current);

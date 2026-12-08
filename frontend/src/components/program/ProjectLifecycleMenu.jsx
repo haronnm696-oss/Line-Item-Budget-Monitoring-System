@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
-import ProgramPill from './ProgramPill';
+import ActionMenu from '../ActionMenu';
 import FileField from '../FileField';
 import ErrorSummary from '../ErrorSummary';
 import { errorList } from '../../lib/formErrors';
@@ -9,64 +9,63 @@ import { Dialog, Field, useSave } from './ProjectSetup';
 import { DATE_BOUNDS } from '../../lib/dateRange';
 import { formatDate, todayInManila } from '../../lib/datetime';
 import {
-  checklistRows, closeoutReady, extensionErrors, lifecycleTimeline, reopenErrors, statusPill, terminationErrors,
+  checklistRows, extensionErrors, lifecycleMenuItems, reopenErrors, terminationErrors,
 } from '../../lib/projectStatus';
 
 /**
- * The project page's "Project status" card (Program Leader): the status
- * pill, the timeline (start → end / extended end → completed / terminated),
- * the closeout checklist while For closeout, and the actions the server
- * allows (ProjectLifecycleService): Record extension, Mark completed,
- * Terminate, Reopen. Each opens a confirm dialog; each writes one audit
- * entry on the server.
+ * The project page header's "More ▾" menu (Program Leader): the lifecycle
+ * actions the server allows (ProjectLifecycleService): Record extension,
+ * Mark completed (disabled until the closeout checks pass), Reopen,
+ * Terminate. Each opens a confirm dialog; each writes one audit entry on
+ * the server. Renders nothing when no action is allowed.
  *
  * `lifecycle` is the project payload's `lifecycle`; `onSaved(message)`
  * reloads the page.
  */
-export default function ProjectStatusCard({ projectId, lifecycle, onSaved }) {
+export default function ProjectLifecycleMenu({ projectId, lifecycle, onSaved }) {
   const [dialog, setDialog] = useState(null);
   if (!lifecycle) return null;
 
-  const pill = statusPill(lifecycle);
-  const steps = lifecycleTimeline(lifecycle);
-  const checks = checklistRows(lifecycle.checks);
-  const ready = closeoutReady(lifecycle.checks);
-  const actions = lifecycle.actions ?? {};
+  const items = lifecycleMenuItems(lifecycle);
   const done = (message) => { setDialog(null); onSaved(message); };
   const close = () => setDialog(null);
 
   return (
-    <section className="program-card pst-card" aria-labelledby="ps-status-title">
-      <div className="program-card-head">
-        <div>
-          <div className="program-card-title" id="ps-status-title">Project status</div>
-          <div className="program-card-sub">{statusSub(lifecycle)}</div>
-        </div>
-        <div className="program-head-actions">
-          <ProgramPill value={lifecycle.status} label={pill.label} tone={pill.tone} icon={pill.icon} />
-        </div>
-      </div>
+    <>
+      {items.length > 0 && (
+        <ActionMenu
+          buttonContent={<>More <span aria-hidden="true">▾</span></>}
+          menuLabel="More project actions"
+          options={items.map((item) => ({ ...item, onSelect: () => setDialog(item.key) }))}
+        />
+      )}
+      {dialog === 'extend' && <ExtendDialog projectId={projectId} lifecycle={lifecycle} onClose={close} onSaved={done} />}
+      {dialog === 'complete' && <CompleteDialog projectId={projectId} onClose={close} onSaved={done} />}
+      {dialog === 'terminate' && <TerminateDialog projectId={projectId} lifecycle={lifecycle} onClose={close} onSaved={done} />}
+      {dialog === 'reopen' && <ReopenDialog projectId={projectId} lifecycle={lifecycle} onClose={close} onSaved={done} />}
+    </>
+  );
+}
 
-      <ol className="pst-timeline" aria-label="Project timeline">
-        {steps.map((step) => (
-          <li key={step.key} className={`pst-step${step.superseded ? ' is-superseded' : ''}`}>
-            <span className="pst-step-label">{step.label}</span>
-            <span className="pst-step-date">
-              {step.superseded ? <s>{formatDate(step.date)}</s> : formatDate(step.date)}
-              {step.superseded && <span className="pa-sr-only"> (replaced by the extension)</span>}
-            </span>
-            {step.note && <span className="pst-step-note">{step.note}</span>}
-          </li>
-        ))}
-      </ol>
+/**
+ * What the old Project status card said that the header does not: the
+ * termination reason, and the closeout checklist while For closeout (the
+ * reason "Mark completed" may still be disabled).
+ */
+export function LifecycleNotes({ lifecycle }) {
+  if (!lifecycle) return null;
+  const checks = checklistRows(lifecycle.checks);
+  const terminated = lifecycle.status_key === 'terminated';
+  if (!terminated && checks.length === 0) return null;
 
-      {lifecycle.status_key === 'terminated' && (
+  return (
+    <div className="pd-lifecycle-notes">
+      {terminated && (
         <p className="pu-hint pst-reason" role="note">
           <b>Reason:</b> “{lifecycle.termination_reason}”
           {lifecycle.termination_reference ? ` · ref. ${lifecycle.termination_reference}` : ''}
         </p>
       )}
-
       {checks.length > 0 && (
         <div className="pst-checks">
           <div className="pst-checks-title" id="ps-checks-title">Before marking completed</div>
@@ -84,49 +83,8 @@ export default function ProjectStatusCard({ projectId, lifecycle, onSaved }) {
           </ul>
         </div>
       )}
-
-      {(actions.extend || actions.complete || actions.terminate || actions.reopen) && (
-        <div className="pst-actions">
-          {actions.complete && (
-            <button
-              type="button"
-              className="program-btn primary"
-              disabled={!ready}
-              aria-describedby={ready ? undefined : 'ps-complete-hint'}
-              onClick={() => setDialog('complete')}
-            >
-              Mark completed
-            </button>
-          )}
-          {actions.extend && <button type="button" className="program-btn" onClick={() => setDialog('extend')}>Record extension</button>}
-          {actions.terminate && <button type="button" className="program-btn danger" onClick={() => setDialog('terminate')}>Terminate</button>}
-          {actions.reopen && <button type="button" className="program-btn" onClick={() => setDialog('reopen')}>Reopen</button>}
-          {actions.complete && !ready && (
-            <p className="pu-hint pst-complete-hint" id="ps-complete-hint">Mark completed is available once all three checks pass.</p>
-          )}
-        </div>
-      )}
-
-      {dialog === 'extend' && <ExtendDialog projectId={projectId} lifecycle={lifecycle} onClose={close} onSaved={done} />}
-      {dialog === 'complete' && <CompleteDialog projectId={projectId} onClose={close} onSaved={done} />}
-      {dialog === 'terminate' && <TerminateDialog projectId={projectId} lifecycle={lifecycle} onClose={close} onSaved={done} />}
-      {dialog === 'reopen' && <ReopenDialog projectId={projectId} lifecycle={lifecycle} onClose={close} onSaved={done} />}
-    </section>
+    </div>
   );
-}
-
-/** One sentence under the card title. */
-function statusSub(lifecycle) {
-  const end = formatDate(lifecycle.current_end_date);
-  switch (lifecycle.status_key) {
-    case 'planning': return `Starts on ${formatDate(lifecycle.start_date)}.`;
-    case 'ongoing': return `Runs until ${end}.`;
-    case 'extended': return `No-cost extension to ${end}${lifecycle.extension_reference ? ` (ref. ${lifecycle.extension_reference})` : ''}.`;
-    case 'for_closeout': return `Ended on ${end}. No new spending: file the terminal report, clear pending items and liquidate every release, then mark it completed.`;
-    case 'completed': return `Completed on ${formatDate(lifecycle.completed_at)}. No new spending can be recorded.`;
-    case 'terminated': return `Terminated on ${formatDate(lifecycle.terminated_at)}. No new spending; liquidation is still allowed.`;
-    default: return '';
-  }
 }
 
 /** FormData for the writes that may carry a document. */

@@ -151,3 +151,44 @@ export function terminationErrors(form, today, startDate = null) {
 export function reopenErrors(form) {
   return blank(form.reason) ? { reason: 'Enter the reason for reopening the project.' } : {};
 }
+
+/**
+ * The short line beside the project page's status badges: "Runs until
+ * Dec 31, 2026", or what the status says instead ("Terminated on …").
+ * `lifecycle` is the payload's `lifecycle`; without one, the project's own
+ * end date. `formatDate` turns a date into display text.
+ */
+export function lifecycleHeadline(lifecycle, project, formatDate) {
+  const key = lifecycle?.status_key ?? statusKey(project);
+  const end = lifecycle?.current_end_date ?? project?.end_date ?? null;
+  switch (key) {
+    case 'planning': return `Starts on ${formatDate(lifecycle?.start_date ?? project?.start_date)}`;
+    case 'for_closeout': return `Ended on ${formatDate(end)}`;
+    case 'completed': return lifecycle?.completed_at ? `Completed on ${formatDate(lifecycle.completed_at)}` : 'Completed';
+    case 'terminated': return lifecycle?.terminated_at ? `Terminated on ${formatDate(lifecycle.terminated_at)}` : 'Terminated';
+    default: return end ? `Runs until ${formatDate(end)}` : '';
+  }
+}
+
+/**
+ * The project page's "More" menu: the lifecycle actions the server allows
+ * (lifecycle.actions), in this order. Mark completed stays in the menu but
+ * disabled, with the reason, until every closeout check passes.
+ */
+export function lifecycleMenuItems(lifecycle) {
+  const actions = lifecycle?.actions ?? {};
+  const ready = closeoutReady(lifecycle?.checks);
+  const items = [];
+  if (actions.extend) items.push({ key: 'extend', label: 'Record extension' });
+  if (actions.complete) {
+    items.push({
+      key: 'complete',
+      label: 'Mark completed',
+      disabled: !ready,
+      note: ready ? undefined : 'Available once all three closeout checks pass.',
+    });
+  }
+  if (actions.reopen) items.push({ key: 'reopen', label: 'Reopen' });
+  if (actions.terminate) items.push({ key: 'terminate', label: 'Terminate', danger: true });
+  return items;
+}
