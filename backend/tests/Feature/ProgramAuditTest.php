@@ -14,6 +14,7 @@ use App\Models\ProjectUser;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\Paging;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -306,31 +307,38 @@ class ProgramAuditTest extends TestCase
         $this->assertContains(['value' => 'rejected', 'label' => 'Rejected'], $options['actions']);
     }
 
-    public function test_pages_of_fifteen_newest_first_with_a_total_and_last_page(): void
+    public function test_pages_of_ten_newest_first_with_a_total_and_last_page(): void
     {
-        foreach (range(1, 60) as $i) {
+        foreach (range(1, 55) as $i) {
             Carbon::setTestNow(Carbon::parse('2026-11-01 00:00:00')->addMinutes($i));
             AuditTrail::record($this->leader, 'updated', $this->project, ['title' => "Old {$i}"], ['title' => "New {$i}"]);
         }
 
         $first = $this->feed();
-        $this->assertCount(15, $first['entries']);
-        $this->assertSame(60, $first['meta']['total']);
+        $this->assertCount(10, $first['entries']);
+        $this->assertSame(55, $first['meta']['total']);
         $this->assertSame(1, $first['meta']['page']);
-        $this->assertSame(15, $first['meta']['per_page']);
-        $this->assertSame(4, $first['meta']['last_page']);
+        $this->assertSame(Paging::DEFAULT_PER_PAGE, $first['meta']['per_page']);
+        $this->assertSame(10, $first['meta']['per_page']);
+        $this->assertSame(6, $first['meta']['last_page']);
         $this->assertTrue($first['meta']['has_more']);
-        $this->assertSame('New 60', $first['entries'][0]['changes'][0]['new']);
+        $this->assertSame('New 55', $first['entries'][0]['changes'][0]['new']);
 
-        $last = $this->feed(['page' => 4]);
-        $this->assertCount(15, $last['entries']);
+        // Page 2 is entries 11–20.
+        $second = $this->feed(['page' => 2]);
+        $this->assertCount(10, $second['entries']);
+        $this->assertSame('New 45', $second['entries'][0]['changes'][0]['new']);
+        $this->assertSame('New 36', $second['entries'][9]['changes'][0]['new']);
+
+        $last = $this->feed(['page' => 6]);
+        $this->assertCount(5, $last['entries']);
         $this->assertFalse($last['meta']['has_more']);
-        $this->assertSame('New 1', $last['entries'][14]['changes'][0]['new']);
+        $this->assertSame('New 1', $last['entries'][4]['changes'][0]['new']);
 
         // Past the last page: no entries, and last_page says where to go.
         $past = $this->feed(['page' => 9]);
         $this->assertSame([], $past['entries']);
-        $this->assertSame(4, $past['meta']['last_page']);
+        $this->assertSame(6, $past['meta']['last_page']);
     }
 
     public function test_per_page_is_optional_and_kept_between_5_and_100(): void

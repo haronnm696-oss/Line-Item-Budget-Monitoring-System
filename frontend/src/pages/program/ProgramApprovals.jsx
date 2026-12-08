@@ -157,7 +157,7 @@ export default function ProgramApprovals() {
   const project = searchParams.get('project') ?? '';
   const funder = searchParams.get('funder') ?? '';
   const hasFilters = type !== 'all' || project !== '' || funder !== '';
-  // ?page= (15 requests a page). The list arrives whole, so pages are cut here.
+  // ?page= (PAGE_SIZE requests a page). The list arrives whole, so pages are cut here.
   const page = readPage(searchParams);
   const listTop = useRef(null);
 

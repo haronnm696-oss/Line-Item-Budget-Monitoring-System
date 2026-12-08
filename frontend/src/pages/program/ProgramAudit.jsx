@@ -89,7 +89,7 @@ export default function ProgramAudit() {
   // An old link's ?user=<id>: used until the user's name is known, then
   // replaced by that name in the search box (see the effect below).
   const legacyUser = searchParams.get('user') ?? '';
-  // ?page= (numbered pagination, 15 entries a page); a filter change goes back to page 1.
+  // ?page= (numbered pagination, PAGE_SIZE entries a page); a filter change goes back to page 1.
   const page = readPage(searchParams);
   // JSON, not a joined string: search text may contain any character.
   const filterKey = JSON.stringify([...FILTERS.map((key) => filters[key]), legacyUser]);

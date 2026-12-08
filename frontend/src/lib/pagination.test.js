@@ -14,11 +14,16 @@ const PAGES = {
   users: source('pages/program/ProgramUsers.jsx'),
 };
 
-test('15 rows a page', () => {
-  assert.equal(PAGE_SIZE, 15);
-  assert.equal(lastPageOf(47), 4);
-  assert.equal(lastPageOf(45), 3);
+test('10 rows a page, set in one place and matching the server default', () => {
+  assert.equal(PAGE_SIZE, 10);
+  assert.equal(lastPageOf(47), 5);
+  assert.equal(lastPageOf(40), 4);
   assert.equal(lastPageOf(0), 1, 'an empty list still has page 1');
+  assert.match(source('../../backend/app/Support/Paging.php'), /public const DEFAULT_PER_PAGE = 10;/);
+  // The pages use the shared constant, never a number of their own.
+  for (const [name, page] of Object.entries(PAGES)) {
+    assert.doesNotMatch(page, /PAGE_SIZE = |per_page: \d|perPage=\{\d/, name);
+  }
 });
 
 test('ellipsis: 20 pages on page 5 shows 1 … 4 5 6 … 20', () => {
@@ -45,8 +50,8 @@ test('Prev is disabled on the first page and Next on the last page', () => {
 
 test('no page controls when everything fits on one page', () => {
   assert.match(component, /\{last > 1 && \(\s*<nav className="pg-nav" aria-label="Pagination">/);
-  assert.equal(lastPageOf(15), 1);
-  assert.equal(lastPageOf(16), 2);
+  assert.equal(lastPageOf(10), 1);
+  assert.equal(lastPageOf(11), 2);
 });
 
 test('accessibility: nav label, aria-current on the current page, labelled Prev / Next', () => {
@@ -58,15 +63,22 @@ test('accessibility: nav label, aria-current on the current page, labelled Prev 
   assert.match(component, /<span className="pg-compact">Page \{page\} of \{last\}<\/span>/);
 });
 
-test('"Showing 16–30 of 47" and the rows of a page', () => {
-  assert.deepEqual(pageRange(1, 15, 47), { from: 1, to: 15 });
-  assert.deepEqual(pageRange(2, 15, 47), { from: 16, to: 30 });
-  assert.deepEqual(pageRange(4, 15, 47), { from: 46, to: 47 });
-  assert.deepEqual(pageRange(1, 15, 0), { from: 0, to: 0 });
+test('"Showing 11–20 of 47" and the rows of a page', () => {
+  assert.deepEqual(pageRange(1, PAGE_SIZE, 47), { from: 1, to: 10 });
+  assert.deepEqual(pageRange(2, PAGE_SIZE, 47), { from: 11, to: 20 });
+  assert.deepEqual(pageRange(5, PAGE_SIZE, 47), { from: 41, to: 47 });
+  assert.deepEqual(pageRange(1, PAGE_SIZE, 0), { from: 0, to: 0 });
   const rows = Array.from({ length: 47 }, (_, index) => index + 1);
-  assert.deepEqual(pageSlice(rows, 4), [46, 47]);
-  assert.equal(pageSlice(rows, 2)[0], 16);
+  assert.deepEqual(pageSlice(rows, 5), [41, 42, 43, 44, 45, 46, 47]);
+  assert.deepEqual(pageSlice(rows, 2), [11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
   assert.match(component, /Showing \{from\}–\{to\} of \{total\} \{noun\}/);
+});
+
+test('page numbers and ellipsis for 10 a page: 200 rows is 20 pages', () => {
+  const last = lastPageOf(200);
+  assert.equal(last, 20);
+  assert.deepEqual(pageItems(5, last), [1, 'gap', 4, 5, 6, 'gap', 20]);
+  assert.deepEqual(pageItems(1, lastPageOf(47)), [1, 2, 'gap', 5]);
 });
 
 test('the page is read from and written to the URL; page 1 has no parameter', () => {
@@ -81,6 +93,9 @@ test('past the last page shows the last page', () => {
   assert.equal(clampPage(9, 4), 4);
   assert.equal(clampPage(0, 4), 1);
   assert.equal(clampPage(2, 4), 2);
+  // An old ?page=4 link from 15 a page, 47 rows: still fits (5 pages now); ?page=9 goes to 5.
+  assert.equal(clampPage(4, lastPageOf(47)), 4);
+  assert.equal(clampPage(9, lastPageOf(47)), 5);
   for (const page of Object.values(PAGES)) {
     assert.match(page, /setSearchParams\(withPage\(window\.location\.search, lastPage\), \{ replace: true \}\)/);
   }

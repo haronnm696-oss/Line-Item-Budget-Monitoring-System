@@ -179,7 +179,7 @@
  * Audit log (q: server-side search of user, record, action and project, all entries in scope):
  *   GET /api/audit?q=&project_id=&action=&type=&date=
  *   GET /api/program/audit?q=&action=&project=&user=&from=&to=&page=&per_page=   (Program Leader)
- *       per_page: 5–100, default 15 (also on /api/program/users).
+ *       per_page: 5–100, default 10 (also on /api/program/users).
  *       meta: { total, page, per_page, last_page, has_more, timezone }
  *
  * Project Leader pages (project-leader of the project; 403 otherwise):

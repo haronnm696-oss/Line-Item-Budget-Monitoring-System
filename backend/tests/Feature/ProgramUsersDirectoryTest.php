@@ -103,7 +103,7 @@ class ProgramUsersDirectoryTest extends TestCase
         $this->actingAs($this->leader)->getJson('/api/program/users?status=deleted')->assertStatus(422);
     }
 
-    public function test_pages_of_15_and_the_user_parameter_opens_that_persons_page(): void
+    public function test_pages_of_10_and_the_user_parameter_opens_that_persons_page(): void
     {
         $target = AuditLogger::muted(function () {
             foreach (range(1, 59) as $i) {
@@ -116,25 +116,25 @@ class ProgramUsersDirectoryTest extends TestCase
         });
 
         $first = $this->list();
-        $this->assertCount(15, $first['users']);
+        $this->assertCount(10, $first['users']);
         $this->assertSame(59, $first['meta']['total']);
-        $this->assertSame(15, $first['meta']['per_page']);
-        $this->assertSame(4, $first['meta']['last_page']);
+        $this->assertSame(10, $first['meta']['per_page']);
+        $this->assertSame(6, $first['meta']['last_page']);
         $this->assertTrue($first['meta']['has_more']);
 
-        $fourth = $this->list(['page' => 4]);
-        $this->assertCount(14, $fourth['users']);
-        $this->assertSame(4, $fourth['meta']['page']);
-        $this->assertFalse($fourth['meta']['has_more']);
+        $sixth = $this->list(['page' => 6]);
+        $this->assertCount(9, $sixth['users']);
+        $this->assertSame(6, $sixth['meta']['page']);
+        $this->assertFalse($sixth['meta']['has_more']);
 
         // ?user= alone shows all statuses and opens the page that contains the person.
         $focused = $this->list(['user' => $target->id]);
         $this->assertSame('all', $focused['meta']['status']);
         $this->assertTrue($focused['meta']['focus_found']);
         $this->assertContains($target->id, array_column($focused['users'], 'id'));
-        $this->assertCount(15, $focused['users']);
+        $this->assertCount(10, $focused['users']);
         $index = array_search($target->id, $this->allIds(['status' => 'all']), true);
-        $this->assertSame(intdiv($index, 15) + 1, $focused['meta']['page']);
+        $this->assertSame(intdiv($index, 10) + 1, $focused['meta']['page']);
         $this->assertGreaterThan(1, $focused['meta']['page']);
 
         // An explicit page wins over the person's page.
