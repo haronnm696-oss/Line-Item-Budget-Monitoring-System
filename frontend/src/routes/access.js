@@ -49,18 +49,23 @@ export const ROUTE_ROLES = {
   // Shared pages, by sidebar menu.
   '/budget': ['PL', 'RES'],
   '/transactions': ['PL', 'FIN', 'RES'],
+  // List of disbursements (with "In routing" for every role but the Researcher).
+  '/disbursements': ['PL', 'FIN', 'RA', 'RES'],
+  // Old addresses of the List of disbursements (redirect).
   '/submissions': ['PL'],
+  '/verification-queue': ['FIN'],
+  '/verification': ['FIN'],
   '/my-requests': ['PL'],
   '/reports': ['PL', 'FIN', 'RES'],
   '/expenses': ['RA'],
   '/payroll': ['RA', 'FIN'],
   '/purchase-requests': ['RA', 'FIN'],
   '/documents': ['RA'],
+  '/tracking': ['RA'],
+  // Old address of Tracking (redirects).
   '/my-submissions': ['RA'],
   '/balancing-query': ['RA'],
   '/balancing': ['RA'],
-  '/verification-queue': ['FIN'],
-  '/verification': ['FIN'],
   '/transaction-history': ['FIN'],
 
   // Earlier pages kept on their routes (not in a menu).

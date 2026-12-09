@@ -18,9 +18,9 @@ use Tests\Feature\Concerns\BuildsExpenseWorkflow;
 use Tests\TestCase;
 
 /**
- * Finance/Admin pages (Overview, Verification queue, Payroll list, Notify
- * RA), the Researcher's read-only summary, and the numbers every role sees
- * for the same project.
+ * Finance/Admin pages (Overview, Payroll list, Notify RA; read only), the
+ * Researcher's read-only summary, and the numbers every role sees for the
+ * same project.
  */
 class FinanceAndResearcherPagesTest extends TestCase
 {
@@ -47,72 +47,41 @@ class FinanceAndResearcherPagesTest extends TestCase
         return "/api/projects/{$this->project->id}/{$path}";
     }
 
-    // ---------------------------------------------------------------- To verify
+    // ---------------------------------------------------------------- Finance/Admin reads
 
-    public function test_project_leader_approved_items_equal_finance_to_verify_and_the_badge(): void
+    public function test_the_finance_overview_counts_what_is_in_routing_like_the_project_leader(): void
     {
-        // Two expenses approved by the Project Leader, through the API; a payroll
-        // batch in routing is not verified by Finance/Admin (the check pays it).
-        $a = $this->submittedExpense();
-        $b = $this->submittedExpense();
-        $this->submittedExpense(); // still waiting for the Project Leader
         $this->routedBatch();
-        $this->actingAs($this->projectLeader);
-        $this->postJson("/api/expenses/{$a}/endorse")->assertOk();
-        $this->postJson("/api/expenses/{$b}/endorse")->assertOk();
+        $this->expenseIn('submitted'); // an older expense waiting for its check: not in routing
 
-        $approvedByLeader = collect($this->getJson($this->url('review-queue?tab=approved'))->assertOk()->json('items'))
-            ->where('workflow_status', 'endorsed')->count();
+        $finance = $this->actingAs($this->finance)->getJson($this->url('finance-overview'))->assertOk();
+        $leader = $this->actingAs($this->projectLeader)->getJson($this->url('leader-overview'))->assertOk();
 
-        $this->actingAs($this->finance);
-        $overview = $this->getJson($this->url('finance-overview'))->assertOk();
-        $badges = $this->getJson($this->url('finance-badges'))->assertOk();
-        $queue = $this->getJson($this->url('verification-queue'))->assertOk();
+        $this->assertSame(1, $finance->json('kpis.in_routing'));
+        $this->assertSame($leader->json('kpis.in_routing'), $finance->json('kpis.in_routing'));
+        $this->assertEquals($leader->json('kpis.in_routing_amount'), $finance->json('kpis.in_routing_amount'));
+        $this->assertNull($finance->json('kpis.to_verify'));
 
-        $this->assertSame(2, $approvedByLeader);
-        $this->assertSame($approvedByLeader, $overview->json('kpis.to_verify'));
-        $this->assertSame($overview->json('kpis.to_verify'), $badges->json('verification'));
-        $this->assertSame($badges->json('verification'), $queue->json('counts.waiting'));
-        $this->assertCount(2, $queue->json('items'));
-        $this->assertCount(2, $overview->json('queue'));
-
-        // Only Finance/Admin of the project open these.
+        // The verification queue and its badge are gone; only Finance/Admin of the project opens the overview.
+        $this->actingAs($this->finance)->getJson($this->url('verification-queue'))->assertNotFound();
+        $this->getJson($this->url('finance-badges'))->assertNotFound();
         foreach ([$this->assistant, $this->projectLeader, $this->researcher, $this->outsider] as $user) {
-            $this->actingAs($user)->getJson($this->url('finance-badges'))->assertForbidden();
+            $this->actingAs($user)->getJson($this->url('finance-overview'))->assertForbidden();
         }
     }
 
-    public function test_queue_tabs_and_who_may_verify(): void
-    {
-        $verifyMe = $this->expenseIn('endorsed', null, true, ['pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now()]);
-        $rejectMe = $this->expenseIn('endorsed', null, true, ['pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now()]);
-        $mine = $this->expenseIn('endorsed', $this->finance, true, ['pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now()]);
-
-        $this->actingAs($this->finance);
-        $item = $this->getJson($this->url("verification-queue/expense/{$mine->id}"))->assertOk();
-        $item->assertJsonPath('item.can_verify', false)
-            ->assertJsonPath('item.blocked_text', 'You recorded this expense; another Finance/Admin must verify it.');
-
-        $this->postJson("/api/expenses/{$verifyMe->id}/verify")->assertOk();
-        $this->postJson("/api/expenses/{$rejectMe->id}/reject", ['reason' => 'OR does not match.'])->assertOk();
-
-        $queue = $this->getJson($this->url('verification-queue?tab=verified'))->assertOk();
-        $queue->assertJsonPath('counts.waiting', 1)->assertJsonPath('counts.verified', 1)->assertJsonPath('counts.rejected', 1);
-        $this->assertSame([$verifyMe->id], collect($queue->json('items'))->pluck('id')->all());
-        $this->assertSame([$rejectMe->id], collect($this->getJson($this->url('verification-queue?tab=rejected'))->json('items'))->pluck('id')->all());
-        $this->getJson($this->url('verification-queue?type=payroll'))->assertOk()->assertJsonPath('counts.waiting', 0);
-    }
-
-    public function test_finance_reads_a_payroll_batch_but_never_verifies_it(): void
+    public function test_finance_reads_a_payroll_batch_with_its_routing_but_never_verifies_it(): void
     {
         // Even when a Finance/Admin is paid in it: nothing to block, nothing to verify.
         AuditLogger::muted(fn () => ProjectUser::where('project_id', $this->project->id)->where('user_id', $this->finance2->id)->delete());
         $this->rate($this->finance, 25000);
         $batch = $this->routedBatch();
 
-        $item = $this->actingAs($this->finance)->getJson($this->url("verification-queue/payroll/{$batch->id}"))->assertOk()->json('item');
-        $this->assertFalse($item['can_verify']);
-        $this->assertNull($item['blocked_text']);
+        $item = collect($this->actingAs($this->finance)->getJson($this->url('payroll-batches'))->assertOk()->json('batches'))->firstWhere('id', $batch->id);
+        $this->assertSame('routing', $item['workflow_status']);
+        $this->assertSame('OVCRED', $item['routing']['current_office']);
+        $this->assertCount(1, $item['routing']['steps']);
+        $this->assertArrayNotHasKey('can_verify', $item);
         $this->postJson("/api/payroll-batches/{$batch->id}/verify")->assertNotFound();
         $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => 'BUDGET', 'received_at' => now()->toDateString()])->assertForbidden();
     }
@@ -164,9 +133,8 @@ class FinanceAndResearcherPagesTest extends TestCase
             'document_type' => 'receipt', 'file' => UploadedFile::fake()->create('r.pdf', 10, 'application/pdf'),
         ])->assertCreated();
 
-        $queue = $this->actingAs($this->finance)->getJson($this->url('verification-queue'))->assertOk();
-        $queue->assertJsonPath('counts.waiting', 0);
-        $this->assertSame([$expense->id], collect($queue->json('late_receipts'))->pluck('expense_id')->all());
+        $overview = $this->actingAs($this->finance)->getJson($this->url('finance-overview'))->assertOk();
+        $this->assertSame([$expense->id], collect($overview->json('late_receipts'))->pluck('expense_id')->all());
         $this->assertSame('verified', $expense->fresh()->workflow_status);
     }
 
@@ -206,7 +174,7 @@ class FinanceAndResearcherPagesTest extends TestCase
         $this->assertEquals($res->json('category_summary.ps.allocated'), $groups['PS']['subtotal']['allocated']);
     }
 
-    public function test_verifying_an_expense_or_paying_a_payroll_raises_spent_equally_for_every_role(): void
+    public function test_entering_a_check_or_paying_a_payroll_raises_spent_equally_for_every_role(): void
     {
         $expense = $this->expenseIn('endorsed', null, true, ['amount' => 2000, 'pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now()]);
         $batch = $this->routedBatch();
@@ -226,7 +194,7 @@ class FinanceAndResearcherPagesTest extends TestCase
         // In routing: held from new requests, not spent.
         $this->assertEquals($payroll, $this->actingAs($this->assistant)->getJson($this->url('balancing'))->json('totals.in_routing'));
 
-        $this->actingAs($this->finance)->postJson("/api/expenses/{$expense->id}/verify")->assertOk();
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => 'CHK-76', 'date_issued' => now()->toDateString()])->assertOk();
         $this->assertEquals(array_fill(0, 6, 2000), $spent());
 
         $this->actingAs($this->assistant);
@@ -271,16 +239,9 @@ class FinanceAndResearcherPagesTest extends TestCase
         $p = $this->project->id;
 
         $calls = [
-            ['post', "/api/projects/{$p}/expenses", $this->expensePayload()],
-            ['patch', "/api/expenses/{$expense->id}", ['description' => 'Changed']],
-            ['delete', "/api/expenses/{$expense->id}", []],
-            ['post', "/api/expenses/{$expense->id}/submit", []],
-            ['post', "/api/expenses/{$expense->id}/endorse", []],
-            ['post', "/api/expenses/{$expense->id}/return", ['reason' => 'x']],
-            ['post', "/api/expenses/{$endorsed->id}/verify", []],
-            ['post', "/api/expenses/{$endorsed->id}/reject", ['reason' => 'x']],
+            ['post', "/api/expenses/{$endorsed->id}/enter-check", ['check_no' => 'X', 'date_issued' => '2026-11-30']],
             ['post', "/api/expenses/{$verifiedNoReceipt->id}/request-receipt", []],
-            ['post', "/api/expenses/{$expense->id}/documents", ['document_type' => 'receipt', 'file' => $file()]],
+            ['post', "/api/expenses/{$endorsed->id}/documents", ['document_type' => 'receipt', 'file' => $file()]],
             ['delete', "/api/documents/{$document->id}", []],
             ['post', "/api/projects/{$p}/payroll", ['month' => '2026-12', 'lib_category_id' => $this->ps->id]],
             ['post', "/api/projects/{$p}/payroll/compute", ['month' => '2026-11']],
@@ -316,17 +277,6 @@ class FinanceAndResearcherPagesTest extends TestCase
     }
 
     // ---------------------------------------------------------------- helpers
-
-    private function submittedExpense(): int
-    {
-        $id = $this->actingAs($this->assistant)->postJson($this->url('expenses'), $this->expensePayload())->assertCreated()->json('expense.id');
-        $this->postJson("/api/expenses/{$id}/documents", [
-            'document_type' => 'receipt', 'file' => UploadedFile::fake()->create('r.pdf', 10, 'application/pdf'),
-        ])->assertCreated();
-        $this->postJson("/api/expenses/{$id}/submit")->assertOk();
-
-        return $id;
-    }
 
     private function rate(User $user, float $monthly): void
     {

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\AuditTrail;
 use App\Models\Document;
 use App\Models\Expense;
 use App\Models\PayrollBatch;
@@ -10,39 +9,26 @@ use App\Models\Project;
 use App\Models\User;
 use App\Notifications\WorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Finance/Admin views (Overview, Verification queue, Payroll list). Verify
- * and reject use the existing workflow endpoints; every figure comes from
- * ProjectFinancialService and the workflow services.
- *
- * Queue tabs (one project):
- *   waiting   expenses and payroll batches approved by the Project Leader
- *             (or the Program Leader) and not verified yet: status "endorsed".
- *             Listed even when this user may not verify (the row says why).
- *   verified  records this user verified
- *   rejected  records this user rejected (their latest reject audit entry)
- * "To verify" on the Overview and the sidebar badge = the waiting tab count.
+ * Finance/Admin views (Overview, Payroll list), read only: nothing is
+ * verified by hand any more. Purchase requests and payroll are routed
+ * through the offices and the Cashier's check counts them as spent
+ * (DisbursementRoutingService); the List of disbursements shows what was
+ * paid (DisbursementListService). Every figure comes from
+ * ProjectFinancialService.
  */
 class FinanceService
 {
     use RunsWorkflow;
 
-    public const TYPES = ['expense', 'payroll'];
-    public const TABS = ['waiting', 'verified', 'rejected'];
-    /** Types the verification queue lists. */
-    public const QUEUE_TYPES = ['expense'];
-
-    private const MODEL = ['expense' => Expense::class, 'payroll' => PayrollBatch::class];
-    private const AUDIT_MODEL = ['expense' => 'Expense', 'payroll' => 'PayrollBatch'];
-
     public function __construct(
         private ProjectFinancialService $financials,
-        private PayrollService $payroll
+        private PayrollService $payroll,
+        private DisbursementRoutingService $routing,
+        private ProjectLeaderService $leader
     ) {
     }
 
@@ -51,87 +37,15 @@ class FinanceService
         abort_unless($user->hasRoleOn($project, 'finance-admin'), 403, 'Only Finance/Admin staff of this project can open this page.');
     }
 
-    // ---------------------------------------------------------------- queue
-
-    public function count(Project $project, User $user, string $tab, ?string $type = null): int
-    {
-        return array_sum(array_map(fn ($t) => $this->query($project, $user, $t, $tab)->count(), $this->queueTypes($type)));
-    }
-
-    /** Only expenses are verified; payroll is routed and paid by check (read only on the Payroll list). */
-    private function queueTypes(?string $type): array
-    {
-        return array_values(array_intersect($type ? [$type] : self::TYPES, self::QUEUE_TYPES));
-    }
-
-    public function badges(Project $project, User $user): array
-    {
-        return ['verification' => $this->count($project, $user, 'waiting')];
-    }
-
-    /** @return array{counts: array<string, int>, items: array<int, array<string, mixed>>, late_receipts: array} */
-    public function queue(Project $project, User $user, string $tab = 'waiting', ?string $type = null): array
-    {
-        $counts = [];
-        foreach (self::TABS as $name) {
-            $counts[$name] = $this->count($project, $user, $name, $type);
-        }
-
-        $items = collect($this->queueTypes($type))
-            ->flatMap(fn ($t) => $this->query($project, $user, $t, $tab)->get()->map(fn ($record) => $this->item($t, $record, $user)))
-            ->values();
-
-        // Waiting: oldest approval first. Verified / rejected: newest decision first.
-        $items = $tab === 'waiting'
-            ? $items->sortBy(fn ($item) => [$item['approved_at'] ?? $item['submitted_at'] ?? '', $item['key']])
-            : $items->sortByDesc(fn ($item) => [$item['decided_at'] ?? '', $item['key']]);
-
-        return [
-            'counts' => $counts,
-            'items' => $items->values()->all(),
-            'late_receipts' => $type === 'payroll' ? [] : $this->lateReceipts($project),
-        ];
-    }
-
-    public function show(Project $project, User $user, string $type, int $id): array
-    {
-        $record = self::MODEL[$type]::query()->where('project_id', $project->id)->findOrFail($id);
-
-        return $this->item($type, $record, $user, true);
-    }
-
-    private function query(Project $project, User $user, string $type, string $tab): Builder
-    {
-        $query = self::MODEL[$type]::query()->where('project_id', $project->id);
-
-        return match ($tab) {
-            'waiting' => $query->where('workflow_status', 'endorsed'),
-            'verified' => $query->where('workflow_status', 'verified')->where('verified_by', $user->id),
-            'rejected' => $query->whereIn('id', AuditTrail::query()
-                ->where('project_id', $project->id)->where('user_id', $user->id)
-                ->where('action', 'rejected')->where('model_type', self::AUDIT_MODEL[$type])
-                ->select('model_id')),
-        };
-    }
-
     // ---------------------------------------------------------------- overview
 
     public function overview(Project $project, User $user): array
     {
         $metrics = $this->financials->financials($project);
         $compliance = $this->financials->compliance($project);
-        $queue = $this->queue($project, $user, 'waiting');
+        $routing = $this->routing->inRouting($project);
         [$start, $end] = $this->thisMonth();
-        $verifiedThisMonth = $this->financials->verifiedBetween($project, $start, $end);
-
-        // Transactions this user verified, newest first.
-        $recent = collect()
-            ->merge(ProjectFinancialService::onlySpent($project->expenses())->where('verified_by', $user->id)
-                ->orderByDesc('verified_at')->limit(5)->get()->map(fn ($e) => $this->item('expense', $e, $user)))
-            ->merge(PayrollBatch::query()->where('project_id', $project->id)->where('workflow_status', 'verified')->where('verified_by', $user->id)
-                ->orderByDesc('verified_at')->limit(5)->get()->map(fn ($b) => $this->item('payroll', $b, $user)))
-            ->sortByDesc(fn ($item) => $item['verified_at'] ?? '')
-            ->take(5)->values()->all();
+        $spentThisMonth = $this->financials->verifiedBetween($project, $start, $end);
 
         return [
             'project' => [
@@ -141,13 +55,14 @@ class FinanceService
                 'project_leader' => $project->usersWithRole('project-leader')->orderBy('name')->pluck('name')->join(', ') ?: null,
             ],
             'kpis' => [
-                'to_verify' => $queue['counts']['waiting'],
-                'to_verify_actionable' => collect($queue['items'])->where('can_verify', true)->count(),
-                // Amount verified this month (expenses and payroll: both are spent),
-                // and the counts of expenses and payroll batches verified, kept separate.
-                'verified_this_month' => $verifiedThisMonth['amount'],
-                'verified_this_month_expenses' => $verifiedThisMonth['expenses'],
-                'verified_this_month_payroll' => $verifiedThisMonth['payroll_batches'],
+                // Purchase requests and payroll moving through the offices.
+                'in_routing' => count($routing),
+                'in_routing_amount' => round((float) collect($routing)->sum('amount'), 2),
+                // Amount that became spent this month (expenses and payroll),
+                // and the counts of expenses and payroll batches, kept separate.
+                'verified_this_month' => $spentThisMonth['amount'],
+                'verified_this_month_expenses' => $spentThisMonth['expenses'],
+                'verified_this_month_payroll' => $spentThisMonth['payroll_batches'],
                 'month_label' => Carbon::now('Asia/Manila')->format('F Y'),
                 'missing_receipts' => $compliance['missing_receipt'],
                 'receipt_compliance_pct' => $compliance['compliance_pct'],
@@ -157,26 +72,19 @@ class FinanceService
                 'total_budget' => $metrics['budget'],
                 'utilization_pct' => $metrics['utilization_pct'],
             ],
-            'queue' => array_slice($queue['items'], 0, 6),
-            'recently_verified' => $recent,
-            // Older expenses this Finance/Admin recorded that are back with
-            // them (draft or returned): edit and resubmit. Finance/Admin no
-            // longer records new expenses.
-            'returned_to_you' => $project->expenses()->where('recorded_by', $user->id)
-                ->whereIn('workflow_status', ['draft', 'returned'])
-                ->orderByDesc('updated_at')->limit(10)->get()
-                ->map(fn ($e) => $this->item('expense', $e, $user))->values()->all(),
-            'late_receipts' => array_slice($queue['late_receipts'], 0, 5),
+            // The newest rows of the List of disbursements (same rows and order).
+            'disbursements' => $this->leader->recentDisbursements($project, $user),
+            'late_receipts' => array_slice($this->lateReceipts($project), 0, 5),
         ];
     }
 
-    /** Every payroll batch of the project, newest period first, with its next step. */
+    /** Every payroll batch of the project, newest period first, with its next step (read only). */
     public function payrollBatches(Project $project, User $user): array
     {
         return PayrollBatch::query()->where('project_id', $project->id)
             ->orderByDesc('pay_year')->orderByDesc('pay_month')
             ->get()
-            ->map(fn (PayrollBatch $batch) => $this->item('payroll', $batch, $user))
+            ->map(fn (PayrollBatch $batch) => $this->payrollItem($batch))
             ->values()->all();
     }
 
@@ -261,95 +169,28 @@ class FinanceService
 
     // ---------------------------------------------------------------- rows
 
-    private function item(string $type, $record, User $user, bool $full = false): array
-    {
-        $person = fn ($u) => $u ? ['id' => $u->id, 'name' => $u->name] : null;
-        $item = [
-            'key' => $type . '-' . $record->id,
-            'type' => $type,
-            'type_label' => $type === 'expense' ? 'Expense' : 'Payroll',
-            'id' => $record->id,
-            'project_id' => (int) $record->project_id,
-            'workflow_status' => $record->workflow_status,
-            'return_reason' => $record->workflow_status === 'returned' ? $record->return_reason : null,
-            'submitted_at' => $record->submitted_at?->toIso8601String(),
-            'approved_by' => $person($record->plReviewedBy),
-            'approved_at' => $record->pl_reviewed_at?->toIso8601String(),
-            'verified_by' => $record->workflow_status === 'verified' ? $person($record->verifiedBy) : null,
-            'verified_at' => $record->verified_at?->toIso8601String(),
-            'decided_at' => ($record->verified_at ?? $record->updated_at)?->toIso8601String(),
-            'documents_count' => $record->documents()->count(),
-        ] + ($type === 'expense' ? $this->expenseItem($record, $user) : $this->payrollItem($record, $user));
-
-        if (! $full) {
-            unset($item['fields']);
-        }
-
-        return $item;
-    }
-
-    private function expenseItem(Expense $expense, User $user): array
-    {
-        $expense->loadMissing(['libCategory', 'recordedBy', 'plReviewedBy', 'verifiedBy']);
-        $endorsed = $expense->workflow_status === 'endorsed';
-        $blocked = null;
-        if ($endorsed && $expense->pendingEscalation() !== null) {
-            $blocked = ExpenseWorkflowService::WAITING_PROGRAM_LEADER . '.';
-        } elseif ($endorsed && (int) $expense->recorded_by === (int) $user->id) {
-            $blocked = 'You recorded this expense; another Finance/Admin must verify it.';
-        } elseif ($endorsed && (int) $expense->pl_reviewed_by === (int) $user->id) {
-            $blocked = 'You approved this expense as Project Leader; another person must verify it.';
-        }
-        $receipts = $expense->receipts()->count();
-        $mine = (int) $expense->recorded_by === (int) $user->id && in_array($expense->workflow_status, ['draft', 'returned'], true);
-
-        return [
-            'reference' => $expense->reference_no ?: 'EXP-' . $expense->id,
-            'title' => $expense->description,
-            'details' => trim(implode(' · ', array_filter([$expense->libCategory?->line_item_name, $expense->payee]))),
-            'line_item' => $expense->libCategory?->line_item_name,
-            'date' => $expense->expense_date?->toDateString(),
-            'category' => $expense->libCategory?->category_type,
-            'amount' => round((float) $expense->amount, 2),
-            'workflow_label' => ExpenseWorkflowService::label($expense),
-            'submitted_by' => ['id' => $expense->recordedBy?->id, 'name' => $expense->recordedBy?->name],
-            'approval_note' => $expense->pl_reviewed_by === null && $expense->workflow_status !== 'draft'
-                ? 'Recorded by the Project Leader (no approval step)' : null,
-            'receipts_count' => $receipts,
-            'can_verify' => $endorsed && $blocked === null && $user->hasRoleOn($expense->project, 'finance-admin'),
-            'blocked_text' => $blocked,
-            'counts_as_spent' => true,
-            // An expense this Finance/Admin recorded: edit and resubmit while draft / returned.
-            'can_edit' => $mine,
-            'edit' => $mine ? [
-                'lib_category_id' => $expense->lib_category_id,
-                'description' => $expense->description,
-                'amount' => round((float) $expense->amount, 2),
-                'expense_date' => $expense->expense_date?->toDateString(),
-                'payee' => $expense->payee,
-                'reference_no' => $expense->reference_no,
-                'purchase_request_id' => $expense->purchase_request_id,
-            ] : null,
-            'fields' => [
-                ['label' => 'Line item', 'value' => $expense->libCategory?->line_item_name],
-                ['label' => 'Category', 'value' => $expense->libCategory?->category_type],
-                ['label' => 'Expense date', 'value' => $expense->expense_date?->toDateString(), 'kind' => 'date'],
-                ['label' => 'Payee', 'value' => $expense->payee],
-                ['label' => 'Reference no.', 'value' => $expense->reference_no],
-                ['label' => 'Receipts', 'value' => (string) $receipts],
-                ['label' => 'Approved by', 'value' => $expense->plReviewedBy?->name],
-                ['label' => 'Verified by', 'value' => $expense->workflow_status === 'verified' ? $expense->verifiedBy?->name : null],
-            ],
-        ];
-    }
-
-    private function payrollItem(PayrollBatch $batch, User $user): array
+    /** One payroll batch for the Finance/Admin Payroll list (no pay per person). */
+    private function payrollItem(PayrollBatch $batch): array
     {
         $batch->loadMissing(['rows', 'plReviewedBy', 'verifiedBy', 'preparedBy', 'submittedBy']);
         $rows = $batch->rows;
         $preparer = $batch->submittedBy ?? $batch->preparedBy;
+        $person = fn ($u) => $u ? ['id' => $u->id, 'name' => $u->name] : null;
 
         return [
+            'key' => 'payroll-' . $batch->id,
+            'type' => 'payroll',
+            'type_label' => 'Payroll',
+            'id' => $batch->id,
+            'project_id' => (int) $batch->project_id,
+            'workflow_status' => $batch->workflow_status,
+            'return_reason' => $batch->workflow_status === 'returned' ? $batch->return_reason : null,
+            'submitted_at' => $batch->submitted_at?->toIso8601String(),
+            'approved_by' => $person($batch->plReviewedBy),
+            'approved_at' => $batch->pl_reviewed_at?->toIso8601String(),
+            'verified_by' => $batch->workflow_status === 'verified' ? $person($batch->verifiedBy) : null,
+            'verified_at' => $batch->verified_at?->toIso8601String(),
+            'documents_count' => $batch->documents()->count(),
             'reference' => $batch->reference(),
             'title' => 'Payroll ' . $batch->monthLabel(),
             'month' => $batch->monthKey(),
@@ -365,23 +206,10 @@ class FinanceService
                 default => $this->payroll->waitingText($batch),
             },
             'submitted_by' => ['id' => $preparer?->id, 'name' => $preparer?->name],
-            'approval_note' => null,
-            // Read only: payroll is routed and paid by check, not verified.
-            'can_verify' => false,
-            'blocked_text' => null,
+            // Routing of the batch (offices, check) for the timeline.
+            'routing' => $this->routing->summary($batch),
             // Verified payroll is spent, charged to each person's PS line item.
             'counts_as_spent' => true,
-            'can_edit' => false,
-            'edit' => null,
-            'fields' => [
-                ['label' => 'Pay period', 'value' => $batch->monthLabel()],
-                ['label' => 'People', 'value' => (string) $rows->count()],
-                ['label' => 'Gross pay', 'value' => round((float) $rows->sum('gross_pay'), 2), 'kind' => 'money'],
-                ['label' => 'Check no.', 'value' => $batch->check_no],
-                ['label' => 'Date issued', 'value' => $batch->date_issued?->toDateString(), 'kind' => 'date'],
-                ['label' => 'Approved by', 'value' => $batch->plReviewedBy?->name],
-                ['label' => 'Verified by', 'value' => $batch->workflow_status === 'verified' ? $batch->verifiedBy?->name : null],
-            ],
         ];
     }
 
@@ -398,7 +226,7 @@ class FinanceService
 
     protected function stageLabels(): array
     {
-        return ExpenseWorkflowService::LABELS;
+        return PayrollService::LABELS;
     }
 
     protected function noun(): string

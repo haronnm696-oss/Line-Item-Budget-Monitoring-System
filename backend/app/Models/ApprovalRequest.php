@@ -39,6 +39,14 @@ class ApprovalRequest extends Model implements HasDocuments
     ];
 
     /**
+     * Types no longer decided here: payroll is routed and paid by check, and
+     * expenses are no longer verified (the check counts them as spent). Older
+     * rows stay listed and their filter values still work, but the Type
+     * filter no longer offers them.
+     */
+    public const RETIRED_FILTER_TYPES = ['payroll', 'expense'];
+
+    /**
      * Values the Type filter accepts: "all", the filter values, and the raw
      * stored type slugs (older links).
      *
@@ -68,6 +76,9 @@ class ApprovalRequest extends Model implements HasDocuments
     {
         $options = [];
         foreach (self::FILTER_TYPES as $value => $type) {
+            if (in_array($value, self::RETIRED_FILTER_TYPES, true)) {
+                continue;
+            }
             $options[] = ['value' => $value, 'label' => $type['label']];
         }
 

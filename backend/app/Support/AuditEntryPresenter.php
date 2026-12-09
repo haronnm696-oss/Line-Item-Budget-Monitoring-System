@@ -85,6 +85,8 @@ class AuditEntryPresenter
         'email_changed' => 'Sign-in email changed',
         'program_leader_transferred' => 'Program Leader role transferred',
         'rerouted' => 'Routed past the Project Leader step',
+        'check_issued' => 'Check issued',
+        'converted' => 'Converted (workflow changed)',
         'Password reset' => 'Password reset',
         'Password changed' => 'Password changed',
         'registration_resubmitted' => 'Registration resubmitted',

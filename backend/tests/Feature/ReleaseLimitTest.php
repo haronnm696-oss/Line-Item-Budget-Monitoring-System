@@ -72,31 +72,6 @@ class ReleaseLimitTest extends TestCase
 
     // ------------------------------------------------------------ before any release
 
-    public function test_an_expense_is_refused_before_any_release(): void
-    {
-        $this->actingAs($this->assistant)
-            ->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload())
-            ->assertStatus(422)
-            ->assertJsonPath('errors.amount.0', ProjectFinancialService::NO_RELEASE);
-        $this->assertSame(0, Expense::count());
-
-        // An older draft cannot be submitted either.
-        $draft = $this->expenseIn('draft');
-        $this->postJson("/api/expenses/{$draft->id}/submit")
-            ->assertStatus(422)
-            ->assertJsonPath('errors.amount.0', ProjectFinancialService::NO_RELEASE);
-        $this->assertSame('draft', $draft->fresh()->workflow_status);
-    }
-
-    public function test_the_project_leaders_record_transaction_is_refused_before_any_release(): void
-    {
-        $this->actingAs($this->projectLeader)
-            ->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload())
-            ->assertStatus(422)
-            ->assertJsonPath('errors.amount.0', ProjectFinancialService::NO_RELEASE);
-        $this->assertSame(0, Expense::count());
-    }
-
     public function test_payroll_is_refused_before_any_release(): void
     {
         $this->setHonorarium($this->researcher, 8800);
@@ -132,32 +107,6 @@ class ReleaseLimitTest extends TestCase
         $this->assertSame('draft', $request->fresh()->workflow_status);
     }
 
-    public function test_a_counterpart_expense_is_allowed_before_any_release(): void
-    {
-        $shared = AuditLogger::muted(fn () => LibCategory::create([
-            'project_id' => $this->project->id, 'category_type' => 'MOOE', 'line_item_name' => 'Travel',
-            'allocated_amount' => 50000, 'funder_amount' => 30000, 'implementing_agency_amount' => 20000,
-        ]));
-
-        $id = $this->actingAs($this->assistant)
-            ->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload([
-                'lib_category_id' => $shared->id, 'funding_source' => LibCategory::SOURCE_COUNTERPART, 'amount' => 5000,
-            ]))
-            ->assertCreated()
-            ->json('expense.id');
-        $expense = Expense::findOrFail($id);
-        $this->receiptFor($expense, $this->assistant);
-        $this->postJson("/api/expenses/{$id}/submit")->assertOk()->assertJsonPath('expense.workflow_status', 'submitted');
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$id}/endorse")->assertOk();
-        $this->actingAs($this->finance)->postJson("/api/expenses/{$id}/verify")->assertOk();
-
-        // The same expense on the funder's share is refused.
-        $this->actingAs($this->assistant)
-            ->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['lib_category_id' => $shared->id, 'amount' => 5000]))
-            ->assertStatus(422)
-            ->assertJsonPath('errors.amount.0', ProjectFinancialService::NO_RELEASE);
-    }
-
     // ------------------------------------------------------------ the released total is the limit
 
     public function test_spending_may_reach_the_released_total_but_not_pass_it(): void
@@ -165,19 +114,15 @@ class ReleaseLimitTest extends TestCase
         $this->releaseFunds(null, 10000);
         $this->expenseIn('verified', null, true, ['amount' => 4000]);
 
-        $this->actingAs($this->assistant)
-            ->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['amount' => 6000.01]))
+        // Over by a centavo: refused.
+        $this->startRouting($this->draftPurchaseRequest(6000.01))
             ->assertStatus(422)
             ->assertJsonPath('errors.amount.0', $this->capMessage('10,000.01', '10,000.00'));
 
-        // Equal to the released total: allowed, and it can be submitted.
-        $id = $this->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['amount' => 6000]))
-            ->assertCreated()
-            ->json('expense.id');
-        $this->receiptFor(Expense::findOrFail($id), $this->assistant);
-        $this->postJson("/api/expenses/{$id}/submit")->assertOk();
+        // Equal to the released total: allowed.
+        $this->startRouting($this->draftPurchaseRequest(6000))->assertCreated();
 
-        // Nothing is left: a purchase request on the funder is refused too.
+        // Nothing is left: another request on the funder is refused.
         $request = $this->draftPurchaseRequest(1);
         $this->startRouting($request)
             ->assertStatus(422)
@@ -220,28 +165,6 @@ class ReleaseLimitTest extends TestCase
     }
 
     // ------------------------------------------------------------ checked again on approval and verification
-
-    public function test_the_limit_is_checked_again_when_an_expense_is_approved_and_verified(): void
-    {
-        $this->releaseFunds(null, 10000);
-        // Two expenses that passed their checks while the other was not counted yet (a race).
-        $submitted = $this->expenseIn('submitted', null, true, ['amount' => 6000]);
-        $endorsed = $this->expenseIn('endorsed', null, true, ['amount' => 5000, 'pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now()]);
-
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$submitted->id}/endorse")
-            ->assertStatus(422)
-            ->assertJsonPath('errors.amount.0', $this->capMessage('11,000.00', '10,000.00'));
-        $this->actingAs($this->finance)->postJson("/api/expenses/{$endorsed->id}/verify")
-            ->assertStatus(422)
-            ->assertJsonPath('errors.amount.0', $this->capMessage('11,000.00', '10,000.00'));
-        $this->assertSame('submitted', $submitted->fresh()->workflow_status);
-        $this->assertSame('endorsed', $endorsed->fresh()->workflow_status);
-
-        // The next release covers both.
-        $this->releaseFunds(null, 1000);
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$submitted->id}/endorse")->assertOk();
-        $this->actingAs($this->finance)->postJson("/api/expenses/{$endorsed->id}/verify")->assertOk();
-    }
 
     public function test_the_limit_is_checked_again_at_the_cashier(): void
     {

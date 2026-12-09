@@ -151,8 +151,7 @@ class ProjectLifecycleTest extends TestCase
 
         // Spending is open again, within the extended period.
         $this->releaseFunds();
-        $this->actingAs($this->assistant)->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['expense_date' => '2026-12-01']))
-            ->assertCreated();
+        $this->startRouting($this->draftRequest())->assertSuccessful();
 
         // A second extension must go past the extended end date.
         $this->actingAs($this->programLeader)->postJson($this->url('extension'), ['end_date' => '2027-02-28', 'reference' => 'X'])
@@ -239,13 +238,11 @@ class ProjectLifecycleTest extends TestCase
     public function test_for_closeout_blocks_new_spending(): void
     {
         $this->releaseFunds();
-        $draft = $this->expenseIn('draft');
+        $draft = $this->draftRequest();
         $this->endProject();
 
         $message = 'This project is for closeout; no new spending can be recorded.';
-        $this->actingAs($this->assistant)->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['expense_date' => '2026-11-20']))
-            ->assertStatus(422)->assertJsonPath('errors.project.0', $message);
-        $this->postJson("/api/expenses/{$draft->id}/submit")
+        $this->startRouting($draft)
             ->assertStatus(422)->assertJsonPath('errors.project.0', $message);
         $this->actingAs($this->projectLeader)->postJson("/api/projects/{$this->project->id}/budget-requests", $this->fundReleasePayload())
             ->assertStatus(422)->assertJsonPath('errors.project.0', $message);
@@ -279,7 +276,7 @@ class ProjectLifecycleTest extends TestCase
         $this->assertSame('Terminated', $entry->new_values['status']);
 
         $message = 'This project is terminated; no new spending can be recorded.';
-        $this->actingAs($this->assistant)->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['expense_date' => '2026-11-10']))
+        $this->startRouting($this->draftRequest())
             ->assertStatus(422)->assertJsonPath('errors.project.0', $message);
         $this->actingAs($this->projectLeader)->postJson("/api/projects/{$this->project->id}/budget-requests", $this->fundReleasePayload())
             ->assertStatus(422)->assertJsonPath('errors.project.0', $message);
@@ -387,23 +384,6 @@ class ProjectLifecycleTest extends TestCase
         $this->assertSame(2, ApprovalRequest::where('type', 'liquidation')->count());
     }
 
-    public function test_expense_dates_must_be_within_the_project_period(): void
-    {
-        $this->releaseFunds();
-        $this->actingAs($this->assistant);
-        $url = "/api/projects/{$this->project->id}/expenses";
-
-        $this->postJson($url, $this->expensePayload(['expense_date' => '2025-12-31']))
-            ->assertStatus(422)->assertJsonPath('errors.expense_date.0', 'The date must be within the project period (Jan 1, 2026 to Dec 31, 2026).');
-        $this->postJson($url, $this->expensePayload(['expense_date' => '2026-01-01']))->assertCreated();
-
-        // The extended end date counts.
-        AuditLogger::muted(fn () => $this->project->update(['end_date' => '2026-12-01', 'extended_end_date' => '2027-01-31']));
-        $this->postJson($url, $this->expensePayload(['expense_date' => '2027-01-15']))->assertCreated();
-        $this->postJson($url, $this->expensePayload(['expense_date' => '2027-02-01']))
-            ->assertStatus(422)->assertJsonValidationErrors('expense_date');
-    }
-
     // ---------------------------------------------------------------- reopen
 
     public function test_reopen_undoes_completed_or_terminated(): void
@@ -429,7 +409,21 @@ class ProjectLifecycleTest extends TestCase
 
         // Spending is allowed again.
         $this->releaseFunds();
-        $this->actingAs($this->assistant)->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload())->assertCreated();
+        $this->startRouting($this->draftRequest())->assertSuccessful();
+    }
+
+    /** A draft purchase request with its quotation, ready to be routed. */
+    private function draftRequest(): PurchaseRequest
+    {
+        return AuditLogger::muted(function () {
+            $request = PurchaseRequest::create([
+                'project_id' => $this->project->id, 'lib_category_id' => $this->lineItem->id, 'requested_by' => $this->assistant->id,
+                'description' => 'Reagents', 'quantity' => 1, 'estimated_amount' => 1000, 'workflow_status' => 'draft',
+            ]);
+            $this->quotationFor($request, $this->assistant);
+
+            return $request;
+        });
     }
 
     public function test_the_audit_log_names_each_action(): void

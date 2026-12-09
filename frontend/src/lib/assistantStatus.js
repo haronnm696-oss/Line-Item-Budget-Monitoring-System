@@ -22,6 +22,17 @@ const PURCHASE_REQUEST_STAGE = {
 };
 
 /**
+ * Expenses are no longer recorded by hand: an older one submitted or
+ * approved waits for its check; an older draft or returned one is archived.
+ */
+const EXPENSE_STAGE = {
+  ...STAGE,
+  submitted: ['Waiting for the check', 'watch', '◷'],
+  endorsed: ['Waiting for the check', 'watch', '◷'],
+  archived: ['Archived (not counted)', 'neutral', '⊘'],
+};
+
+/**
  * After approval a purchase request follows its items (`fulfilment` from the
  * API: full | partial | none): Partly fulfilled while some items have an
  * expense and not all are paid, Fulfilled when all are paid, and Cancelled
@@ -37,7 +48,7 @@ export function stagePill(status, type = null, fulfilment = null) {
       : ['endorsed', 'fulfilled'].includes(status) ? (fulfilment === 'full' ? STAGE.fulfilled : PARTLY_FULFILLED) : null;
     if (pill) return { label: pill[0], tone: pill[1], icon: pill[2] };
   }
-  const table = type === 'purchase_request' ? PURCHASE_REQUEST_STAGE : STAGE;
+  const table = type === 'purchase_request' ? PURCHASE_REQUEST_STAGE : type === 'expense' ? EXPENSE_STAGE : STAGE;
   const [label, tone, icon] = table[status] ?? [String(status ?? '—'), 'neutral', '•'];
   return { label, tone, icon };
 }

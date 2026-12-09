@@ -10,7 +10,7 @@ import AnimatedNumber from '../../components/program/AnimatedNumber';
 import ProgramPill from '../../components/program/ProgramPill';
 import MonthlyExpenseTrend from '../../components/program/MonthlyExpenseTrend';
 import PsMooeCard from '../../components/program/PsMooeCard';
-import ReviewRow from '../../components/leader/ReviewRow';
+import RecentDisbursements from '../../components/disbursements/RecentDisbursements';
 import Tip from '../../components/Tip';
 import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
 import { formatPct, peso } from '../../components/money';
@@ -27,7 +27,11 @@ function clampPct(value) {
   return Math.max(0, Math.min(100, Number(value) || 0));
 }
 
-/** Project Leader Overview: one project's budget, review queue, alerts and requests (descriptive only). */
+/**
+ * Project Leader Overview: one project's budget, what is in routing, the
+ * newest disbursements, alerts and requests (descriptive only: nothing waits
+ * for the leader's review).
+ */
 export default function ProjectLeaderDashboard() {
   const picker = useAssignedProject({ role: 'project-leader' });
   const url = picker.projectId ? ENDPOINTS.leaderOverview(picker.projectId) : null;
@@ -40,6 +44,7 @@ export default function ProjectLeaderDashboard() {
 
   const data = overview.data;
   const projectQuery = picker.projectId ? `?project=${picker.projectId}` : '';
+  const links = leaderOverviewLinks(picker.projectId);
 
   return (
     <div className="ld-page">
@@ -73,34 +78,10 @@ export default function ProjectLeaderDashboard() {
         <LoadState state={overview} loadingText="Loading project data…">
           {data && (
             <>
-              <Kpis kpis={data.kpis} funder={data.project?.funder} agency={data.project?.implementing_agency} links={leaderOverviewLinks(picker.projectId)} />
+              <Kpis kpis={data.kpis} funder={data.project?.funder} agency={data.project?.implementing_agency} links={links} />
 
               <div className="pl-row pl-row-main">
-                <section className="program-card">
-                  <div className="program-card-head">
-                    <div>
-                      <div className="program-card-title">Submissions to review</div>
-                    </div>
-                    <Link className="program-card-link" to={`/submissions${projectQuery}`}>View all</Link>
-                  </div>
-                  {data.review.length === 0 ? (
-                    <p className="ld-empty">No pending submissions.</p>
-                  ) : (
-                    data.review.map((item) => (
-                      <ReviewRow
-                        key={item.key}
-                        item={item}
-                        openHref={`/submissions?project=${picker.projectId}&open=${item.key}`}
-                      />
-                    ))
-                  )}
-                  {data.kpis.to_review > data.review.length && (
-                    <Link className="ld-more" to={`/submissions${projectQuery}`}>
-                      {data.kpis.to_review - data.review.length} more waiting
-                    </Link>
-                  )}
-                </section>
-
+                <RecentDisbursements rows={data.disbursements} listHref={links.disbursements} />
                 <BudgetAlerts alerts={data.alerts} projectQuery={projectQuery} />
               </div>
 
@@ -166,7 +147,7 @@ function Kpis({ kpis, funder, agency, links }) {
   const utilization = Number(kpis.utilization_pct) || 0;
   const budget = Number(kpis.total_budget) || 0;
   const remaining = Number(kpis.remaining) || 0;
-  const waitingOnOthers = kpis.to_review - kpis.to_review_actionable;
+  const inRouting = Number(kpis?.in_routing) || 0;
 
   return (
     <div className="pl-kpi-grid">
@@ -196,11 +177,11 @@ function Kpis({ kpis, funder, agency, links }) {
         to={links.remaining}
       />
       <KpiCard
-        icon={KPI_ICONS.review}
-        label="To review"
-        value={<AnimatedNumber value={kpis.to_review} />}
-        sub={`${kpis.to_review_actionable} need your decision${waitingOnOthers > 0 ? ` · ${waitingOnOthers} waiting for someone else` : ''}`}
-        to={links.review}
+        icon={KPI_ICONS.time}
+        label="In routing"
+        value={<AnimatedNumber value={inRouting} />}
+        sub={inRouting > 0 ? `${peso(kpis.in_routing_amount)} moving through the offices` : 'Nothing moving through the offices'}
+        to={links.routing}
       />
     </div>
   );

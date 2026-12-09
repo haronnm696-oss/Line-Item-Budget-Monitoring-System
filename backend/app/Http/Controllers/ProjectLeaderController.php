@@ -10,9 +10,10 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * Read-only data for the Project Leader pages. Approve / return use the
- * existing workflow endpoints (expenses, payroll batches, purchase
- * requests); budget requests use /projects/{project}/budget-requests.
+ * Read-only data for the Project Leader pages. Nothing waits for the
+ * Project Leader's approval any more (purchase requests and payroll are
+ * routed and paid by check); budget requests use
+ * /projects/{project}/budget-requests.
  */
 class ProjectLeaderController extends Controller
 {
@@ -28,7 +29,7 @@ class ProjectLeaderController extends Controller
         return response()->json($this->leader->overview($project, $request->user()));
     }
 
-    /** GET /api/projects/{project}/leader-badges -> { submissions, requests } */
+    /** GET /api/projects/{project}/leader-badges -> { requests } */
     public function badges(Request $request, Project $project)
     {
         $this->leader->requireLeader($project, $request->user());
@@ -43,27 +44,6 @@ class ProjectLeaderController extends Controller
         $this->leader->markDecisionsSeen($project, $request->user());
 
         return response()->json($this->leader->badges($project, $request->user()));
-    }
-
-    /** GET /api/projects/{project}/review-queue?tab=waiting|returned|approved&type=expense|payroll|purchase_request */
-    public function queue(Request $request, Project $project)
-    {
-        $this->leader->requireLeader($project, $request->user());
-        $data = $request->validate([
-            'tab' => ['nullable', Rule::in(ProjectLeaderService::TABS)],
-            'type' => ['nullable', Rule::in(ProjectLeaderService::TYPES)],
-        ]);
-
-        return response()->json($this->leader->queue($project, $request->user(), $data['tab'] ?? 'waiting', $data['type'] ?? null));
-    }
-
-    /** GET /api/projects/{project}/review-queue/{type}/{id} — one record, any stage. */
-    public function show(Request $request, Project $project, string $type, int $id)
-    {
-        $this->leader->requireLeader($project, $request->user());
-        abort_unless(in_array($type, ProjectLeaderService::TYPES, true), 404);
-
-        return response()->json(['item' => $this->leader->show($project, $request->user(), $type, $id)]);
     }
 
     /** GET /api/projects/{project}/transactions?from=&to=&line_item=&category=PS|MOOE&receipt=missing&page= (project members) */

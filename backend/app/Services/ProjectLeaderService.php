@@ -9,51 +9,32 @@ use App\Models\Expense;
 use App\Models\PayrollBatch;
 use App\Models\Project;
 use App\Models\ProjectUser;
-use App\Models\PurchaseRequest;
-use App\Support\PurchaseRequestItems;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
- * Read-only views for the Project Leader pages (Overview, Submissions,
- * Transactions). Every figure comes from the existing services:
- * ProjectFinancialService (budget, spent, remaining, PS/MOOE, receipts),
- * DashboardService (burn rate, tranches), ProgramDashboardService (monthly
- * trend) and PayrollService (who may approve a batch, what it waits for).
- * Approve / return go through the existing workflow endpoints.
+ * Read-only views for the Project Leader pages (Overview, Transactions).
+ * Every figure comes from the existing services: ProjectFinancialService
+ * (budget, spent, remaining, PS/MOOE, receipts), DashboardService (burn
+ * rate, tranches), ProgramDashboardService (monthly trend),
+ * DisbursementRoutingService (what is in routing) and
+ * DisbursementListService (the List of disbursements).
  *
- * Review queue tabs (one project):
- *   waiting   submitted expenses, payroll batches and purchase requests
- *   returned  records sent back to their maker (status "returned")
- *   approved  records this Project Leader approved (any later stage)
- * The Overview "To review" count is the size of the "waiting" tab.
+ * Nothing waits for the Project Leader's approval any more: purchase
+ * requests and payroll are routed through the offices and paid by check.
  */
 class ProjectLeaderService
 {
-    public const TYPES = ['expense', 'payroll', 'purchase_request'];
-    /** Types the review queue and its badge list (the others are opened read-only with show()). */
-    public const QUEUE_TYPES = ['expense'];
-    public const TABS = ['waiting', 'returned', 'approved'];
     public const PER_PAGE = 25;
-
-    private const TYPE_LABELS = [
-        'expense' => 'Expense',
-        'payroll' => 'Payroll',
-        'purchase_request' => 'Purchase request',
-    ];
-
-    /** Stages that come after the Project Leader's approval. */
-    private const AFTER_APPROVAL = [
-        'expense' => ['endorsed', 'verified'],
-        'payroll' => ['endorsed', 'verified'],
-        'purchase_request' => ['endorsed', 'fulfilled', 'cancelled'],
-    ];
+    /** Disbursements on the Overview (newest first). */
+    public const RECENT_DISBURSEMENTS = 5;
 
     public function __construct(
         private ProjectFinancialService $financials,
         private DashboardService $dashboard,
         private ProgramDashboardService $program,
-        private PayrollService $payroll
+        private DisbursementRoutingService $routing,
+        private DisbursementListService $disbursements
     ) {
     }
 
@@ -63,47 +44,15 @@ class ProjectLeaderService
         abort_unless($user->hasRoleOn($project, 'project-leader'), 403, 'Only the Project Leader of this project can open this page.');
     }
 
-    // ---------------------------------------------------------------- review queue
-
-    /**
-     * One tab of the queue (optionally one record type) plus the count of
-     * every tab for the same type filter.
-     *
-     * @return array{counts: array<string, int>, items: array<int, array<string, mixed>>}
-     */
-    public function queue(Project $project, User $user, string $tab = 'waiting', ?string $type = null): array
-    {
-        // Only expenses are reviewed; purchase requests and payroll are routed (view only).
-        $types = array_values(array_intersect($type ? [$type] : self::TYPES, self::QUEUE_TYPES));
-        $counts = [];
-        foreach (self::TABS as $name) {
-            $counts[$name] = array_sum(array_map(fn ($t) => $this->query($project, $user, $t, $name)->count(), $types));
-        }
-
-        $items = collect($types)
-            ->flatMap(fn ($t) => $this->query($project, $user, $t, $tab)->get()->map(fn ($record) => $this->item($t, $record, $user)))
-            ->values();
-
-        // Waiting: oldest first. Returned / approved: newest decision first.
-        $items = $tab === 'waiting'
-            ? $items->sortBy(fn ($item) => [$item['submitted_at'] ?? '', $item['key']])
-            : $items->sortByDesc(fn ($item) => [$item['decided_at'] ?? '', $item['key']]);
-
-        return ['counts' => $counts, 'items' => $items->values()->all()];
-    }
-
     // ---------------------------------------------------------------- sidebar badges
 
     /**
-     * submissions: the "waiting" tab count (same query as queue() and the
-     *              Overview "To review" KPI)
-     * requests:    budget requests of this project decided since the leader
-     *              last opened My requests (their unread decision notifications)
+     * requests: budget requests of this project decided since the leader
+     *           last opened My requests (their unread decision notifications)
      */
     public function badges(Project $project, User $user): array
     {
         return [
-            'submissions' => array_sum(array_map(fn ($t) => $this->query($project, $user, $t, 'waiting')->count(), self::QUEUE_TYPES)),
             'requests' => $this->unseenDecisions($project, $user)->count(),
         ];
     }
@@ -124,192 +73,13 @@ class ProjectLeaderService
             && (int) ($n->data['project_id'] ?? 0) === (int) $project->id)->values();
     }
 
-    /** One record of the project, whatever its stage (for the side panel). */
-    public function show(Project $project, User $user, string $type, int $id): array
-    {
-        $record = $this->model($type)::query()->where('project_id', $project->id)->findOrFail($id);
-
-        return $this->item($type, $record, $user);
-    }
-
-    private function model(string $type): string
-    {
-        return [
-            'expense' => Expense::class,
-            'payroll' => PayrollBatch::class,
-            'purchase_request' => PurchaseRequest::class,
-        ][$type];
-    }
-
-    private function query(Project $project, User $user, string $type, string $tab)
-    {
-        $query = $this->model($type)::query()->where('project_id', $project->id);
-
-        return match ($tab) {
-            // Waiting for this Project Leader: never their own expenses or
-            // purchase requests (the maker never approves; those skip the step).
-            'waiting' => $this->waitingForLeader($query, $type, $user),
-            'returned' => $query->where('workflow_status', 'returned'),
-            'approved' => $query->where('pl_reviewed_by', $user->id)->whereIn('workflow_status', self::AFTER_APPROVAL[$type]),
-        };
-    }
-
-    private function waitingForLeader($query, string $type, User $user)
-    {
-        $query->where('workflow_status', 'submitted');
-
-        return match ($type) {
-            'expense' => $query->where('recorded_by', '!=', $user->id),
-            'purchase_request' => $query->where('requested_by', '!=', $user->id),
-            // Payroll stays listed with its waiting text (e.g. "Waiting for Program Leader").
-            'payroll' => $query,
-        };
-    }
-
-    /** One queue row; the same shape for every record type. */
-    private function item(string $type, $record, User $user): array
-    {
-        $person = fn ($u) => $u ? ['id' => $u->id, 'name' => $u->name] : null;
-        $base = [
-            'key' => $type . '-' . $record->id,
-            'type' => $type,
-            'type_label' => self::TYPE_LABELS[$type],
-            'id' => $record->id,
-            'project_id' => $record->project_id,
-            'workflow_status' => $record->workflow_status,
-            'return_reason' => $record->return_reason,
-            'submitted_at' => $record->submitted_at?->toIso8601String(),
-            'reviewed_by' => $person($record->plReviewedBy),
-            'reviewed_at' => $record->pl_reviewed_at?->toIso8601String(),
-            'decided_at' => ($record->pl_reviewed_at ?? $record->updated_at)?->toIso8601String(),
-            'documents_count' => $record->documents()->count(),
-        ];
-
-        return $base + match ($type) {
-            'expense' => $this->expenseItem($record, $user, $person),
-            'payroll' => $this->payrollItem($record, $user, $person),
-            'purchase_request' => $this->purchaseRequestItem($record, $user, $person),
-        };
-    }
-
-    private function expenseItem(Expense $expense, User $user, callable $person): array
-    {
-        $expense->loadMissing(['libCategory', 'recordedBy', 'verifiedBy']);
-        $mine = (int) $expense->recorded_by === (int) $user->id;
-
-        return [
-            'title' => $expense->description,
-            'details' => trim(implode(' · ', array_filter([
-                $expense->libCategory?->line_item_name,
-                $expense->payee,
-                $expense->reference_no ? 'Ref. ' . $expense->reference_no : null,
-            ]))),
-            'line_item' => $expense->libCategory?->line_item_name,
-            'category' => $expense->libCategory?->category_type,
-            'amount' => round((float) $expense->amount, 2),
-            'workflow_label' => ExpenseWorkflowService::label($expense),
-            'submitted_by' => $person($expense->recordedBy),
-            'fields' => [
-                ['label' => 'Line item', 'value' => $expense->libCategory?->line_item_name],
-                ['label' => 'Expense date', 'value' => $expense->expense_date?->toDateString(), 'kind' => 'date'],
-                ['label' => 'Payee', 'value' => $expense->payee],
-                ['label' => 'Reference no.', 'value' => $expense->reference_no],
-                ['label' => 'Receipts', 'value' => (string) $expense->receipts()->count()],
-                ['label' => 'Verified by', 'value' => $expense->verifiedBy?->name],
-            ],
-            'can_review' => $expense->workflow_status === 'submitted' && ! $mine,
-            'waiting_text' => $expense->workflow_status === 'submitted' && $mine ? 'You recorded this expense, so it skips your approval and goes to Finance/Admin.' : null,
-            // Edit and resubmit: only the Project Leader who recorded it, while returned
-            // (or a draft); anyone else's expense stays read-only here.
-            'can_edit' => $mine && in_array($expense->workflow_status, ['draft', 'returned'], true),
-            'edit' => $mine ? [
-                'lib_category_id' => $expense->lib_category_id,
-                'funding_source' => $expense->funding_source ?: 'funder',
-                'description' => $expense->description,
-                'amount' => round((float) $expense->amount, 2),
-                'expense_date' => $expense->expense_date?->toDateString(),
-                'payee' => $expense->payee,
-                'reference_no' => $expense->reference_no,
-            ] : null,
-        ];
-    }
-
-    private function payrollItem(PayrollBatch $batch, User $user, callable $person): array
-    {
-        $batch->loadMissing(['submittedBy', 'preparedBy', 'verifiedBy', 'rows']);
-        $rows = $batch->rows;
-
-        return [
-            'title' => 'Payroll ' . $batch->monthLabel(),
-            'details' => $rows->count() . ' ' . ($rows->count() === 1 ? 'person' : 'people') . ' · gross ₱' . number_format((float) $rows->sum('gross_pay'), 2),
-            'line_item' => null,
-            'category' => 'PS',
-            'month' => $batch->monthKey(),
-            'amount' => round((float) $rows->sum('gross_pay'), 2),
-            'workflow_label' => PayrollService::LABELS[$batch->workflow_status] ?? $batch->workflow_status,
-            'submitted_by' => $person($batch->submittedBy ?? $batch->preparedBy),
-            'fields' => [
-                ['label' => 'Pay period', 'value' => $batch->monthLabel()],
-                ['label' => 'People', 'value' => (string) $rows->count()],
-                ['label' => 'Gross pay', 'value' => round((float) $rows->sum('gross_pay'), 2), 'kind' => 'money'],
-                ['label' => 'Check no.', 'value' => $batch->check_no],
-                ['label' => 'Date issued', 'value' => $batch->date_issued?->toDateString(), 'kind' => 'date'],
-                ['label' => 'Verified by', 'value' => $batch->verifiedBy?->name],
-            ],
-            // View only: payroll is routed and paid by check (no approval).
-            'can_review' => false,
-            'waiting_text' => $this->payroll->waitingText($batch),
-            'can_edit' => false,
-            'edit' => null,
-        ];
-    }
-
-    private function purchaseRequestItem(PurchaseRequest $request, User $user, callable $person): array
-    {
-        $request->loadMissing(['libCategory', 'requestedBy', 'expenses', 'items.libCategory']);
-        $items = PurchaseRequestItems::rows($request);
-        $count = count($items);
-        $types = collect($items)->pluck('line_item_type')->filter()->unique()->values();
-
-        return [
-            'title' => $request->description,
-            'details' => trim(implode(' · ', array_filter([
-                PurchaseRequestItems::lineSummary($request),
-                $count . ' ' . ($count === 1 ? 'item' : 'items'),
-            ]))),
-            'line_item' => PurchaseRequestItems::lineSummary($request),
-            'category' => $types->count() === 1 ? $types->first() : ($types->isEmpty() ? $request->libCategory?->category_type : $types->implode(' + ')),
-            'pr_items' => $items,
-            'pr_total' => round((float) $request->estimated_amount, 2),
-            'amount' => round((float) $request->estimated_amount, 2),
-            'workflow_label' => PurchaseRequestService::label($request),
-            'fulfilment' => $request->fulfilment(),
-            'submitted_by' => $person($request->requestedBy),
-            'fields' => array_merge([
-                ['label' => 'Purpose / remarks', 'value' => $request->description],
-                ['label' => 'Total', 'value' => round((float) $request->estimated_amount, 2), 'kind' => 'money'],
-                ['label' => 'Supplier / payee', 'value' => $request->supplier],
-            ], PurchaseRequestItems::numberFields($request), [
-                ['label' => 'Cancel reason', 'value' => $request->cancel_reason],
-            ]),
-            // View only: a purchase request is routed and paid by check (no approval).
-            'can_review' => false,
-            'waiting_text' => $request->workflow_status === PurchaseRequest::ROUTING
-                ? ($request->current_office ? 'In routing: at ' . \App\Models\RoutingStep::officeLabel($request->current_office) : 'In routing')
-                : null,
-            'can_cancel' => false,
-            'can_edit' => false,
-            'edit' => null,
-        ];
-    }
-
     // ---------------------------------------------------------------- overview
 
     public function overview(Project $project, User $user): array
     {
         $project->loadMissing(['fundingAgency', 'libCategories', 'tranches']);
         $metrics = $this->financials->financials($project);
-        $queue = $this->queue($project, $user, 'waiting');
+        $routing = $this->routing->inRouting($project);
         $tranches = $this->dashboard->trancheRows($project);
         $compliance = $this->financials->compliance($project);
         $requests = $this->budgetRequests($project);
@@ -335,10 +105,12 @@ class ProjectLeaderService
                 'total_spent' => $metrics['spent'],
                 'remaining' => $metrics['remaining'],
                 'utilization_pct' => $metrics['utilization_pct'],
-                'to_review' => $queue['counts']['waiting'],
-                'to_review_actionable' => collect($queue['items'])->where('can_review', true)->count(),
+                // Purchase requests and payroll moving through the offices.
+                'in_routing' => count($routing),
+                'in_routing_amount' => round((float) collect($routing)->sum('amount'), 2),
             ],
-            'review' => array_slice($queue['items'], 0, 5),
+            // The newest rows of the List of disbursements (same rows and order).
+            'disbursements' => $this->recentDisbursements($project, $user),
             'alerts' => [
                 'burn_rate' => $this->dashboard->burnRate($project, $metrics['budget'], $metrics['spent']),
                 'next_tranche' => $this->nextTranche($tranches['items'], $requests),
@@ -356,6 +128,17 @@ class ProjectLeaderService
             'transactions' => $this->spentRows($project)->take(5)->values()->all(),
             'requests' => $requests->take(5)->values()->all(),
         ];
+    }
+
+    /**
+     * The newest disbursements of the project (DisbursementListService, the
+     * same rows as the List of disbursements), for an Overview.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function recentDisbursements(Project $project, User $user, int $limit = self::RECENT_DISBURSEMENTS): array
+    {
+        return array_slice($this->disbursements->list($project, $user)['disbursements'], 0, $limit);
     }
 
     /**

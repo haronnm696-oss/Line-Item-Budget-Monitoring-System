@@ -98,18 +98,14 @@ class FormInsertsTest extends TestCase
         ])->assertCreated();
         $this->assertSame(1, ProjectPersonnel::where('project_id', $projectId)->count());
 
-        // Expense (RecordExpenseDialog) and purchase request (PurchaseRequestDialog), as the assistant.
+        // Purchase request (PurchaseRequestDialog), as the assistant. Expenses are
+        // no longer recorded by hand: the check of a request or payroll inserts them.
         $this->actingAs($this->assistant);
-        $this->postJson("/api/projects/{$projectId}/expenses", [
-            'lib_category_id' => $mooe, 'funding_source' => 'funder', 'description' => 'Laboratory reagents',
-            'amount' => '2,500.50', 'expense_date' => '2026-03-10', 'payee' => 'Campus Supply', 'reference_no' => null, 'purchase_request_id' => null,
-        ])->assertCreated();
         $this->postJson("/api/projects/{$projectId}/purchase-requests", [
             'purpose' => 'Glassware', 'supplier' => null, 'funding_source' => 'funder',
             'items' => [['lib_category_id' => $mooe, 'quantity' => 2, 'unit' => 'set', 'description' => 'Beakers', 'unit_cost' => '1,750.00']],
         ])->assertCreated();
 
-        $this->assertSame('2500.50', (string) Expense::where('project_id', $projectId)->value('amount'));
         $this->assertSame('3500.00', (string) PurchaseRequest::where('project_id', $projectId)->value('estimated_amount'));
         $this->assertSame('3500.00', (string) \App\Models\PurchaseRequestItem::query()->value('estimated_cost'));
 

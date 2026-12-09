@@ -26,6 +26,8 @@ class ProgramDashboardService
 {
     /** An older payroll escalation: refused (payroll is routed and paid by check now). */
     public const PAYROLL_CLOSED = 'Payroll is no longer approved here: it is routed through the offices and paid by check.';
+    /** An older escalated expense verify step: expenses are no longer verified (the check makes them spent). */
+    public const EXPENSE_CLOSED = 'Expenses are no longer verified here: the Research Assistant enters the check, which counts it as spent.';
 
     public function __construct(private ProjectFinancialService $financials)
     {
@@ -599,6 +601,9 @@ class ProgramDashboardService
         if (PayrollService::isEscalation($approval)) {
             abort(409, self::PAYROLL_CLOSED);
         }
+        if (ExpenseWorkflowService::isEscalation($approval)) {
+            abort(409, self::EXPENSE_CLOSED);
+        }
 
         // Approving releases or moves money: refused once the project's
         // status no longer allows it. A return is always allowed.
@@ -611,7 +616,7 @@ class ProgramDashboardService
             }
         }
 
-        $moved = AuditLogger::transaction(function () use ($approval, $decision, $remarks, $actor) {
+        AuditLogger::transaction(function () use ($approval, $decision, $remarks, $actor) {
             $locked = ApprovalRequest::query()
                 ->with(['liquidation'])
                 ->lockForUpdate()
@@ -633,11 +638,6 @@ class ProgramDashboardService
                 'reviewed_at' => now(),
                 'review_notes' => $remarks,
             ]);
-
-            // An expense no Finance/Admin may verify: the same, on the expense.
-            if (ExpenseWorkflowService::isEscalation($locked)) {
-                return app(ExpenseWorkflowService::class)->decideEscalation($locked, $decision, $remarks, $actor);
-            }
 
             // The Project Leader's LIB: Approved (locked) or Returned (editable again).
             if (LibApprovalService::isLibApproval($locked)) {
@@ -672,8 +672,6 @@ class ProgramDashboardService
                 'ip_address' => request()->ip(),
                 'created_at' => now(),
             ]);
-
-            return null;
         });
 
         // The approval no longer waits for any Program Leader: their
@@ -682,9 +680,7 @@ class ProgramDashboardService
 
         // Tell the people concerned once the decision is committed (a failed
         // notification never undoes it).
-        if ($moved instanceof Expense) {
-            app(ExpenseWorkflowService::class)->notifyEscalationDecision($approval->fresh(), $moved, $actor);
-        } elseif (LibApprovalService::isLibApproval($approval)) {
+        if (LibApprovalService::isLibApproval($approval)) {
             app(LibApprovalService::class)->notifyDecision($approval->fresh(), $actor);
         } else {
             app(BudgetRequestService::class)->notifyDecision($approval->fresh(), $actor);

@@ -22,13 +22,13 @@ import { formatDate } from '../../lib/datetime';
 const RECENT_LIMIT = 5;
 
 /**
- * Research Assistant Overview: what they encoded and who has it now, and
+ * Research Assistant Overview: what they encoded and where it is now, and
  * the balancing query for one line item. It has no create buttons: each
- * page (Expenses and receipts, Purchase requests, Payroll) has its own, and
- * documents are attached inside each record. The "Missing receipts" KPI
- * opens Expenses and receipts. Counts come from the server
- * (assistant-overview); the "Returned to you" KPI and the sidebar badge use
- * the same query. "Switch project" sits on the project line (ProjectLine).
+ * page (Purchase requests, Payroll) has its own, and documents are attached
+ * inside each record. The "Tracking" KPI (in routing or waiting for a
+ * check) and the sidebar badge use the same server query
+ * (assistant-overview); "Missing receipts" opens Expenses and receipts.
+ * "Switch project" sits on the project line (ProjectLine).
  */
 export default function ResearchAssistantDashboard() {
   const picker = useAssignedProject({ role: 'research-assistant' });
@@ -63,26 +63,20 @@ export default function ResearchAssistantDashboard() {
           {data && (
             <>
               <div className="pl-kpi-grid ra-kpi-grid">
-                <ReturnedKpi value={data.kpis.returned} to={`/my-submissions${q}${q ? '&' : '?'}tab=returned`} />
-                <Kpi to={`/my-submissions${q}`} label="Pending with Project Leader" value={data.kpis.waiting} icon={KPI_ICONS.waiting} />
+                <TrackingKpi value={data.kpis.waiting} to={`/tracking${q}`} />
+                <Kpi to={`/purchase-requests${q}`} label="Drafts not yet routed" value={data.kpis.drafts} icon={KPI_ICONS.waiting} />
                 <Kpi to={`/expenses${q}`} label="Missing receipts" value={data.kpis.missing_receipts} icon={KPI_ICONS.receipt} />
               </div>
 
               <section className="program-card">
                 <div className="program-card-head">
                   <div>
-                    <div className="program-card-title">My submissions</div>
+                    <div className="program-card-title">My latest records</div>
                   </div>
-                  <Link className="program-card-link" to={`/my-submissions${q}`}>View all</Link>
+                  <Link className="program-card-link" to={`/tracking${q}`}>Tracking</Link>
                 </div>
-                {data.kpis.drafts > 0 && (
-                  <p className="ra-drafts-note">
-                    {data.kpis.drafts} {data.kpis.drafts === 1 ? 'draft' : 'drafts'} not yet submitted ·{' '}
-                    <Link to={`/my-submissions${q}${q ? '&' : '?'}tab=drafts`}>Continue</Link>
-                  </p>
-                )}
                 {data.submissions.length === 0 ? (
-                  <p className="ld-empty">You have not encoded anything yet. <Link to={`/expenses${q}`}>Record an expense</Link> to start.</p>
+                  <p className="ld-empty">You have not encoded anything yet. <Link to={`/purchase-requests${q}`}>Prepare a purchase request</Link> to start.</p>
                 ) : (
                   <RecentList items={data.submissions.slice(0, RECENT_LIMIT)} onOpen={(item) => update({ open: item.key })} />
                 )}
@@ -106,16 +100,16 @@ function Kpi({ label, value, to, icon }) {
   return <KpiCard to={to} icon={icon} label={label} value={<AnimatedNumber value={value} />} />;
 }
 
-/** The hero card: the whole card opens My submissions → Returned, at any count. */
-function ReturnedKpi({ value, to }) {
+/** The hero card: the whole card opens Tracking, at any count. */
+function TrackingKpi({ value, to }) {
   return (
     <KpiCard
       featured
       to={to}
-      icon={KPI_ICONS.returned}
-      label="Returned to you"
+      icon={KPI_ICONS.time}
+      label="Tracking"
       value={<AnimatedNumber value={value} />}
-      sub={value > 0 ? 'The Project Leader asked for corrections' : null}
+      sub={value > 0 ? 'In routing or waiting for a check' : 'Nothing in routing'}
     />
   );
 }
@@ -130,7 +124,7 @@ function RecentList({ items, onOpen }) {
             <button type="button" className="ld-link ra-recent-title" onClick={() => onOpen(item)}>{item.title || item.reference}</button>
             <div className="ra-recent-meta">{item.line_item || item.type_label}</div>
           </div>
-          <StagePill status={item.workflow_status} type={item.type === 'purchase_request' ? 'purchase_request' : null} fulfilment={item.fulfilment} />
+          <StagePill status={item.workflow_status} type={['purchase_request', 'expense'].includes(item.type) ? item.type : null} fulfilment={item.fulfilment} />
           <span className="ra-recent-date">{formatDate(item.updated_at ?? item.submitted_at)}</span>
           <span className="ra-recent-amount">{item.amount != null ? peso(item.amount) : ''}</span>
         </li>

@@ -1587,6 +1587,14 @@ select.signin-input:disabled{
 .program-label-row{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--pg-muted);margin-bottom:4px}
 .program-bar-stack{display:flex;flex-direction:column;gap:8px;min-width:170px}
 
+/* List of disbursements (components/disbursements/DisbursementsView.jsx) */
+.disb{display:flex;flex-direction:column;gap:16px}
+.disb-table td{vertical-align:top}
+.disb-table tfoot th{text-align:right}
+.disb-people td{background:var(--pg-page, #FAF7F2);padding-top:8px;padding-bottom:12px}
+.disb-people-list{margin:0;padding-left:20px;columns:2;column-gap:32px;font-size:13px}
+@media (max-width: 760px){.disb-people-list{columns:1}}
+
 .program-tabs{display:flex;gap:8px;flex-wrap:wrap}
 .program-tab{
   min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--pg-border);

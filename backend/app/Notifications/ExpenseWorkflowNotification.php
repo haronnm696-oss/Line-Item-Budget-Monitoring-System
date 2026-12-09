@@ -38,6 +38,7 @@ class ExpenseWorkflowNotification extends Notification
             'rejected' => "{$actor} rejected your expense and sent it back: {$what}.{$reason}",
             'verified' => "{$actor} verified your expense: {$what} ({$amount}).",
             'late_receipt' => "{$actor} uploaded the missing receipt for a verified expense: {$what} ({$amount}).",
+            'check_issued' => "{$actor} entered check {$expense->check_no} for an older expense: {$what} ({$amount}). It is now spent.",
             default => "{$actor} updated an expense: {$what}.",
         };
 
@@ -48,6 +49,7 @@ class ExpenseWorkflowNotification extends Notification
             'rejected' => 'Expense rejected',
             'verified' => 'Expense verified',
             'late_receipt' => 'Missing receipt uploaded',
+            'check_issued' => 'Check issued',
             default => 'Expense updated',
         };
 
@@ -63,7 +65,11 @@ class ExpenseWorkflowNotification extends Notification
             'role' => $notifiable instanceof User ? $notifiable->roleOn((int) $expense->project_id) : null,
             'actor' => $actor,
             'reason' => $this->reason,
-            'link' => '/expenses?project=' . $expense->project_id . '&expense=' . $expense->id,
+            // Spent or verified: the List of disbursements (Project Leader,
+            // Finance/Admin); other events: the Research Assistant's Expenses page.
+            'link' => in_array($this->event, ['check_issued', 'late_receipt'], true)
+                ? '/disbursements?project=' . $expense->project_id
+                : '/expenses?project=' . $expense->project_id . '&expense=' . $expense->id,
         ];
     }
 }

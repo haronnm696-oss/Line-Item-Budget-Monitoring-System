@@ -101,32 +101,14 @@ class BalancingTest extends TestCase
         $request = $this->approvedRequest(10000);
         $this->assertLine(0, 10000, 490000);
 
-        // Record an expense that fulfils it: the request stops counting and
-        // the (still draft) expense counts instead: 9,500, not 19,500.
-        $audit = \App\Models\AuditTrail::count();
-        $id = $this->actingAs($this->assistant)
-            ->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['amount' => 9500, 'purchase_request_id' => $request->id]))
-            ->assertCreated()
-            ->assertJsonPath('expense.purchase_request_id', $request->id)
-            ->json('expense.id');
-        $this->assertSame('fulfilled', $request->fresh()->workflow_status);
-        $this->assertSame($audit + 2, \App\Models\AuditTrail::count()); // expense created + request fulfilled
-        $this->assertSame(['created', 'fulfilled'], \App\Models\AuditTrail::orderBy('id')->get()->slice(-2)->pluck('action')->values()->all());
-        $this->assertCount(1, $this->projectLeader->notifications()->get()->filter(fn ($n) => $n->data['event'] === 'fulfilled'));
+        // An older expense that fulfilled it, waiting for its check: the
+        // request stops counting and the expense counts instead (9,500, not 19,500).
+        AuditLogger::muted(fn () => $request->update(['workflow_status' => 'fulfilled']));
+        $expense = $this->expenseIn('endorsed', null, true, ['amount' => 9500, 'purchase_request_id' => $request->id]);
         $this->assertLine(0, 9500, 490500);
 
-        // Through the workflow: pending until verified, then spent.
-        $expense = \App\Models\Expense::findOrFail($id);
-        $this->receiptFor($expense, $this->assistant);
-        $this->actingAs($this->assistant)->postJson("/api/expenses/{$id}/submit")->assertOk();
-        $this->assertLine(0, 9500, 490500);
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$id}/endorse")->assertOk();
-        $this->assertLine(0, 9500, 490500);
-        $this->actingAs($this->finance)->postJson("/api/expenses/{$id}/reject", ['reason' => 'Wrong OR number.'])->assertOk();
-        $this->assertLine(0, 9500, 490500); // returned but still linked: still pending
-        $this->actingAs($this->assistant)->postJson("/api/expenses/{$id}/submit")->assertOk();
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$id}/endorse")->assertOk();
-        $this->actingAs($this->finance)->postJson("/api/expenses/{$id}/verify")->assertOk();
+        // The check moves it from pending to spent.
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => '4410', 'date_issued' => '2026-11-25'])->assertOk();
         $this->assertLine(9500, 0, 490500);
     }
 
@@ -159,20 +141,29 @@ class BalancingTest extends TestCase
         $this->assertEquals([$inRouting, $forNew], [$line['in_routing'], $line['available_for_new']]);
     }
 
-    public function test_deleting_a_linked_draft_reopens_the_request(): void
+    public function test_archiving_a_linked_draft_sends_its_request_to_routing(): void
     {
         $this->buildWorkflowFixtures();
         $this->releaseFunds(); // funder spending starts after a release
         $request = $this->approvedRequest(6000);
-        $id = $this->actingAs($this->assistant)
-            ->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['amount' => 5000, 'purchase_request_id' => $request->id]))
-            ->assertCreated()->json('expense.id');
-        $this->assertLine(0, 5000, 495000);
+        AuditLogger::muted(fn () => $request->update(['workflow_status' => 'fulfilled', 'fulfilled_at' => now()]));
+        $item = AuditLogger::muted(fn () => \App\Models\PurchaseRequestItem::create([
+            'purchase_request_id' => $request->id, 'lib_category_id' => $this->lineItem->id, 'funding_source' => 'funder',
+            'quantity' => 1, 'unit' => 'lot', 'description' => 'Reagents', 'unit_cost' => 6000, 'estimated_cost' => 6000,
+        ]));
+        $expense = $this->expenseIn('draft', null, true, ['amount' => 5000, 'purchase_request_id' => $request->id]);
+        AuditLogger::muted(fn () => $item->update(['expense_id' => $expense->id]));
+        $this->assertLine(0, 5000, 495000); // the linked draft counts instead of the request
 
-        $this->actingAs($this->assistant)->deleteJson("/api/expenses/{$id}")->assertOk();
-        $this->assertSame('endorsed', $request->fresh()->workflow_status);
-        $this->assertSame('reopened', \App\Models\AuditTrail::latest('id')->value('action'));
-        $this->assertLine(0, 6000, 494000);
+        app(\App\Services\RoutingConversionService::class)->convert();
+
+        // The draft is archived (not counted); its item is open again and the
+        // request goes to routing, so its check pays it.
+        $this->assertSame('archived', $expense->fresh()->workflow_status);
+        $this->assertNull($item->fresh()->expense_id);
+        $this->assertSame('routing', $request->fresh()->workflow_status);
+        $this->assertLine(0, 0, 500000);
+        $this->assertRouting(6000, 494000);
     }
 
     private function approvedRequest(float $amount): PurchaseRequest

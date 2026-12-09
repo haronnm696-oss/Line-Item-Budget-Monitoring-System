@@ -22,10 +22,19 @@ function Money({ value }) {
   return <span className={negative ? 'ld-neg' : ''}>{negative ? '⚠ ' : ''}{peso(value)}</span>;
 }
 
+/** Older records still waiting (expenses before routing, payroll, approved requests): the legacy "pending". */
+function legacyPending(row) {
+  return Math.round(((Number(row.pending_expenses) || 0) + (Number(row.pending_purchase_requests) || 0) + (Number(row.pending_payroll) || 0)) * 100) / 100;
+}
+
 /**
  * Balancing query (Research Assistant): every line item of the project,
- * grouped by PS and MOOE with subtotals and the project total. Figures come
- * from GET /projects/:id/balancing; ?line_item= highlights one row.
+ * grouped by PS and MOOE with subtotals and the project total: Allocated,
+ * Spent, In routing (purchase requests and payroll moving through the
+ * offices, not spent yet) and Available. Older records still waiting
+ * (expenses recorded before routing, waiting for their check) show in their
+ * own column only while there are any. Figures come from GET
+ * /projects/:id/balancing; ?line_item= highlights one row.
  */
 export default function BalancingQuery() {
   const picker = useAssignedProject({ role: 'research-assistant' });
@@ -34,6 +43,8 @@ export default function BalancingQuery() {
   const rows = state.data?.line_items ?? [];
   const totals = state.data?.totals;
   const highlight = get('line_item');
+  const showLegacy = rows.some((row) => legacyPending(row) > 0);
+  const columns = showLegacy ? 6 : 5;
 
   return (
     <div className="ld-page">
@@ -55,9 +66,8 @@ export default function BalancingQuery() {
                     <th scope="col">Line item</th>
                     <th scope="col" className="num">Allocated</th>
                     <th scope="col" className="num">Spent</th>
-                    <th scope="col" className="num">Pending expenses</th>
-                    <th scope="col" className="num">Pending requests</th>
-                    <th scope="col" className="num">Pending payroll</th>
+                    <th scope="col" className="num">In routing</th>
+                    {showLegacy && <th scope="col" className="num">Older, waiting</th>}
                     <th scope="col" className="num">Available</th>
                   </tr>
                 </thead>
@@ -67,7 +77,7 @@ export default function BalancingQuery() {
                     if (group.length === 0) return null;
                     return (
                       <Fragment key={type}>
-                        <tr className="ld-group-row"><th colSpan={7} scope="colgroup">{label}</th></tr>
+                        <tr className="ld-group-row"><th colSpan={columns} scope="colgroup">{label}</th></tr>
                         {group.map((row) => (
                           <tr key={row.id} className={String(row.id) === highlight ? 'ld-highlight' : ''}>
                             <td>
@@ -77,9 +87,8 @@ export default function BalancingQuery() {
                             </td>
                             <td className="num">{peso(row.allocated)}</td>
                             <td className="num">{peso(row.spent)}</td>
-                            <td className="num">{peso(row.pending_expenses)}</td>
-                            <td className="num">{peso(row.pending_purchase_requests)}</td>
-                            <td className="num">{peso(row.pending_payroll ?? 0)}</td>
+                            <td className="num">{peso(row.in_routing ?? 0)}</td>
+                            {showLegacy && <td className="num">{peso(legacyPending(row))}</td>}
                             <td className="num ld-amount"><Money value={row.available} /></td>
                           </tr>
                         ))}
@@ -87,9 +96,8 @@ export default function BalancingQuery() {
                           <th scope="row">{type} subtotal</th>
                           <td className="num">{peso(sum(group, 'allocated'))}</td>
                           <td className="num">{peso(sum(group, 'spent'))}</td>
-                          <td className="num">{peso(sum(group, 'pending_expenses'))}</td>
-                          <td className="num">{peso(sum(group, 'pending_purchase_requests'))}</td>
-                          <td className="num">{peso(sum(group, 'pending_payroll'))}</td>
+                          <td className="num">{peso(sum(group, 'in_routing'))}</td>
+                          {showLegacy && <td className="num">{peso(sum(group.map((row) => ({ value: legacyPending(row) })), 'value'))}</td>}
                           <td className="num"><Money value={sum(group, 'available')} /></td>
                         </tr>
                       </Fragment>
@@ -100,7 +108,8 @@ export default function BalancingQuery() {
                       <th scope="row">Project total</th>
                       <td className="num">{peso(totals.allocated)}</td>
                       <td className="num">{peso(totals.spent)}</td>
-                      <td className="num" colSpan={3}>{peso(totals.pending)} pending</td>
+                      <td className="num">{peso(totals.in_routing ?? 0)}</td>
+                      {showLegacy && <td className="num">{peso(totals.pending)}</td>}
                       <td className="num"><Money value={totals.available} /></td>
                     </tr>
                   )}
@@ -108,8 +117,8 @@ export default function BalancingQuery() {
               </table>
             </div>
             <p className="ld-muted">
-              Spent = verified expenses and verified payroll. Pending = expenses and payroll waiting for approval or verification, plus approved purchase requests not yet fulfilled.
-              A linked expense replaces its purchase request, so nothing is counted twice.
+              Spent = what the Cashier&apos;s checks paid (verified expenses and payroll). In routing = purchase requests and payroll moving through the offices: not spent yet, and a new purchase request can use only what is left after them.
+              {showLegacy && ' Older, waiting = expenses recorded before document routing that wait for their check, and older payroll or approved requests; they are held from Available until paid.'}
             </p>
           </section>
         </LoadState>

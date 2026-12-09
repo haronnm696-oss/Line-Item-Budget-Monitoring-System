@@ -18,6 +18,9 @@ class Expense extends Model implements HasDocuments
         'endorsed' => 'pending',
         'returned' => 'rejected',
         'verified' => 'verified',
+        // An older draft or returned expense after manual expenses ended:
+        // never counted, still listed (RoutingConversionService).
+        'archived' => 'rejected',
     ];
 
     /** status -> workflow_status for rows written with a status only. */
@@ -38,6 +41,9 @@ class Expense extends Model implements HasDocuments
         'approval_request_id',
         'source', 'check_no', 'date_issued', 'payroll_batch_id',
     ];
+
+    /** Archived: an older draft or returned expense (not counted, still listed). */
+    public const ARCHIVED = 'archived';
 
     /** Recorded by hand (every expense before routing). */
     public const SOURCE_MANUAL = 'manual';
@@ -84,18 +90,10 @@ class Expense extends Model implements HasDocuments
         return $this->belongsTo(PayrollBatch::class);
     }
 
-    /** The latest escalation of the verify step to the Program Leader. */
+    /** The latest (older) escalation of the verify step to the Program Leader. */
     public function approvalRequest()
     {
         return $this->belongsTo(ApprovalRequest::class);
-    }
-
-    /** The pending escalation, when the Program Leader verifies this expense. */
-    public function pendingEscalation(): ?ApprovalRequest
-    {
-        $approval = $this->approval_request_id ? $this->approvalRequest : null;
-
-        return $approval && $approval->isPending() ? $approval : null;
     }
 
     public function recordedBy()
@@ -137,14 +135,16 @@ class Expense extends Model implements HasDocuments
             // still get its receipt; nothing else changes on it.
             'types' => $this->awaitsLateReceipt() ? [Document::TYPE_RECEIPT] : Document::TYPES,
             'uploader_roles' => ['research-assistant'],
-            // A Project Leader may attach to an expense they recorded; so may
-            // Finance/Admin, to an older expense they recorded (they verify,
-            // they no longer encode).
+            // The Project Leader or Finance/Admin who recorded an older
+            // expense may still attach its receipt.
             'recorder_roles' => ['project-leader', 'finance-admin'],
             'recorder_id' => $this->recorded_by,
             'uploader_message' => 'Only a Research Assistant, or the Project Leader or Finance/Admin who recorded this expense, can attach documents.',
-            'open' => in_array($this->workflow_status, ['draft', 'returned'], true) || $this->awaitsLateReceipt(),
-            'closed_message' => 'Documents can be attached only while the expense is a draft or returned (or a verified expense still missing its receipt).',
+            // Expenses are no longer recorded by hand: an older one waiting
+            // for its check, or a verified one missing its receipt, may still
+            // get documents; an archived one may not.
+            'open' => in_array($this->workflow_status, ['submitted', 'endorsed'], true) || $this->awaitsLateReceipt(),
+            'closed_message' => 'Documents can be attached only to an older expense waiting for its check, or a verified expense still missing its receipt.',
             'locked' => $this->workflow_status === 'verified',
             'locked_message' => 'Documents of a verified expense cannot be deleted.',
         ];

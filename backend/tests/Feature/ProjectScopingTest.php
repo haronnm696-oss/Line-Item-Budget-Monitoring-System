@@ -103,21 +103,22 @@ class ProjectScopingTest extends TestCase
         $this->actingAs($user)->getJson("/api/audit?project_id={$this->other->id}")->assertForbidden();
     }
 
-    public function test_finance_cannot_verify_an_expense_of_a_project_they_are_not_assigned_to(): void
+    public function test_an_assistant_cannot_enter_the_check_of_an_expense_of_a_project_they_are_not_assigned_to(): void
     {
-        [$finance, $expense] = AuditLogger::muted(function () {
-            $finance = $this->person('finance-admin');
-            $this->assign($finance, $this->mine, 'finance-admin');
+        [$assistant, $expense] = AuditLogger::muted(function () {
+            $assistant = $this->person('research-assistant');
+            $this->assign($assistant, $this->mine, 'research-assistant');
             $category = LibCategory::create(['project_id' => $this->other->id, 'category_type' => 'MOOE', 'line_item_name' => 'Supplies', 'allocated_amount' => 10000]);
             $expense = Expense::create([
                 'project_id' => $this->other->id, 'lib_category_id' => $category->id, 'recorded_by' => $this->leader->id,
                 'description' => 'Other project expense', 'amount' => 500, 'expense_date' => '2026-11-01', 'status' => 'pending',
+                'workflow_status' => 'submitted',
             ]);
 
-            return [$finance, $expense];
+            return [$assistant, $expense];
         });
 
-        $this->actingAs($finance)->patchJson("/api/expenses/{$expense->id}/verify")->assertForbidden();
+        $this->actingAs($assistant)->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => '8', 'date_issued' => '2026-11-02'])->assertForbidden();
         $this->assertSame('pending', $expense->fresh()->status);
     }
 
@@ -160,12 +161,10 @@ class ProjectScopingTest extends TestCase
 
         $before = [Expense::count(), AuditTrail::count()];
 
-        // The Expenses and Payroll pages used to treat 404s as success. The
-        // expense endpoint now exists: an incomplete payload (no category or
-        // date) is refused with 422 and stores nothing.
+        // Expenses are no longer recorded by hand: the route answers 405 and stores nothing.
         $this->actingAs($assistant)
             ->postJson("/api/projects/{$this->mine->id}/expenses", ['description' => 'Field forms', 'amount' => 1500])
-            ->assertStatus(422);
+            ->assertStatus(405);
         // Payroll compute exists too: with no payroll for the month it is
         // refused with 422 and stores nothing.
         $this->actingAs($assistant)

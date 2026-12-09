@@ -51,7 +51,7 @@ class ProjectMembershipTest extends TestCase
         $this->assertSame('project-leader', $row['my_role']);
 
         $p = $this->project->id;
-        foreach (['leader-overview', 'leader-badges', 'review-queue', 'budget-requests', 'transactions', 'budget-summary'] as $page) {
+        foreach (['leader-overview', 'leader-badges', 'disbursements', 'routing', 'budget-requests', 'transactions', 'budget-summary'] as $page) {
             $this->getJson("/api/projects/{$p}/{$page}")->assertOk();
         }
         $this->postJson("/api/projects/{$p}/budget-requests", [
@@ -62,8 +62,8 @@ class ProjectMembershipTest extends TestCase
         ], ['Accept' => 'application/json'])->assertCreated();
 
         // Notification recipients use the same rule.
-        $expense = $this->expenseIn('draft');
-        $this->actingAs($this->assistant)->postJson("/api/expenses/{$expense->id}/submit")->assertOk();
+        $expense = $this->expenseIn('submitted');
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => '31', 'date_issued' => '2026-11-20'])->assertOk();
         $this->assertSame(1, $this->leader->notifications()->count());
     }
 

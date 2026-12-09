@@ -174,7 +174,7 @@ class MultiProjectRolesTest extends TestCase
         $this->actingAs($person)->getJson("/api/projects/{$b->id}/leader-overview")->assertForbidden();
         $this->actingAs($person)->getJson("/api/projects/{$a->id}/leader-overview")->assertOk();
 
-        // No approving on B: an expense waiting for B's Project Leader.
+        // No acting on B: an older expense waiting for its check.
         $line = LibCategory::create(['project_id' => $b->id, 'category_type' => 'MOOE', 'line_item_name' => 'Supplies', 'allocated_amount' => 50000]);
         $expense = Expense::create([
             'project_id' => $b->id, 'lib_category_id' => $line->id, 'recorded_by' => $assistant->id,
@@ -182,9 +182,9 @@ class MultiProjectRolesTest extends TestCase
             'expense_date' => '2026-06-01', 'status' => 'pending', 'workflow_status' => 'submitted',
         ]);
         $this->actingAs($person)
-            ->postJson("/api/expenses/{$expense->id}/endorse")
+            ->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => '5', 'date_issued' => '2026-06-02'])
             ->assertForbidden()
-            ->assertJsonPath('message', 'Only the Project Leader of this project can approve expenses.');
+            ->assertJsonPath('message', 'Only a Research Assistant of this project can enter the check.');
         $this->assertSame('submitted', $expense->fresh()->workflow_status);
 
         // Program Leader decisions stay Program Leader-only.

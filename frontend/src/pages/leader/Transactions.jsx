@@ -7,9 +7,8 @@ import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import LoadState from '../../components/LoadState';
 import ProjectLine from '../../components/ProjectLine';
-import RecordExpenseDialog from '../../components/leader/RecordExpenseDialog';
-import LibBanner from '../../components/LibBanner';
-import { canRecordSpending } from '../../lib/projectStatus';
+import { apiWrite } from '../../api/http';
+import { errorText } from '../../api/leader';
 import { useAuth } from '../../context/AuthContext';
 import { normalizeRole } from '../../lib/roles';
 import { isReadOnlyRole, transactionsTitle } from '../../lib/pageHead';
@@ -18,9 +17,8 @@ import Tip from '../../components/Tip';
 import DocumentList from '../../components/leader/DocumentList';
 import DetailModal from '../../components/DetailModal';
 import ProgramPill from '../../components/program/ProgramPill';
-import { useVerifyActions } from '../../components/finance/useVerifyActions';
 import { peso } from '../../components/money';
-import { NoReleaseHint, ReleasedLine } from '../../components/ReleasedFunds';
+import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 import { formatDate } from '../../lib/datetime';
 import { detailFields, fundedBy, trailSteps, transactionEyebrow } from '../../lib/transactionDetails';
@@ -40,12 +38,13 @@ const FILTERS = ['from', 'to', 'line_item', 'category', 'receipt'];
  * voucher no., funding source, linked purchase request, and the approval
  * trail (recorded and submitted, approved, verified, earlier returns with
  * their reason), then its documents. Payroll shows the period, head count
- * and the same trail, never pay per person.
+ * and the same trail, never pay per person. Nothing is recorded here:
+ * every new expense comes from a check (purchase request or payroll).
  */
 export default function Transactions() {
   const picker = useAssignedProject();
-  // Only the Project Leader records here. They lead one project and cannot
-  // switch; Finance/Admin and Researchers switch from the project line.
+  // The Project Leader leads one project and cannot switch; Finance/Admin
+  // and Researchers switch from the project line.
   const roleCode = normalizeRole(useAuth().user);
   const isLeader = roleCode === 'PL';
   const isFinance = roleCode === 'FIN';
@@ -54,8 +53,22 @@ export default function Transactions() {
   const readOnly = isReadOnlyRole(roleCode);
   const [searchParams, setSearchParams] = useSearchParams();
   const [docsFor, setDocsFor] = useState(null);
-  const [recording, setRecording] = useState(false);
   const [feedback, setFeedback] = useState(null); // { tone, text }
+  const [notifying, setNotifying] = useState(null); // expense id
+
+  // Finance/Admin asks the Research Assistant for a missing receipt.
+  async function notifyRa(row) {
+    setFeedback(null);
+    setNotifying(row.id);
+    try {
+      const data = await apiWrite('post', ENDPOINTS.requestReceipt(row.id));
+      setFeedback({ tone: 'ok', text: data?.message ?? 'Notified.' });
+    } catch (error) {
+      setFeedback({ tone: 'error', text: errorText(error, 'Could not send the notification. Please try again.') });
+    } finally {
+      setNotifying(null);
+    }
+  }
 
   const query = new URLSearchParams();
   FILTERS.forEach((key) => { const v = searchParams.get(key); if (v) query.set(key, v); });
@@ -63,10 +76,8 @@ export default function Transactions() {
   if (page > 1) query.set('page', String(page));
   const url = picker.projectId ? `${ENDPOINTS.transactions(picker.projectId)}${query.toString() ? `?${query}` : ''}` : null;
   const result = useApiData(url);
-  // The Project Leader records here: funder money released so far. Before the first release only the
-  // counterpart can be spent: Record transaction stays enabled when a line item has one (the server decides).
+  // The Project Leader sees the funder money released so far.
   const funds = useReleases(isLeader ? picker.projectId : null);
-  const actions = useVerifyActions({ projectId: picker.projectId, onChanged: () => { result.retry(); funds.refresh(); } });
   const missingOnly = searchParams.get('receipt') === 'missing';
 
   const rows = Array.isArray(result.data?.transactions) ? result.data.transactions : [];
@@ -98,22 +109,10 @@ export default function Transactions() {
           <ProjectLine picker={picker} />
           <ReleasedLine releases={funds.releases} />
         </div>
-        {/* With no project led, the button stays hidden; the page shows notAssignedText instead. */}
-        {/* Until the LIB is approved, nothing can be recorded (LibBanner). */}
-        {isLeader && picker.projectId && canRecordSpending(picker.project) && (
-          <div className="pl-head-actions">
-            <button type="button" className="program-btn primary" disabled={funds.recordBlocked} onClick={() => { setFeedback(null); setRecording(true); }}>
-              Record transaction
-            </button>
-            <NoReleaseHint show={funds.recordBlocked} />
-          </div>
-        )}
       </div>
 
-      {isLeader && <LibBanner project={picker.project} what="Expenses" />}
-
-      {(feedback ?? actions.feedback) && (
-        <div className={`program-banner ${(feedback ?? actions.feedback).tone}`} role="status" aria-live="polite">{(feedback ?? actions.feedback).text}</div>
+      {feedback && (
+        <div className={`program-banner ${feedback.tone}`} role="status" aria-live="polite">{feedback.text}</div>
       )}
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
@@ -205,8 +204,8 @@ export default function Transactions() {
                             <>
                               <div className="project-code"><span aria-hidden="true">!</span> No receipt</div>
                               {isFinance && (
-                                <button type="button" className="program-btn sm" disabled={actions.busyKey === `notify-${row.id}`} onClick={() => actions.notifyRa(row)}>
-                                  {actions.busyKey === `notify-${row.id}` ? 'Sending…' : 'Notify RA'}
+                                <button type="button" className="program-btn sm" disabled={notifying === row.id} onClick={() => notifyRa(row)}>
+                                  {notifying === row.id ? 'Sending…' : 'Notify RA'}
                                 </button>
                               )}
                             </>
@@ -228,19 +227,6 @@ export default function Transactions() {
           </LoadState>
         )}
       </LoadState>
-
-      {isLeader && recording && picker.projectId && (
-        <RecordExpenseDialog
-          projectId={picker.projectId}
-          onClose={() => setRecording(false)}
-          onDone={(text) => {
-            setRecording(false);
-            setFeedback({ tone: 'ok', text });
-            result.retry();
-            funds.refresh();
-          }}
-        />
-      )}
 
       {docsFor && (
         <DetailModal

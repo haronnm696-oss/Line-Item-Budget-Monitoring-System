@@ -63,7 +63,6 @@ test('"Fields marked * are required." above each long form', () => {
     'pages/Register.jsx',
     'components/program/ProgramAddUserModal.jsx',
     'components/program/ProjectSetup.jsx',
-    'components/leader/RecordExpenseDialog.jsx',
     'components/assistant/PurchaseRequestDialog.jsx',
     'components/leader/BudgetRequestDialog.jsx',
   ]) {

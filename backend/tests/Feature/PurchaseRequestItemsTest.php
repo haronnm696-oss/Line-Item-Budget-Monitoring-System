@@ -183,32 +183,6 @@ class PurchaseRequestItemsTest extends TestCase
         $this->assertSame([$this->lineItem->id], $request->fresh()->lineItems()->pluck('lib_category_id')->map(fn ($id) => (int) $id)->all());
     }
 
-    public function test_expenses_link_per_line_item_and_the_request_is_fulfilled_when_all_are_linked(): void
-    {
-        $request = $this->create($this->example()['items']);
-        $this->approve($request);
-        $this->actingAs($this->assistant);
-        $record = fn (LibCategory $line, float $amount) => $this->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload([
-            'lib_category_id' => $line->id, 'amount' => $amount, 'purchase_request_id' => $request->id,
-        ]));
-
-        $record($this->equipment, 79000)->assertCreated();
-        $this->assertSame('endorsed', $request->fresh()->workflow_status);
-        $lines = $this->balancing();
-        // Equipment: the linked expense counts instead of the request's 80,000.
-        $this->assertEquals(0.0, $lines[$this->equipment->id]['pending_purchase_requests']);
-        $this->assertEquals(79000.0, $lines[$this->equipment->id]['pending_expenses']);
-        $this->assertEquals(12000.0, $lines[$this->lineItem->id]['pending_purchase_requests']);
-
-        $record($this->equipment, 1000)->assertStatus(422)->assertJsonPath('errors.purchase_request_id.0', "This purchase request's items on this line item are already linked to another expense.");
-        // (A partly linked request can be cancelled: PurchaseRequestItemLinkTest.)
-
-        $record($this->lineItem, 12000)->assertCreated();
-        $record($this->travel, 13500)->assertCreated();
-        $this->assertSame('fulfilled', $request->fresh()->workflow_status);
-        $this->assertEquals(0.0, $this->balancing()[$this->travel->id]['pending_purchase_requests']);
-    }
-
     public function test_review_panel_and_my_submissions_show_the_item_table_and_total(): void
     {
         $request = $this->create($this->example()['items']);
@@ -221,10 +195,13 @@ class PurchaseRequestItemsTest extends TestCase
         $this->assertCount(3, $item['pr_items']);
         $this->assertSame('Laboratory equipment', $item['pr_items'][0]['line_item']);
 
-        // The Project Leader's panel (view only).
-        $row = $this->actingAs($this->projectLeader)->getJson("/api/projects/{$this->project->id}/review-queue/purchase_request/{$request->id}")->assertOk()->json('item');
-        $this->assertSame(105500, $row['pr_total']);
-        $this->assertSame([2, 2, 1], array_column($row['pr_items'], 'quantity'));
+        // The Project Leader reads it (view only) with its items and total.
+        $row = collect($this->actingAs($this->projectLeader)->getJson($this->url())->assertOk()->json('purchase_requests'))->firstWhere('id', $request->id);
+        $this->assertEquals(105500, $row['total']);
+        $this->assertSame([2, 2, 1], array_map('intval', array_column($row['items'], 'quantity')));
+        // And in the "In routing" tab of the List of disbursements.
+        $routing = $this->getJson("/api/projects/{$this->project->id}/routing")->assertOk()->json('routing');
+        $this->assertSame([$request->id], array_column($routing, 'id'));
 
         // The Program Leader reads the list with items.
         $list = $this->actingAs($this->programLeader)->getJson($this->url())->assertOk()->json('purchase_requests');

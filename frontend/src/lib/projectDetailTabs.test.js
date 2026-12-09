@@ -24,7 +24,7 @@ function subPanel(prefix, key) {
 }
 
 test('tabs in order; Line-item budget first', () => {
-  assert.deepEqual(DETAIL_TABS.map((tab) => tab.label), ['Line-item budget', 'Releases', 'Team', 'Spending', 'Documents', 'Activity']);
+  assert.deepEqual(DETAIL_TABS.map((tab) => tab.label), ['Line-item budget', 'Releases', 'Team', 'Spending', 'Disbursements', 'Documents', 'Activity']);
   assert.deepEqual(DETAIL_SUB_TABS.team.map((tab) => tab.label), ['Members', 'Personnel']);
   assert.deepEqual(DETAIL_SUB_TABS.spending.map((tab) => tab.label), ['Verified expenses', 'Purchase requests']);
 });
@@ -70,7 +70,7 @@ test('detailTabSearch keeps other parameters and drops a sub that does not belon
 test('badge numbers: tab totals add their sub-tabs; no badge until a count has loaded', () => {
   const counts = detailTabCounts({ releases: 3, members: 4, personnel: 2, expenses: 5, requests: 1, documents: 6 });
   assert.deepEqual(counts, {
-    budget: null, releases: 3, team: 6, spending: 6, documents: 6, activity: null,
+    budget: null, releases: 3, team: 6, spending: 6, disbursements: null, documents: 6, activity: null,
     members: 4, personnel: 2, expenses: 5, requests: 1,
   });
   const loading = detailTabCounts({ releases: 0, members: 2, personnel: null, expenses: 0, requests: null, documents: null });
@@ -150,6 +150,15 @@ test('Spending tab: Verified expenses and Purchase requests sub-tabs', () => {
   assert.match(panel('spending'), /<DetailTabs label="Spending" idPrefix="pd-spending" variant="underline"/);
   assert.match(subPanel('pd-spending', 'expenses'), /Recent verified expenses/);
   assert.match(subPanel('pd-spending', 'requests'), /<PurchaseRequestsSection projectId=\{project\.id\} onCount=\{setRequestCount\} \/>/);
+});
+
+test('Disbursements tab: the read-only List of disbursements of the project, with In routing', () => {
+  const disbursements = panel('disbursements');
+  assert.match(disbursements, /<DisbursementsView\s+projectId=\{project\.id\}\s+role="PRG"/);
+  // Program Leader sees the routing tab and the payroll names (the server sends them).
+  assert.doesNotMatch(disbursements, /showRouting=\{false\}/);
+  assert.deepEqual(readDetailTab('?tab=disbursements'), { tab: 'disbursements', sub: null });
+  assert.deepEqual(readDetailTab('', '#disbursements'), { tab: 'disbursements', sub: null });
 });
 
 test('Documents tab and Activity tab', () => {

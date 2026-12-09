@@ -27,7 +27,7 @@ class ResearchAssistantController extends Controller
         return response()->json($this->assistant->overview($project, $request->user()));
     }
 
-    /** GET /api/projects/{project}/assistant-badges -> { my_submissions } (= Returned to you) */
+    /** GET /api/projects/{project}/assistant-badges -> { tracking } (= in routing or waiting for a check) */
     public function badges(Request $request, Project $project)
     {
         $this->assistant->requireAssistant($project, $request->user());

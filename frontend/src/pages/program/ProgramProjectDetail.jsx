@@ -15,6 +15,7 @@ import PersonnelSection from '../../components/personnel/PersonnelSection';
 import ProjectDocumentsSection from '../../components/projects/ProjectDocumentsSection';
 import ProjectLifecycleMenu, { LifecycleNotes } from '../../components/program/ProjectLifecycleMenu';
 import DetailTabs, { TabPanel } from '../../components/program/DetailTabs';
+import DisbursementsView from '../../components/disbursements/DisbursementsView';
 import { lifecycleHeadline, statusPill } from '../../lib/projectStatus';
 import { DETAIL_SUB_TABS, DETAIL_TABS, detailTabCounts, detailTabSearch, readDetailTab } from '../../lib/projectDetailTabs';
 import PurchaseRequestsSection from '../../components/projects/PurchaseRequestsSection';
@@ -52,6 +53,8 @@ export default function ProgramProjectDetail() {
   // Tab badges for the sections that load their own lists (null until loaded).
   const [personnelCount, setPersonnelCount] = useState(null);
   const [requestCount, setRequestCount] = useState(null);
+  // Disbursements tab: its list / routing tab, filters and page (kept on the page, not in the URL).
+  const [disbursementQuery, setDisbursementQuery] = useState({});
   const [documentCount, setDocumentCount] = useState(null);
   // The chosen tab lives in the URL (?tab=…&sub=…); old #anchors still open their tab.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -503,6 +506,17 @@ export default function ProgramProjectDetail() {
         <TabPanel idPrefix="pd-spending" tabKey="requests" current={sub}>
           <PurchaseRequestsSection projectId={project.id} onCount={setRequestCount} />
         </TabPanel>
+      </TabPanel>
+
+      <TabPanel idPrefix="pd" tabKey="disbursements" current={tab}>
+        {/* Read only: the same List of disbursements as the Project Leader's, with what is in routing. */}
+        <DisbursementsView
+          projectId={project.id}
+          role="PRG"
+          query={disbursementQuery}
+          onQuery={(changes) => setDisbursementQuery((current) => ({ ...current, ...changes }))}
+          idPrefix="pd-disb"
+        />
       </TabPanel>
 
       <TabPanel idPrefix="pd" tabKey="documents" current={tab}>

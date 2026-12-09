@@ -34,7 +34,7 @@ export const ROLE_NAV = {
     {
       label: 'Review',
       items: [
-        { to: '/submissions', label: 'Submissions', icon: 'approvals', badge: 'submissions' },
+        { to: '/disbursements', label: 'List of disbursements', icon: 'disbursements' },
         { to: '/my-requests', label: 'My requests', icon: 'requests', badge: 'requests' },
       ],
     },
@@ -60,7 +60,9 @@ export const ROLE_NAV = {
     {
       label: 'My work',
       items: [
-        { to: '/my-submissions', label: 'My submissions', icon: 'submissions', badge: 'my-submissions' },
+        { to: '/tracking', label: 'Tracking', icon: 'tracking', badge: 'tracking' },
+        // Read only: what was paid (with payroll names), after Tracking (what is still moving).
+        { to: '/disbursements', label: 'List of disbursements', icon: 'disbursements' },
         { to: '/balancing-query', label: 'Balancing query', icon: 'balance' },
       ],
     },
@@ -68,9 +70,9 @@ export const ROLE_NAV = {
   FIN: [
     { items: [{ to: '/dashboard/finance', label: 'Overview', icon: 'dashboard' }] },
     {
-      label: 'Verify',
+      label: 'Monitor',
       items: [
-        { to: '/verification-queue', label: 'Verification queue', icon: 'approvals', badge: 'verification' },
+        { to: '/disbursements', label: 'List of disbursements', icon: 'disbursements' },
         { to: '/purchase-requests', label: 'Purchase requests', icon: 'cart' },
         { to: '/payroll', label: 'Payroll', icon: 'payroll' },
       ],
@@ -89,6 +91,7 @@ export const ROLE_NAV = {
     {
       label: 'Records',
       items: [
+        { to: '/disbursements', label: 'List of disbursements', icon: 'disbursements' },
         { to: '/transactions', label: 'Transactions', icon: 'transactions' },
         { to: '/reports', label: 'Reports', icon: 'reports' },
       ],
@@ -107,9 +110,9 @@ export const COMING_SOON_PATHS = [];
 /** Where the bell leads for each role (its review/inbox page). */
 export const BELL_TARGET = {
   PRG: '/program-approvals',
-  PL: '/submissions',
-  RA: '/my-submissions',
-  FIN: '/verification-queue',
+  PL: '/disbursements',
+  RA: '/tracking',
+  FIN: '/disbursements',
   RES: '/dashboard/researcher',
 };
 

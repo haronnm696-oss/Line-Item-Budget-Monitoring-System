@@ -19,10 +19,9 @@ use Tests\Feature\Concerns\BuildsExpenseWorkflow;
 use Tests\TestCase;
 
 /**
- * Research Assistant pages: Overview KPIs, My submissions, the sidebar
- * badge, edit-and-resubmit after a return, and linking an expense to a
- * purchase request. Every step goes through the workflow endpoints the UI
- * calls.
+ * Research Assistant pages: Overview KPIs, Tracking (records in routing and
+ * older expenses waiting for their check), the sidebar badge, "Enter check"
+ * and late receipts. Every step goes through the endpoints the UI calls.
  */
 class ResearchAssistantPagesTest extends TestCase
 {
@@ -49,32 +48,35 @@ class ResearchAssistantPagesTest extends TestCase
         return "/api/projects/{$this->project->id}/{$path}";
     }
 
-    public function test_waiting_holds_expenses_for_the_project_leader_and_records_in_routing(): void
+    public function test_tracking_holds_records_in_routing_and_older_expenses_waiting_for_their_check(): void
     {
-        // Built through the API, the way the Research Assistant encodes them.
-        $this->recordAndSubmit();
-        $this->recordAndSubmit(['description' => 'Printing of survey forms']);
+        $this->expenseIn('submitted');
+        $this->expenseIn('endorsed', null, true, ['description' => 'Printing of survey forms']);
         $this->purchaseRequestRouted();
         $this->routedBatch();
-        $this->recordDraft(); // a draft is not waiting
-        $this->expenseIn('returned', null, true, ['return_reason' => 'Unclear receipt.']);
+        $this->purchaseRequestDraft(); // a draft is not waiting
+        $this->expenseIn('archived');  // archived: not waiting
 
         $ra = $this->actingAs($this->assistant)->getJson($this->url('assistant-overview'))->assertOk();
         $pl = $this->actingAs($this->projectLeader)->getJson($this->url('leader-overview'))->assertOk();
 
         $this->assertSame(4, $ra->json('kpis.waiting'));
-        // The Project Leader reviews the expenses only; routing waits on the offices.
-        $this->assertSame(2, $pl->json('kpis.to_review'));
+        // The Project Leader sees what is in routing (not the older expenses).
+        $this->assertSame(2, $pl->json('kpis.in_routing'));
         $this->assertSame(1, $ra->json('kpis.drafts'));
-        $this->assertSame(1, $ra->json('kpis.returned'));
+        $this->assertSame(0, $ra->json('kpis.returned'));
 
         $tab = $this->actingAs($this->assistant)->getJson($this->url('my-submissions?tab=waiting'))->assertOk();
         $this->assertCount(4, $tab->json('items'));
         $this->assertSame(4, $tab->json('counts.waiting'));
         $items = collect($tab->json('items'));
-        $this->assertSame('Waiting for the Project Leader', $items->firstWhere('type', 'expense')['next_step']);
+        $expense = $items->firstWhere('type', 'expense');
+        $this->assertSame('Recorded before document routing. Enter the check number and date issued when the Cashier issues it.', $expense['next_step']);
+        $this->assertTrue($expense['can_enter_check']);
         $yesterday = now()->subDay()->toDateString();
-        $this->assertSame("At Office of the President since {$yesterday}. Record when OVCRED receives it.", $items->firstWhere('type', 'purchase_request')['next_step']);
+        $request = $items->firstWhere('type', 'purchase_request');
+        $this->assertSame("At Office of the President since {$yesterday}. Record when OVCRED receives it.", $request['next_step']);
+        $this->assertSame([$yesterday, 'OP'], [$request['routing']['current_received_at'], $request['routing']['current_office']]);
     }
 
     public function test_the_routing_actions_follow_the_office_and_the_maker(): void
@@ -109,25 +111,23 @@ class ResearchAssistantPagesTest extends TestCase
         $this->assertSame('completed', $paid['tab']);
     }
 
-    public function test_the_sidebar_badge_equals_the_returned_kpi(): void
+    public function test_the_sidebar_badge_equals_the_tracking_count(): void
     {
-        $this->expenseIn('returned', null, true, ['return_reason' => 'Wrong OR number.']);
-        $this->expenseIn('returned', null, true, ['return_reason' => 'Blurred.']);
-        AuditLogger::muted(fn () => PurchaseRequest::create([
-            'project_id' => $this->project->id, 'lib_category_id' => $this->lineItem->id, 'requested_by' => $this->assistant->id,
-            'description' => 'GPS units', 'quantity' => 2, 'estimated_amount' => 24000, 'workflow_status' => 'returned',
-        ]));
-        // Someone else's returned expense is not "returned to you".
+        $this->expenseIn('submitted');
+        $this->purchaseRequestRouted();
+        $this->purchaseRequestDraft(); // not tracked
+        // Someone else's records are not "yours".
         $other = $this->member('research-assistant');
-        $this->expenseIn('returned', $other, true, ['return_reason' => 'Not mine.']);
+        $this->expenseIn('submitted', $other);
 
         $overview = $this->actingAs($this->assistant)->getJson($this->url('assistant-overview'))->assertOk();
         $badges = $this->getJson($this->url('assistant-badges'))->assertOk();
-        $returned = $this->getJson($this->url('my-submissions?tab=returned'))->assertOk();
+        $tracking = $this->getJson($this->url('my-submissions?tab=waiting'))->assertOk();
 
-        $this->assertSame(3, $overview->json('kpis.returned'));
-        $this->assertSame($overview->json('kpis.returned'), $badges->json('my_submissions'));
-        $this->assertSame($badges->json('my_submissions'), $returned->json('counts.returned'));
+        $this->assertSame(2, $badges->json('tracking'));
+        $this->assertSame($overview->json('kpis.waiting'), $badges->json('tracking'));
+        $this->assertSame($badges->json('tracking'), $tracking->json('counts.waiting'));
+        $this->assertArrayNotHasKey('my_submissions', $badges->json());
 
         // Only a Research Assistant of the project opens these pages.
         foreach ([$this->projectLeader, $this->finance, $this->outsider] as $user) {
@@ -135,82 +135,45 @@ class ResearchAssistantPagesTest extends TestCase
         }
     }
 
-    public function test_submit_without_a_receipt_is_refused(): void
+    public function test_an_older_expense_is_read_only_and_archived_ones_are_listed_as_not_counted(): void
     {
-        $id = $this->recordDraft();
+        $archived = $this->expenseIn('archived', null, true, ['return_reason' => 'Receipt is unclear.']);
+        $waiting = $this->expenseIn('endorsed');
 
-        $this->actingAs($this->assistant)->postJson("/api/expenses/{$id}/submit")
-            ->assertStatus(422)
-            ->assertJsonPath('errors.documents.0', 'Attach at least one receipt before submitting.');
-        $this->assertSame('draft', Expense::find($id)->workflow_status);
+        $item = $this->actingAs($this->assistant)->getJson($this->url("my-submissions/expense/{$archived->id}"))->assertOk();
+        $item->assertJsonPath('item.workflow_status', 'archived')
+            ->assertJsonPath('item.workflow_label', 'Archived')
+            ->assertJsonPath('item.can_edit', false)
+            ->assertJsonPath('item.can_enter_check', false)
+            ->assertJsonPath('item.edit', null);
+        $this->assertSame('completed', $item->json('item.tab'));
 
-        $item = $this->getJson($this->url("my-submissions/expense/{$id}"))->assertOk();
-        $item->assertJsonPath('item.can_submit', false)->assertJsonPath('item.next_step', 'Attach the receipt, then submit');
+        $this->getJson($this->url("my-submissions/expense/{$waiting->id}"))->assertOk()
+            ->assertJsonPath('item.workflow_label', 'Waiting for the check')
+            ->assertJsonPath('item.can_enter_check', true)
+            ->assertJsonPath('item.can_submit', false);
+        // Not for the Project Leader: only a Research Assistant enters the check.
+        $this->actingAs($this->projectLeader)->getJson($this->url('expenses'))->assertOk()->assertJsonMissing(['can_resubmit' => true]);
     }
 
-    public function test_edit_and_resubmit_after_a_project_leader_return(): void
+    public function test_sent_back_drafts_show_their_remarks_to_the_maker_only(): void
     {
-        $id = $this->recordAndSubmit();
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$id}/return", ['reason' => 'Receipt is unclear.'])->assertOk();
-
-        $item = $this->actingAs($this->assistant)->getJson($this->url("my-submissions/expense/{$id}"))->assertOk();
-        $item->assertJsonPath('item.workflow_status', 'returned')
-            ->assertJsonPath('item.return_reason', 'Receipt is unclear.')
-            ->assertJsonPath('item.returned_by.id', $this->projectLeader->id)
-            ->assertJsonPath('item.can_edit', true);
-
-        $this->resubmitWithNewReceipt($id);
-        $this->assertSame('submitted', Expense::find($id)->workflow_status);
-        $this->assertSame(1, Expense::find($id)->receipts()->count());
-    }
-
-    public function test_edit_and_resubmit_is_offered_on_returned_rows_for_the_maker_only(): void
-    {
-        $expenseId = $this->recordAndSubmit();
         $requestId = $this->purchaseRequestRouted();
         $batch = $this->routedBatch();
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$expenseId}/return", ['reason' => 'Receipt is unclear.'])->assertOk();
         // An office sends the PR and the payroll back: drafts again, with the remarks.
         $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$requestId}/back-to-draft", ['remarks' => 'Attach a second quotation.'])->assertOk();
         $this->postJson("/api/payroll-batches/{$batch->id}/back-to-draft", ['remarks' => 'Wrong months.'])->assertOk();
 
-        // The maker's Returned tab holds the expense; the drafts show their remarks.
-        $rows = collect($this->actingAs($this->assistant)->getJson($this->url('my-submissions?tab=returned'))->assertOk()->json('items'));
-        $this->assertSame(['expense'], $rows->pluck('type')->all());
-        $this->assertSame('returned', $rows[0]['workflow_status']);
-        $this->assertTrue($rows[0]['can_edit']);
         $drafts = collect($this->getJson($this->url('my-submissions?tab=drafts'))->assertOk()->json('items'))->keyBy('type');
         $this->assertSame('Attach a second quotation.', $drafts['purchase_request']['return_reason']);
         $this->assertSame('Wrong months.', $drafts['payroll']['return_reason']);
         $this->assertTrue($drafts['purchase_request']['can_edit']);
-        // Expenses and receipts (status Returned) uses the same rows.
-        $expenses = $this->getJson($this->url('my-submissions?tab=returned&type=expense'))->assertOk()->json('items');
-        $this->assertCount(1, $expenses);
-        $this->assertTrue($expenses[0]['can_edit']);
 
-        // Another Research Assistant of the project: no row, and the record is not editable.
+        // Another Research Assistant of the project: the record is not editable.
         $other = $this->member('research-assistant');
-        $this->assertSame([], $this->actingAs($other)->getJson($this->url('my-submissions?tab=returned'))->assertOk()->json('items'));
-        foreach (['expense' => $expenseId, 'purchase_request' => $requestId] as $type => $id) {
-            $this->getJson($this->url("my-submissions/{$type}/{$id}"))->assertOk()
-                ->assertJsonPath('item.can_edit', false)
-                ->assertJsonPath('item.edit', null);
-        }
-    }
-
-    public function test_the_finance_expense_list_offers_resubmit_to_the_recorder_only(): void
-    {
-        $mine = $this->expenseIn('returned', $this->finance, true, ['return_reason' => 'Wrong OR number.']);
-        $theirs = $this->expenseIn('returned', null, true, ['return_reason' => 'Blurred.']);
-        $submitted = $this->expenseIn('submitted', $this->finance);
-
-        $rows = collect($this->actingAs($this->finance)->getJson($this->url('expenses'))->assertOk()->json('expenses'))->keyBy('id');
-        $this->assertTrue($rows[$mine->id]['can_resubmit']);
-        $this->assertFalse($rows[$theirs->id]['can_resubmit']);
-        $this->assertFalse($rows[$submitted->id]['can_resubmit']);
-
-        $this->actingAs($this->projectLeader)->getJson($this->url('expenses'))->assertOk()
-            ->assertJsonMissing(['can_resubmit' => true]);
+        $this->actingAs($other)->getJson($this->url("my-submissions/purchase_request/{$requestId}"))->assertOk()
+            ->assertJsonPath('item.can_edit', false)
+            ->assertJsonPath('item.edit', null);
     }
 
     public function test_no_payroll_rates_label_or_deduction_settings_are_sent(): void
@@ -250,50 +213,27 @@ class ResearchAssistantPagesTest extends TestCase
         $this->assertStringNotContainsString('<', $csv);
     }
 
-    public function test_edit_and_resubmit_after_a_finance_rejection(): void
+    public function test_entering_the_check_moves_an_older_linked_expense_from_pending_to_spent(): void
     {
-        $id = $this->recordAndSubmit();
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$id}/endorse")->assertOk();
-        $this->actingAs($this->finance)->postJson("/api/expenses/{$id}/reject", ['reason' => 'Amount does not match the OR.'])->assertOk();
-
-        $item = $this->actingAs($this->assistant)->getJson($this->url("my-submissions/expense/{$id}"))->assertOk();
-        $item->assertJsonPath('item.returned_by.id', $this->finance->id)
-            ->assertJsonPath('item.return_reason', 'Amount does not match the OR.');
-
-        $this->actingAs($this->assistant)->patchJson("/api/expenses/{$id}", ['amount' => 2400])->assertOk();
-        $this->resubmitWithNewReceipt($id);
-        $expense = Expense::find($id);
-        $this->assertSame('submitted', $expense->workflow_status);
-        $this->assertEquals(2400, (float) $expense->amount);
-        $this->assertSame(0, $this->actingAs($this->assistant)->getJson($this->url('assistant-badges'))->json('my_submissions'));
-    }
-
-    public function test_linking_an_expense_fulfils_the_purchase_request_without_double_counting(): void
-    {
-        // An older request approved before document routing.
         $prId = $this->purchaseRequestDraft(['estimated_amount' => 24000]);
-        AuditLogger::muted(fn () => PurchaseRequest::whereKey($prId)->update(['workflow_status' => 'endorsed', 'pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now()]));
+        AuditLogger::muted(fn () => PurchaseRequest::whereKey($prId)->update(['workflow_status' => 'fulfilled']));
+        $expense = $this->expenseIn('endorsed', null, true, ['amount' => 23500, 'purchase_request_id' => $prId]);
 
-        $before = $this->balancing();
-        $this->assertEquals(24000, $before['pending']);
-        $this->assertEquals(500000 - 24000, $before['available']);
-
-        // Record the expense linked to the approved request, attach, submit.
-        $id = $this->recordDraft(['amount' => 23500, 'purchase_request_id' => $prId]);
-        $this->assertSame('fulfilled', PurchaseRequest::find($prId)->workflow_status);
         $linked = $this->balancing();
         $this->assertEquals(23500, $linked['pending']); // the expense replaces the request, not added to it
         $this->assertEquals(500000 - 23500, $linked['available']);
 
-        $this->attachReceipt($id);
-        $this->actingAs($this->assistant)->postJson("/api/expenses/{$id}/submit")->assertOk();
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$id}/endorse")->assertOk();
-        $this->actingAs($this->finance)->postJson("/api/expenses/{$id}/verify")->assertOk();
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => '0004471', 'date_issued' => '2026-11-28'])
+            ->assertOk()->assertJsonPath('message', 'Check 0004471 recorded. It is now spent.');
 
-        $verified = $this->balancing();
-        $this->assertEquals(23500, $verified['spent']);
-        $this->assertEquals(0, $verified['pending']);
-        $this->assertEquals(500000 - 23500, $verified['available']);
+        $paid = $this->balancing();
+        $this->assertEquals(23500, $paid['spent']);
+        $this->assertEquals(0, $paid['pending']);
+        $this->assertEquals(500000 - 23500, $paid['available']);
+        $this->assertSame(0, $this->getJson($this->url('assistant-badges'))->json('tracking'));
+        // It is now in the List of disbursements, with its check.
+        $row = $this->getJson($this->url('disbursements'))->assertOk()->json('disbursements.0');
+        $this->assertSame(['0004471', '2026-11-28', 23500], [$row['check_no'], $row['date'], $row['amount']]);
     }
 
     public function test_a_missing_receipt_can_be_added_to_a_verified_expense_once(): void
@@ -341,9 +281,9 @@ class ResearchAssistantPagesTest extends TestCase
             $this->assertCount(0, $user->fresh()->notifications);
         }
 
-        // A receipt on a draft is an ordinary upload: no reason, no notification.
-        $draft = $this->recordDraft();
-        $this->attachReceipt($draft);
+        // A receipt on an older expense waiting for its check is an ordinary upload: no reason, no notification.
+        $waiting = $this->expenseIn('submitted', null, false);
+        $this->attachReceipt($waiting->id);
         $this->assertNull(AuditTrail::latest('id')->first()->reason);
         $this->assertCount(1, $this->finance->fresh()->notifications);
     }
@@ -379,8 +319,7 @@ class ResearchAssistantPagesTest extends TestCase
 
     public function test_documents_list_covers_the_projects_records_with_filters(): void
     {
-        $id = $this->recordDraft();
-        $this->attachReceipt($id);
+        $this->attachReceipt($this->expenseIn('submitted', null, false)->id);
         $prId = $this->purchaseRequestDraft();
 
         $all = $this->actingAs($this->assistant)->getJson($this->url('documents'))->assertOk();
@@ -394,39 +333,12 @@ class ResearchAssistantPagesTest extends TestCase
 
     // ---------------------------------------------------------------- helpers
 
-    private function recordDraft(array $overrides = []): int
-    {
-        return $this->actingAs($this->assistant)
-            ->postJson($this->url('expenses'), $this->expensePayload($overrides))
-            ->assertCreated()
-            ->json('expense.id');
-    }
-
     private function attachReceipt(int $expenseId): void
     {
         $this->actingAs($this->assistant)->postJson("/api/expenses/{$expenseId}/documents", [
             'document_type' => 'receipt',
             'file' => UploadedFile::fake()->create('receipt.pdf', 20, 'application/pdf'),
         ])->assertCreated();
-    }
-
-    private function recordAndSubmit(array $overrides = []): int
-    {
-        $id = $this->recordDraft($overrides);
-        $this->attachReceipt($id);
-        $this->actingAs($this->assistant)->postJson("/api/expenses/{$id}/submit")->assertOk();
-
-        return $id;
-    }
-
-    /** Remove the old receipt (own document) and add a new one, then submit. */
-    private function resubmitWithNewReceipt(int $id): void
-    {
-        $old = $this->actingAs($this->assistant)->getJson("/api/expenses/{$id}/documents")->json('documents.0.id');
-        $this->deleteJson("/api/documents/{$old}")->assertOk();
-        $this->postJson("/api/expenses/{$id}/submit")->assertStatus(422); // no receipt left
-        $this->attachReceipt($id);
-        $this->postJson("/api/expenses/{$id}/submit")->assertOk();
     }
 
     /** A draft with its quotation, made through the API. */

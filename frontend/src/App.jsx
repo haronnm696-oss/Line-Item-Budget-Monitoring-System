@@ -22,7 +22,7 @@ import Reports from './pages/Reports';
 import AuditTrail from './pages/AuditTrail';
 import LineItemBudget from './pages/leader/LineItemBudget';
 import Transactions from './pages/leader/Transactions';
-import Submissions from './pages/leader/Submissions';
+import Disbursements from './pages/leader/Disbursements';
 import MyRequests from './pages/leader/MyRequests';
 import ProgramApprovals from './pages/program/ProgramApprovals';
 import ProgramProjects from './pages/program/ProgramProjects';
@@ -34,10 +34,9 @@ import ProgramUsers from './pages/program/ProgramUsers';
 import AssistantExpenses from './pages/assistant/AssistantExpenses';
 import AssistantPayroll from './pages/assistant/AssistantPayroll';
 import PurchaseRequests from './pages/assistant/PurchaseRequests';
-import MySubmissions from './pages/assistant/MySubmissions';
+import Tracking from './pages/assistant/Tracking';
 import Documents from './pages/assistant/Documents';
 import BalancingQuery from './pages/assistant/BalancingQuery';
-import VerificationQueue from './pages/finance/VerificationQueue';
 import FinancePurchaseRequests from './pages/finance/FinancePurchaseRequests';
 import FinancePayroll from './pages/finance/FinancePayroll';
 import ResearcherBudget from './pages/researcher/ResearcherBudget';
@@ -72,13 +71,17 @@ const ROLE_PAGES = [
   // Shared paths: the Research Assistant gets their own encoding pages.
   ['/expenses', <AssistantExpenses />],
   ['/payroll', <ByRole RA={<AssistantPayroll />} FIN={<FinancePayroll />} />],
-  // Finance/Admin.
-  ['/verification-queue', <VerificationQueue />],
-  ['/verification', <RedirectKeepingQuery to="/verification-queue" />],
+  // List of disbursements (Project Leader, Finance/Admin, Researcher).
+  ['/disbursements', <Disbursements />],
+  // Old addresses (bookmarks, older notifications): the List of disbursements now.
+  ['/submissions', <RedirectKeepingQuery to="/disbursements" />],
+  ['/verification-queue', <RedirectKeepingQuery to="/disbursements" />],
+  ['/verification', <RedirectKeepingQuery to="/disbursements" />],
   // Old Finance/Admin URL: the page is "Transactions" now (filters kept).
   ['/transaction-history', <RedirectKeepingQuery to="/transactions" />],
   ['/purchase-requests', <ByRole RA={<PurchaseRequests />} FIN={<FinancePurchaseRequests />} />],
-  ['/my-submissions', <MySubmissions />],
+  ['/tracking', <Tracking />],
+  ['/my-submissions', <RedirectKeepingQuery to="/tracking" />],
   ['/documents', <Documents />],
   ['/balancing-query', <BalancingQuery />],
   ['/balancing', <RedirectKeepingQuery to="/balancing-query" />],
@@ -86,7 +89,6 @@ const ROLE_PAGES = [
   ['/audit', <AuditTrail />],
   ['/budget', <ByRole RES={<ResearcherBudget />} other={<LineItemBudget />} />],
   ['/transactions', <Transactions />],
-  ['/submissions', <Submissions />],
   ['/my-requests', <MyRequests />],
 ];
 

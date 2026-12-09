@@ -166,31 +166,22 @@ class ReleaseOrderAndRecordOwnershipTest extends TestCase
 
     // ------------------------------------------------------------ 2. record ownership
 
-    public function test_a_research_assistant_cannot_edit_or_submit_another_assistants_expense(): void
+    public function test_nobody_edits_an_older_expense_and_any_assistant_of_the_project_enters_its_check(): void
     {
         $this->releaseFunds();
-        foreach (['draft', 'returned'] as $state) {
-            $expense = $this->expenseIn($state, $this->assistant);
+        $expense = $this->expenseIn('submitted', $this->assistant);
 
-            $this->actingAs($this->assistant2)
-                ->patchJson("/api/expenses/{$expense->id}", ['description' => 'Changed by someone else'])
-                ->assertForbidden()->assertJsonPath('message', 'You can only edit expenses you recorded.');
-            $this->postJson("/api/expenses/{$expense->id}/submit")
-                ->assertForbidden()->assertJsonPath('message', 'You can only submit expenses you recorded.');
-            $this->deleteJson("/api/expenses/{$expense->id}")
-                ->assertForbidden()->assertJsonPath('message', 'You can only delete expenses you recorded.');
-
-            $this->assertSame($state, $expense->fresh()->workflow_status);
-            $this->assertSame('Field transport', $expense->fresh()->description);
+        foreach ([$this->assistant, $this->assistant2] as $user) {
+            foreach ([['patchJson', ''], ['deleteJson', ''], ['postJson', '/submit']] as [$method, $suffix]) {
+                $status = $this->actingAs($user)->{$method}("/api/expenses/{$expense->id}{$suffix}", ['description' => 'Changed'])->status();
+                $this->assertContains($status, [404, 405]);
+            }
         }
+        $this->assertSame('Field transport', $expense->fresh()->description);
 
-        // The recorder still can.
-        $expense = $this->expenseIn('draft', $this->assistant);
-        $this->actingAs($this->assistant)
-            ->patchJson("/api/expenses/{$expense->id}", ['description' => 'Field transport (corrected)'])
-            ->assertOk();
-        $this->postJson("/api/expenses/{$expense->id}/submit")->assertOk();
-        $this->assertSame('submitted', $expense->fresh()->workflow_status);
+        // The check is the Cashier's: any Research Assistant of the project records it.
+        $this->actingAs($this->assistant2)->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => '62', 'date_issued' => '2026-11-20'])->assertOk();
+        $this->assertSame('verified', $expense->fresh()->workflow_status);
     }
 
     public function test_only_the_maker_edits_cancels_or_deletes_a_purchase_request(): void
@@ -228,14 +219,17 @@ class ReleaseOrderAndRecordOwnershipTest extends TestCase
     public function test_the_lists_only_offer_edit_submit_and_delete_to_the_maker(): void
     {
         $this->releaseFunds();
-        $expense = $this->expenseIn('draft', $this->assistant);
+        $expense = $this->expenseIn('submitted', $this->assistant);
         $request = $this->draftRequest($this->assistant);
         $base = "/api/projects/{$this->project->id}/my-submissions";
 
-        $mine = $this->actingAs($this->assistant)->getJson("{$base}/expense/{$expense->id}")->assertOk();
-        $this->assertSame([true, true, true], [$mine->json('item.can_edit'), $mine->json('item.can_submit'), $mine->json('item.can_delete')]);
-        $theirs = $this->actingAs($this->assistant2)->getJson("{$base}/expense/{$expense->id}")->assertOk();
-        $this->assertSame([false, false, false], [$theirs->json('item.can_edit'), $theirs->json('item.can_submit'), $theirs->json('item.can_delete')]);
+        // An older expense: nothing to edit, submit or delete; "Enter check" for any assistant.
+        foreach ([$this->assistant, $this->assistant2] as $user) {
+            $item = $this->actingAs($user)->getJson("{$base}/expense/{$expense->id}")->assertOk();
+            $this->assertSame([false, false, false, true], [
+                $item->json('item.can_edit'), $item->json('item.can_submit'), $item->json('item.can_delete'), $item->json('item.can_enter_check'),
+            ]);
+        }
 
         $theirs = $this->actingAs($this->assistant2)->getJson("{$base}/purchase_request/{$request->id}")->assertOk();
         $this->assertSame([false, false, false], [$theirs->json('item.can_edit'), $theirs->json('item.can_submit'), $theirs->json('item.can_delete')]);

@@ -269,31 +269,19 @@ class FormBLineItemBudgetTest extends TestCase
 
     public function test_an_expense_draws_from_the_funder_unless_the_counterpart_is_chosen(): void
     {
-        $this->actingAs($this->assistant);
-        // Supplies has no counterpart: the funder only.
-        $id = $this->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload())->assertCreated()->json('expense.id');
-        $this->assertSame('funder', \App\Models\Expense::find($id)->funding_source);
-        $this->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['funding_source' => 'implementing_agency']))
-            ->assertStatus(422)->assertJsonValidationErrors(['funding_source']);
-
         $item = $this->counterpartItem(1000, 5000);
-        $counterpart = $this->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload([
-            'lib_category_id' => $item->id, 'funding_source' => 'implementing_agency', 'amount' => 1500,
-        ]))->assertCreated()->assertJsonPath('expense.funding_source', 'implementing_agency')->json('expense.id');
-        $this->receiptFor(\App\Models\Expense::find($counterpart), $this->assistant);
 
-        // The balance check uses the chosen source: 1,500 > 1,000 counterpart.
-        $this->postJson("/api/expenses/{$counterpart}/submit")->assertStatus(422)
-            ->assertJsonPath('errors.amount.0', 'The amount (₱1,500.00) is more than the ₱1,000.00 available on Travel (MSU counterpart). Lower the amount or ask the Project Leader for a realignment.');
-        // Moved to the funder share it fits.
-        $this->patchJson("/api/expenses/{$counterpart}", ['funding_source' => 'funder'])->assertOk();
-        $this->postJson("/api/expenses/{$counterpart}/submit")->assertOk();
+        // An older expense waiting for its check counts as pending on its own source;
+        // a verified one as spent.
+        $this->expenseIn('submitted', null, true, ['lib_category_id' => $item->id, 'funding_source' => 'funder', 'amount' => 1500]);
+        $this->expenseIn('verified', null, true, ['lib_category_id' => $item->id, 'funding_source' => 'implementing_agency', 'amount' => 400]);
+        $this->expenseIn('verified', null, true, ['lib_category_id' => $item->id, 'funding_source' => 'funder', 'amount' => 100]);
 
         $row = app(ProjectFinancialService::class)->balancing($this->project, $item->id)['line_items'][0];
-        $this->assertSame(['allocated' => 5000.0, 'pending' => 1500.0, 'available' => 3500.0],
+        $this->assertSame(['allocated' => 5000.0, 'pending' => 1500.0, 'available' => 3400.0],
             array_intersect_key($row['sources']['funder'], array_flip(['allocated', 'pending', 'available'])));
-        $this->assertSame(1000.0, $row['sources']['implementing_agency']['available']);
-        $this->assertSame(4500.0, $row['available']);
+        $this->assertSame(600.0, $row['sources']['implementing_agency']['available']);
+        $this->assertSame(4000.0, $row['available']);
         $this->assertTrue($row['has_counterpart']);
     }
 

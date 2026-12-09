@@ -7,22 +7,37 @@ function projectOf(link, projectId) {
   return new URLSearchParams(link.slice(link.indexOf('?') + 1)).get('project');
 }
 
+/** Records that end up on the List of disbursements (in routing or paid). */
+const DISBURSEMENT_RECORDS = ['expense', 'payroll', 'purchase_request'];
+
 /**
- * The Project Leader's page and record for a notification: queue records
- * open in the Submissions side panel; budget request decisions highlight
+ * Project Leader and Finance/Admin: a purchase request, payroll or expense
+ * opens the List of disbursements of its project, on the "In routing" tab
+ * when the notification says so (routing started) — nothing waits for their
+ * review any more. Older notifications (links to the retired queues) land on
+ * the list too. Null when the notification names no such record.
+ */
+function disbursementTarget(link, record, projectId) {
+  const project = projectOf(link, projectId);
+  if (!record || !project || !DISBURSEMENT_RECORDS.includes(record.type)) return null;
+  const params = new URLSearchParams({ project: String(project) });
+  const query = typeof link === 'string' && link.startsWith('/disbursements?') ? new URLSearchParams(link.slice(link.indexOf('?') + 1)) : null;
+  if (query?.get('tab') === 'routing') params.set('tab', 'routing');
+  return `/disbursements?${params}`;
+}
+
+/**
+ * The Project Leader's page for a notification: records go to the List of
+ * disbursements (disbursementTarget); budget request decisions highlight
  * the request on My requests. Null when the notification names no record.
  */
 function leaderTarget(link, record, projectId) {
   const project = projectOf(link, projectId);
   if (!record || !project) return null;
-  const p = `project=${encodeURIComponent(project)}`;
-  if (['expense', 'payroll', 'purchase_request'].includes(record.type)) {
-    return `/submissions?${p}&open=${record.type}-${record.id}`;
-  }
   if (record.type === 'approval' && typeof link === 'string' && link.startsWith('/my-requests')) {
-    return `/my-requests?${p}&request=${record.id}`;
+    return `/my-requests?project=${encodeURIComponent(project)}&request=${record.id}`;
   }
-  return null;
+  return disbursementTarget(link, record, projectId);
 }
 
 /**
@@ -54,18 +69,9 @@ function assistantTarget(link, record, projectId) {
 }
 
 /**
- * Finance/Admin: expenses and payroll batches open in the Verification
- * queue side panel (whatever their stage; the panel loads it fresh).
- */
-function financeTarget(link, record, projectId) {
-  const project = projectOf(link, projectId);
-  if (!record || !project || !['expense', 'payroll'].includes(record.type)) return null;
-  return `/verification-queue?project=${encodeURIComponent(project)}&open=${record.type}-${record.id}`;
-}
-
-/**
- * Where clicking a notification takes this user. For a Project Leader, the
- * record itself when the notification names one (see leaderTarget()).
+ * Where clicking a notification takes this user. For a Project Leader or
+ * Finance/Admin, the List of disbursements when the notification names a
+ * record (disbursementTarget()); for a Research Assistant, the record's panel.
  * Otherwise the notification's own link when their role may open that page,
  * or the role's review page (the bell target), keeping the ?project= so the
  * right project is picked.
@@ -86,7 +92,7 @@ export function notificationTarget(role, link, record = null, projectId = null) 
     if (target) return target;
   }
   if (role === 'FIN') {
-    const target = financeTarget(link, record, projectId);
+    const target = disbursementTarget(link, record, projectId);
     if (target) return target;
   }
 

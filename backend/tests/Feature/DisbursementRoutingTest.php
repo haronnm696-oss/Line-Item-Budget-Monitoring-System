@@ -403,6 +403,74 @@ class DisbursementRoutingTest extends TestCase
         $this->actingAs($this->outsider)->getJson($url)->assertForbidden();
     }
 
+    public function test_each_filter_gives_its_own_rows_and_total_and_only_spent_records_are_listed(): void
+    {
+        // One verified expense per quarter of 2026 and one in December 2025, dated by the check.
+        $dated = [
+            ['2025-12-30', 100], ['2026-01-15', 1000.25], ['2026-03-31', 2000], ['2026-04-01', 4000],
+            ['2026-08-20', 8000], ['2026-12-01', 16000.5],
+        ];
+        foreach ($dated as $i => [$date, $amount]) {
+            $this->expenseIn('verified', null, true, ['expense_date' => '2025-11-01', 'date_issued' => $date, 'check_no' => "CHK-{$i}", 'amount' => $amount]);
+        }
+        // Not spent: archived, and older expenses still waiting for their check.
+        $this->expenseIn('archived', null, true, ['expense_date' => '2026-02-01', 'amount' => 777]);
+        $waiting = $this->expenseIn('submitted', null, true, ['expense_date' => '2026-02-01', 'amount' => 333]);
+
+        $url = "/api/projects/{$this->project->id}/disbursements";
+        $this->actingAs($this->projectLeader);
+        $sum = fn (array $query) => [$this->getJson($url . '?' . http_build_query($query))->assertOk()->json('meta.count'), $this->getJson($url . '?' . http_build_query($query))->json('meta.amount')];
+
+        $all = $this->getJson($url)->assertOk();
+        $this->assertSame([6, 31100.75], [$all->json('meta.count'), $all->json('meta.amount')]);
+        $this->assertSame([2026, 2025], $all->json('meta.years'));
+        // Newest first, and the list total is what Spent adds up.
+        $this->assertSame(['2026-12-01', '2025-12-30'], [$all->json('disbursements.0.date'), $all->json('disbursements.5.date')]);
+        $this->assertEquals(app(\App\Services\ProjectFinancialService::class)->spent($this->project), $all->json('meta.amount'));
+
+        $this->assertSame([1, 100], $sum(['year' => 2025]));
+        $this->assertSame([5, 31000.75], $sum(['year' => 2026]));
+        $this->assertSame([2, 3000.25], $sum(['year' => 2026, 'quarter' => 1]));
+        $this->assertSame([1, 4000], $sum(['year' => 2026, 'quarter' => 2]));
+        $this->assertSame([1, 8000], $sum(['year' => 2026, 'quarter' => 3]));
+        $this->assertSame([1, 16000.5], $sum(['year' => 2026, 'quarter' => 4]));
+        $this->assertSame([1, 2000], $sum(['year' => 2026, 'month' => 3]));
+        $this->assertSame([0, 0], $sum(['year' => 2026, 'month' => 2]));
+        // A quarter across years: Q4 of every year.
+        $this->assertSame([2, 16100.5], $sum(['quarter' => 4]));
+        foreach ([['year' => 1999], ['month' => 13], ['quarter' => 5], ['month' => 1, 'quarter' => 1]] as $bad) {
+            $this->getJson($url . '?' . http_build_query($bad))->assertStatus(422);
+        }
+
+        // Its check entered, the waiting expense is listed (dated by the check).
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$waiting->id}/enter-check", ['check_no' => 'CHK-OLD', 'date_issued' => '2026-02-05'])->assertOk();
+        $this->assertSame([1, 333], $sum(['year' => 2026, 'month' => 2]));
+    }
+
+    public function test_payroll_names_are_shown_to_the_leader_finance_assistant_and_program_leader_only(): void
+    {
+        $batch = $this->draftBatch();
+        $this->routeTo($batch, 'CASHIER');
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-PAY', 'date_issued' => $this->day(0)])->assertOk();
+        $url = "/api/projects/{$this->project->id}/disbursements";
+
+        foreach ([$this->projectLeader, $this->finance, $this->assistant, $this->programLeader] as $user) {
+            $list = $this->actingAs($user)->getJson($url)->assertOk();
+            $this->assertTrue($list->json('meta.shows_people'), $user->name);
+            $this->assertSame([$this->assistant->name], $list->json('disbursements.0.people'));
+            $this->assertSame($batch->id, $list->json('disbursements.0.payroll_batch_id'));
+        }
+
+        // The Researcher: one combined amount, no names of the people paid
+        // (the paid Research Assistant also prepared it: "Prepared by" stays).
+        $list = $this->actingAs($this->researcher)->getJson($url)->assertOk();
+        $this->assertFalse($list->json('meta.shows_people'));
+        $row = $list->json('disbursements.0');
+        $this->assertArrayNotHasKey('people', $row);
+        $this->assertSame([$list->json('meta.amount'), 'Personnel per payroll PAY-2026-10'], [$row['amount'], $row['payee']]);
+        $this->assertStringNotContainsString($this->assistant->name, json_encode(array_diff_key($row, ['prepared_by' => true])));
+    }
+
     public function test_the_routing_list_shows_where_each_document_is(): void
     {
         $request = $this->draftRequest();
@@ -413,6 +481,11 @@ class DisbursementRoutingTest extends TestCase
         $rows = collect($this->actingAs($this->projectLeader)->getJson("/api/projects/{$this->project->id}/routing")->assertOk()->json('routing'));
         $this->assertSame(['BUDGET', 'OVCRED'], [$rows->firstWhere('kind', 'purchase_request')['current_office'], $rows->firstWhere('kind', 'payroll')['current_office']]);
         $this->assertCount(3, $rows->firstWhere('kind', 'purchase_request')['steps']);
+        // Since when the current office has it (the date it received the record; routeTo puts the offices a day apart).
+        $this->assertSame([$this->day(3), $this->day(4)], [
+            $rows->firstWhere('kind', 'purchase_request')['current_received_at'],
+            $rows->firstWhere('kind', 'payroll')['current_received_at'],
+        ]);
         $this->actingAs($this->finance)->getJson("/api/projects/{$this->project->id}/routing")->assertOk();
         $this->actingAs($this->researcher)->getJson("/api/projects/{$this->project->id}/routing")->assertForbidden();
     }

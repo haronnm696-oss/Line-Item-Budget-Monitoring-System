@@ -251,10 +251,8 @@ test('pages that record spending show the banner and hide the action until the L
   // canRecordSpending = LIB approved and the project not For closeout / Completed / Terminated
   // (lib/projectStatus.js). Release requests keep the LIB rule only: liquidation stays allowed.
   const pages = {
-    './assistant/AssistantExpenses.jsx': /canRecordSpending\(picker\.project\) && \(\s*<div className="pl-head-actions">\s*<button[^\n]*?>Record expense/,
     './assistant/PurchaseRequests.jsx': /canRecordSpending\(picker\.project\) && \(\s*<button[^\n]*?>New purchase request/,
     './assistant/AssistantPayroll.jsx': /spendingBlocked\(picker\.project\) \? \([\s\S]*?: !libApproved\(picker\.project\) \? \(/,
-    './leader/Transactions.jsx': /canRecordSpending\(picker\.project\) && \(/,
     './leader/MyRequests.jsx': /libApproved\(picker\.project\) && \(/,
   };
   for (const [path, hidden] of Object.entries(pages)) {
@@ -262,5 +260,8 @@ test('pages that record spending show the banner and hide the action until the L
     assert.match(page, /<LibBanner project=\{picker\.project\}/, path);
     assert.match(page, hidden, path);
   }
+  // Expenses are no longer recorded by hand: neither page has a record button any more.
+  assert.doesNotMatch(source('./assistant/AssistantExpenses.jsx'), />Record expense</);
+  assert.doesNotMatch(source('./leader/Transactions.jsx'), /Record transaction|RecordExpenseDialog/);
   assert.match(source('../components/LibBanner.jsx'), /\{LIB_NOT_APPROVED\}\./);
 });
