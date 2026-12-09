@@ -304,21 +304,24 @@ class ProgramUserController extends Controller
         $data = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'project_id' => ['required', 'integer', 'exists:projects,id'],
-            // Optional: the role on a project is always the account role
-            // (a different one is refused by the service).
-            'role' => ['nullable', 'string'],
+            // The role on this project (one per person per project). Older
+            // clients send none: the account role is used.
+            'role' => ['bail', 'nullable', 'string', 'not_in:program-leader', Rule::in(ProgramUserService::PROJECT_ROLES)],
         ], [
             'user_id.required' => 'Choose a user.',
             'project_id.required' => 'Choose a project.',
+            'role.not_in' => 'Program Leaders oversee every project and are not assigned to one.',
+            'role.in' => 'Choose a role on this project: Project Leader, Researcher, Research Assistant or Finance/Admin Staff.',
         ]);
 
         $user = User::findOrFail($data['user_id']);
         $project = Project::findOrFail($data['project_id']);
 
-        $this->users->assign($user, $project, $data['role'] ?? null, $request->user());
+        $assignment = $this->users->assign($user, $project, $data['role'] ?? null, $request->user());
+        $label = ProgramUserService::ROLE_LABELS[$assignment->role->slug] ?? $assignment->role->name;
 
         return response()->json([
-            'message' => 'User assigned to project.',
+            'message' => 'Assigned to ' . ($project->code ?: $project->title) . ' as ' . $label . '.',
             'user' => $this->userPayload($user->fresh()->load('primaryRole', 'projectUsers.project', 'projectUsers.role')),
         ], 201);
     }

@@ -1,8 +1,8 @@
 // The project a user is working on, shared by every page of their role.
-// The "Switch project" button at the end of each page's project line
-// (components/ProjectLine.jsx) is the one place to change it; the choice is
-// kept in the ?project= link and remembered per user and role, so it
-// carries across pages. Storage can be blocked
+// The workspace switcher in the top bar (components/WorkspaceSwitcher.jsx,
+// lib/workspaces.js) is the one place to change it, project and role
+// together; the choice is kept in the ?project= link and remembered per
+// user and role, so it carries across pages. Storage can be blocked
 // (private mode, site settings): reads then return null and writes are
 // ignored, and the ?project= link still works.
 
@@ -46,16 +46,6 @@ export function writeProjectChoice(userId, role, projectId, store) {
 /** The project to show: the ?project= one, else the remembered one, else null (the first). */
 export function requestedProject(fromUrl, remembered) {
   return fromUrl || remembered || null;
-}
-
-/** Roles that can switch projects. The Project Leader leads one project and cannot. */
-export function canSwitchProject(code) {
-  return code === 'RA' || code === 'FIN' || code === 'RES';
-}
-
-/** Show "Switch project" only when the user has more than one project. */
-export function showProjectSwitch(code, projects) {
-  return canSwitchProject(code) && Array.isArray(projects) && projects.length > 1;
 }
 
 /**

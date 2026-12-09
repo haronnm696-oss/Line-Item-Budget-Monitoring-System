@@ -9,7 +9,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
  * A disabled option stays in the menu (aria-disabled) with its `note` saying
  * why. When any option has `checked` (true/false), the items are a choose-one
  * list (menuitemradio, aria-checked) and the checked one shows a ✓. `title`
- * is the hover text (e.g. a full name shown truncated).
+ * is the hover text (e.g. a full name shown truncated). An option
+ * `{ key, heading }` is a group heading: plain text, skipped by the keys.
+ * `buttonLabel` (optional) is the button's aria-label and hover text.
  *
  * `fixed` places the menu with position: fixed under the button, so it is
  * not clipped by a scrolling table (.program-scroll); it flips above the
@@ -25,6 +27,7 @@ export default function ActionMenu({
   menuClassName = '',
   align = 'end',
   fixed = false,
+  buttonLabel,
 }) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState(null);
@@ -105,7 +108,7 @@ export default function ActionMenu({
     option.onSelect();
   }
 
-  const radio = options.some((option) => typeof option.checked === 'boolean');
+  const radio = options.some((option) => !option.heading && typeof option.checked === 'boolean');
 
   const fixedStyle = fixed
     ? { position: 'fixed', right: 'auto', top: place?.top ?? 0, left: place?.left ?? 0, visibility: place ? 'visible' : 'hidden' }
@@ -121,6 +124,8 @@ export default function ActionMenu({
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
         aria-describedby={describedBy}
+        aria-label={buttonLabel}
+        title={buttonLabel}
         disabled={disabled}
         onClick={toggle}
       >
@@ -136,7 +141,9 @@ export default function ActionMenu({
           style={fixedStyle}
           onKeyDown={onMenuKeyDown}
         >
-          {options.map((option) => (
+          {options.map((option) => (option.heading ? (
+            <div key={option.key} role="presentation" className="pu-menu-heading">{option.heading}</div>
+          ) : (
             <button
               key={option.key}
               type="button"
@@ -153,7 +160,7 @@ export default function ActionMenu({
                 {option.disabled && option.note && <span className="pu-menu-note">{option.note}</span>}
               </span>
             </button>
-          ))}
+          )))}
         </div>
       )}
     </div>

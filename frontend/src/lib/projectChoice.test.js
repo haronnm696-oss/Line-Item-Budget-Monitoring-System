@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  canSwitchProject, choiceKey, chooseProject, readProjectChoice, requestedProject, searchWithProject, showProjectSwitch, withProject,
+  choiceKey, chooseProject, readProjectChoice, requestedProject, searchWithProject, withProject,
   writeProjectChoice,
 } from './projectChoice.js';
 import { pickProject } from './myProjects.js';
@@ -17,21 +17,6 @@ const brokenStore = {
 };
 
 const ra = (id) => ({ id, title: `Project ${id}`, code: `P-${id}`, my_roles: ['research-assistant'] });
-
-test('"Switch project" shows only with more than one project', () => {
-  assert.equal(showProjectSwitch('RA', []), false);
-  assert.equal(showProjectSwitch('RA', [ra(1)]), false);
-  assert.equal(showProjectSwitch('RA', [ra(1), ra(2)]), true);
-  assert.equal(showProjectSwitch('FIN', [ra(1), ra(2)]), true);
-  assert.equal(showProjectSwitch('RES', [ra(1), ra(2)]), true);
-  assert.equal(showProjectSwitch('RA', null), false);
-});
-
-test('the Project Leader (and Program Leader) cannot switch project', () => {
-  assert.equal(canSwitchProject('PL'), false);
-  assert.equal(showProjectSwitch('PL', [ra(1), ra(2)]), false);
-  assert.equal(showProjectSwitch('PRG', [ra(1), ra(2)]), false);
-});
 
 test('choosing a project updates this page and carries to the next page', () => {
   const store = memoryStore();

@@ -1,7 +1,41 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { notificationTarget, unreadBadge } from './notifications.js';
+import { notificationOpen, notificationTarget, unreadBadge } from './notifications.js';
+import { workspaceList } from './workspaces.js';
+
+// Project Leader on project 1, Researcher on project 4 (one account).
+const twoRoles = workspaceList({ workspaces: [
+  { project_id: 1, code: 'RP-2026-101', title: 'Urban Mobility', role_slug: 'project-leader', role_label: 'Project Leader', past: false },
+  { project_id: 4, code: 'RP-2026-104', title: 'Goat Value Chain', role_slug: 'researcher', role_label: 'Researcher', past: false },
+] });
+
+test('a notification opens its own workspace (project and role) first, then its page', () => {
+  // Working as Project Leader on project 1; the notification is about project 4.
+  const budget = notificationOpen(twoRoles, { link: '/budget?project=4', record: { type: 'approval', id: 3 }, project_id: 4, role: 'RES' }, 'PL');
+  assert.equal(budget.workspace.project_id, 4);
+  assert.equal(budget.workspace.role, 'RES');
+  assert.equal(budget.to, '/budget?project=4');
+
+  // An expense waiting for the Project Leader on project 1 opens in Submissions.
+  const expense = notificationOpen(twoRoles, { link: '/expenses?project=1&expense=17', record: { type: 'expense', id: 17 }, project_id: 1, role: 'PL' }, 'RES');
+  assert.equal(expense.workspace.role, 'PL');
+  assert.equal(expense.to, '/submissions?project=1&open=expense-17');
+});
+
+test('an older notification without a role uses the workspace on its project', () => {
+  const opened = notificationOpen(twoRoles, { link: '/transactions?project=4', project_id: 4 }, 'PL');
+  assert.equal(opened.workspace.role, 'RES');
+  assert.equal(opened.to, '/transactions?project=4');
+});
+
+test('a notification of a project the user is not on keeps the current role', () => {
+  const opened = notificationOpen(twoRoles, { link: '/budget?project=9', project_id: 9 }, 'PL');
+  assert.equal(opened.workspace, null);
+  assert.equal(opened.to, '/budget?project=9');
+  // The Program Leader has no workspaces.
+  assert.equal(notificationOpen([], { record: { type: 'registration', id: 5 } }, 'PRG').to, '/program-users?review=5');
+});
 
 const LINK = '/expenses?project=4&expense=17';
 

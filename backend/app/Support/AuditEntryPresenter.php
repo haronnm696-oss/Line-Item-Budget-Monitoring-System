@@ -303,6 +303,8 @@ class AuditEntryPresenter
 
     private array $users = [];
     private array $roles = [];
+    /** "userId:projectId" => Role: the actor's role on the entry's project. */
+    private array $projectRoles = [];
     private array $projects = [];
     private array $lineItems = [];
     private array $tranches = [];
@@ -421,6 +423,34 @@ class AuditEntryPresenter
             $values('project_id')
         );
         $this->projects = Project::withTrashed()->whereIn('id', array_unique(array_filter($projectIds)))->get()->keyBy('id')->all();
+
+        // The actor's role on the entry's project (one query): one account
+        // may be Project Leader on one project and Researcher on another.
+        $actorIds = array_unique(array_filter($entries->pluck('user_id')->all()));
+        $entryProjectIds = array_unique(array_filter($entries->pluck('project_id')->all()));
+        $this->projectRoles = [];
+        if ($actorIds && $entryProjectIds) {
+            \App\Models\ProjectUser::query()
+                ->whereIn('user_id', $actorIds)
+                ->whereIn('project_id', $entryProjectIds)
+                ->orderBy('id')
+                ->get(['user_id', 'project_id', 'role_id'])
+                ->each(function ($row) {
+                    $key = $row->user_id . ':' . $row->project_id;
+                    $this->projectRoles[$key] ??= $this->roles[(int) $row->role_id] ?? null;
+                });
+        }
+    }
+
+    /** The actor's role name on the entry's project, else their account role's. */
+    private function actorRole(User $actor, ?int $projectId): ?string
+    {
+        $role = $projectId ? ($this->projectRoles[$actor->id . ':' . $projectId] ?? null) : null;
+        if ($role) {
+            return $role->name;
+        }
+
+        return $actor->primaryRole?->name;
     }
 
     /**
@@ -480,7 +510,7 @@ class AuditEntryPresenter
             'actor' => $actor ? [
                 'id' => $actor->id,
                 'name' => $actor->name,
-                'role' => $actor->primaryRole?->name,
+                'role' => $this->actorRole($actor, $entry->project_id ? (int) $entry->project_id : null),
             ] : null,
             'record' => $this->record($entry, $type, $old, $new),
             'project' => $project ? ['id' => $project->id, 'title' => $project->title] : null,

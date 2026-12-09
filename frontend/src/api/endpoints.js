@@ -15,6 +15,10 @@
  *        role code (PRG/PL/RES/RA/FIN) from users.role_id -> roles.slug,
  *        which is the user's primary role and decides the dashboard.
  *        Per-project permissions still come from project_user.role_id.
+ *        user.workspaces: [{ project_id, code, title, status, role_slug,
+ *        role_label, past }]: each project the user is on with their role
+ *        there (one role per project); active first, past (completed or
+ *        terminated) last; [] for the Program Leader (lib/workspaces.js).
  *   POST /api/logout                        -> 204
  *   GET  /api/me                            -> 200 { user } | 401
  *
@@ -58,7 +62,9 @@
  *   DELETE /api/documents/:id               -> uploader only, not after verification
  *
  * Notifications (the signed-in user's own):
- *   GET    /api/notifications?page=         -> { notifications: [{ id, title, message, link, read, created_at }], meta: { unread, has_more, ... } }
+ *   GET    /api/notifications?page=         -> { notifications: [{ id, title, message, link, read, created_at,
+ *                                               project_id, project_code, role_slug, role, record }], meta: { unread, has_more, ... } }
+ *          role: the user's role on that project (opens that workspace first).
  *   GET    /api/notifications/unread-count  -> { unread }
  *   PATCH  /api/notifications/:id/read
  *   PATCH  /api/notifications/read-all
@@ -315,6 +321,8 @@ export const ENDPOINTS = {
   programUserRole: (id) => `/api/program/users/${id}/role`,
   // One Program Leader: { user_id, password } hands the role over; the caller is deactivated and signed out.
   programTransferLeader: '/api/program/transfer-program-leader',
+  // POST { user_id, project_id, role? }: role = the role on that project (default: the account role).
+  // One role per project; Program Leader only.
   programAssignments: '/api/program/assignments',
   programAssignment: (userId, projectId) => `/api/program/assignments/${userId}/${projectId}`,
   // { items, summary }. Each item has is_released and liquidation_status:

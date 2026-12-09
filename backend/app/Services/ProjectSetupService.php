@@ -660,9 +660,14 @@ class ProjectSetupService
             'leaders' => (function () {
                 $leads = ProjectLeaderRule::activeLeadershipsByUser();
 
+                // Project Leader accounts, and anyone leading a project
+                // through a project role (Assign to project), so an edited
+                // project still lists its own leader.
                 return User::query()
                     ->where('is_active', true)
-                    ->whereHas('primaryRole', fn ($role) => $role->where('slug', 'project-leader'))
+                    ->where(fn ($query) => $query
+                        ->whereHas('primaryRole', fn ($role) => $role->where('slug', 'project-leader'))
+                        ->orWhereHas('projectUsers.role', fn ($role) => $role->where('slug', 'project-leader')))
                     ->orderBy('name')->get(['id', 'name'])
                     ->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name, 'leads' => $leads[$user->id] ?? []])
                     ->values()->all();
@@ -675,7 +680,12 @@ class ProjectSetupService
     private function leaderOrFail($userId): User
     {
         $user = User::with('primaryRole')->find($userId);
-        if (! $user || ! $user->is_active || $user->primaryRole?->slug !== 'project-leader') {
+        // A Project Leader account, or a person who leads a project through
+        // a project role (Assign to project: one account, a role per
+        // project), the same people options() lists. ProjectLeaderRule
+        // still allows one active project each.
+        $leadsByProjectRole = $user && $user->projectIdsAs('project-leader') !== [];
+        if (! $user || ! $user->is_active || ($user->primaryRole?->slug !== 'project-leader' && ! $leadsByProjectRole)) {
             throw ValidationException::withMessages(['project_leader_id' => ['Choose an active Project Leader account.']]);
         }
 

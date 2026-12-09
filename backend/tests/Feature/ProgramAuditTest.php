@@ -202,8 +202,13 @@ class ProgramAuditTest extends TestCase
         $this->assertSame('Assigned to project', $rows['assignment_created']['action']['label']);
         $this->assertSame('Faisal Sarip', $rows['assignment_created']['record']['label']);
         $this->assertSame('Meranaw Weaving Heritage Digital Archive', $rows['assignment_created']['project']['title']);
-        // The role on the project is the account role (Project Leader since the change above).
-        $this->assertSame([['label' => 'Role', 'old' => null, 'new' => 'Project Leader']], $rows['assignment_created']['changes']);
+        // No role sent: the account role (Project Leader since the change
+        // above), and a summary that names the project code and the role.
+        $code = Project::where('title', 'Meranaw Weaving Heritage Digital Archive')->value('code');
+        $this->assertSame([
+            ['label' => 'Role', 'old' => null, 'new' => 'Project Leader'],
+            ['label' => 'Summary', 'old' => null, 'new' => "Assigned to {$code} as Project Leader"],
+        ], $rows['assignment_created']['changes']);
     }
 
     public function test_record_edits_show_only_changed_fields_with_money_and_names(): void

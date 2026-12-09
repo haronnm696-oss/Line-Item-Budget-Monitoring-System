@@ -19,10 +19,16 @@ class AuditTrailController extends Controller
 {
     public function index(Request $request)
     {
-        $slug = $request->user()?->primaryRole?->slug;
+        $user = $request->user();
+        // Per project role: the Program Leader sees every entry; otherwise
+        // only the projects where the user is Project Leader or Finance/Admin
+        // (a Researcher on another project does not see that project's log).
+        $auditProjectIds = $user->isProgramLeader()
+            ? null
+            : array_values(array_unique(array_merge($user->projectIdsAs('project-leader'), $user->projectIdsAs('finance-admin'))));
 
-        abort_unless(
-            in_array($slug, ['program-leader', 'project-leader', 'finance-admin'], true),
+        abort_if(
+            $auditProjectIds === [],
             403,
             'You do not have permission to view the audit log.'
         );
@@ -39,9 +45,9 @@ class AuditTrailController extends Controller
         ]);
 
         // Project scoping: outside the Program Leader, only entries of the
-        // projects the user is assigned to.
-        $projectIds = $request->user()->accessibleProjectIds();
-        if (($validated['project_id'] ?? null) && ! $request->user()->canAccessProject((int) $validated['project_id'])) {
+        // projects where the user holds Project Leader or Finance/Admin.
+        $projectIds = $auditProjectIds;
+        if (($validated['project_id'] ?? null) && $projectIds !== null && ! in_array((int) $validated['project_id'], $projectIds, true)) {
             abort(403, 'You are not assigned to this project.');
         }
 

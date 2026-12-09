@@ -80,7 +80,8 @@ export default function Login() {
       const user = await signIn(email.trim(), password, keepSignedIn);
       setFailedAttempts(0);
       setLockoutUntil(null);
-      navigate(getDashboardPath(user?.role), { replace: true });
+      // The last chosen workspace (project + role), else the account role's home.
+      navigate(user?.home || getDashboardPath(user?.role), { replace: true });
     } catch (err) {
       const message = (err?.message || '').toLowerCase();
 

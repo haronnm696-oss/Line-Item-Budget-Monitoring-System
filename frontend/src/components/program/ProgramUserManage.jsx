@@ -420,7 +420,7 @@ export function ChangeRoleDialog({ user, busy, onSave, onClose }) {
                 Change {user.name} from <strong>{current}</strong> to <strong>{next}</strong>? This changes what they can see and do.
                 {(user.assignments ?? []).length > 0 && (role === 'program-leader'
                   ? ' A Program Leader has no project assignments: remove theirs first.'
-                  : ` Their role on ${user.assignments.length === 1 ? 'their project' : `all ${user.assignments.length} projects`} changes to ${next} too.`)}
+                  : ` Projects where they are ${current} change to ${next} too; other project roles stay.`)}
               </p>
             )}
           </>
@@ -597,28 +597,16 @@ function messageOf(error, fallback) {
     || fallback;
 }
 
-/** Warning for an older row whose role differs from the account role. */
-export function MismatchWarning({ assignment, user }) {
-  return (
-    <p className="pu-mismatch" role="note">
-      <span aria-hidden="true">⚠</span> Role on this project differs from the account role
-      <span className="pu-mismatch-sub"> ({assignment.role_label ?? 'No role'} here, {user.role_label} account)</span>
-    </p>
-  );
-}
-
 /**
- * One assignment in the "Edit project assignments" dialog. The role on the
- * project is the account role (read-only); an older row whose role differs
- * gets a warning and "Fix". Also: remove the person from the project
- * (confirmation + required reason). Pay is kept under Personnel on the
- * project page, not here.
+ * One assignment in the "Edit project assignments" dialog: the project and
+ * the person's role there (a pill; it can differ from project to project).
+ * Also: remove the person from this project only (confirmation + required
+ * reason). Pay is kept under Personnel on the project page, not here.
  */
-function AssignmentRow({ user, assignment, programWide, onFix, onRemove, onDone }) {
+function AssignmentRow({ assignment, programWide, onRemove, onDone }) {
   const [removing, setRemoving] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(''); // of "Fix"
   const problems = useSubmitErrors({ reason }, () => (
     reason.trim() ? {} : { reason: 'A reason is required to remove someone from a project.' }
   ));
@@ -626,7 +614,6 @@ function AssignmentRow({ user, assignment, programWide, onFix, onRemove, onDone 
 
   async function run(action, message, fail) {
     setBusy(true);
-    setError('');
     try {
       await action();
       onDone(message);
@@ -653,23 +640,10 @@ function AssignmentRow({ user, assignment, programWide, onFix, onRemove, onDone 
         <Link className="au-link" to={`/program-projects/${assignment.project_id}`}>
           {assignment.project} · {assignment.project_code}
         </Link>
-        <div className="au-sub">as {assignment.role_label ?? 'No role'}</div>
-      </div>
-
-      {!programWide && assignment.role_mismatch && !removing && (
-        <div className="pu-asg-fix">
-          <MismatchWarning assignment={assignment} user={user} />
-          <button
-            type="button"
-            className="program-btn primary sm"
-            disabled={busy}
-            onClick={() => run(() => onFix(assignment.project_id), `Role on ${assignment.project} set to ${user.role_label}.`, (_failure, message) => setError(message))}
-          >
-            {busy ? 'Fixing…' : `Fix: make it ${user.role_label}`}
-            <span className="pa-sr-only"> on {assignment.project}</span>
-          </button>
+        <div className="au-sub">
+          <span className={`pu-role ${assignment.role_slug ?? 'none'}`}>{assignment.role_label ?? 'No role'}</span>
         </div>
-      )}
+      </div>
 
       {!programWide && !removing && (
         <div className="pu-asg-pay">
@@ -707,12 +681,9 @@ function AssignmentRow({ user, assignment, programWide, onFix, onRemove, onDone 
           </div>
         </form>
       ) : (
-        <>
-          {error && <p className="program-error" role="alert">{error}</p>}
-          <button type="button" className="pp-clear pu-remove" disabled={busy} onClick={() => { setRemoving(true); setError(''); }}>
-            Remove from project
-          </button>
-        </>
+        <button type="button" className="pp-clear pu-remove" disabled={busy} onClick={() => setRemoving(true)}>
+          Remove from project
+        </button>
       )}
     </li>
   );
@@ -720,9 +691,10 @@ function AssignmentRow({ user, assignment, programWide, onFix, onRemove, onDone 
 
 /**
  * "Edit project assignments": add a project (through the shared Assign to
- * project dialog, `onAdd`) and fix or remove existing ones.
+ * project dialog, `onAdd`, which picks the role on that project) and
+ * remove existing ones.
  */
-export function AssignmentsDialog({ user, onAdd, onFix, onRemove, onChanged, onClose }) {
+export function AssignmentsDialog({ user, onAdd, onRemove, onChanged, onClose }) {
   const [notice, setNotice] = useState('');
   const assignments = user.assignments ?? [];
   const canAdd = user.is_active && !user.program_wide;
@@ -736,7 +708,7 @@ export function AssignmentsDialog({ user, onAdd, onFix, onRemove, onChanged, onC
           </div>
         )}
         {!user.program_wide && (
-          <p className="au-muted">Uses the account role ({user.role_label}).</p>
+          <p className="au-muted">One role per project. New projects start with the account role ({user.role_label}).</p>
         )}
         <div aria-live="polite">
           {notice && <div className="program-banner ok">{notice}</div>}
@@ -748,10 +720,8 @@ export function AssignmentsDialog({ user, onAdd, onFix, onRemove, onChanged, onC
             {assignments.map((assignment) => (
               <AssignmentRow
                 key={`${assignment.project_id}-${assignment.role_slug}`}
-                user={user}
                 assignment={assignment}
                 programWide={user.program_wide}
-                onFix={onFix}
                 onRemove={onRemove}
                 onDone={(message) => { setNotice(message); onChanged(); }}
               />

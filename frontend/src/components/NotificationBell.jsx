@@ -5,7 +5,7 @@ import { apiGet, apiWrite } from '../api/http';
 import { useAuth } from '../context/AuthContext';
 import { formatDateTime } from '../lib/datetime';
 import { normalizeRole } from '../lib/roles';
-import { notificationTarget, unreadBadge } from '../lib/notifications';
+import { notificationOpen, unreadBadge } from '../lib/notifications';
 
 const POLL_MS = 60000;
 
@@ -22,7 +22,7 @@ const BellIcon = (
  * record (or the role's review page when the role cannot open that page).
  */
 export default function NotificationBell() {
-  const { user } = useAuth();
+  const { user, workspaces, setActiveWorkspace } = useAuth();
   const role = normalizeRole(user);
   const navigate = useNavigate();
   const rootRef = useRef(null);
@@ -101,7 +101,10 @@ export default function NotificationBell() {
       }
     }
     setOpen(false);
-    navigate(notificationTarget(role, item.link, item.record, item.project_id));
+    // Move to the notification's workspace (project + role) first, then open the page.
+    const { workspace, to } = notificationOpen(workspaces, item, role);
+    if (workspace) setActiveWorkspace({ role: workspace.role, projectId: workspace.project_id });
+    navigate(to);
   }
 
   async function markAllRead() {
@@ -182,7 +185,10 @@ export default function NotificationBell() {
                       {item.title}
                     </span>
                     <span className="notif-item-msg">{item.message}</span>
-                    <span className="notif-item-time">{formatDateTime(item.created_at)}</span>
+                    {/* Which project it comes from (one account can be on several). */}
+                    <span className="notif-item-time">
+                      {item.project_code ? `${item.project_code} · ` : ''}{formatDateTime(item.created_at)}
+                    </span>
                   </button>
                 </li>
               ))}

@@ -98,6 +98,24 @@ export function notificationTarget(role, link, record = null, projectId = null) 
   return project && canOpen(role, fallback) ? `${fallback}?project=${encodeURIComponent(project)}` : fallback;
 }
 
+/**
+ * Opening a notification with one account and several project roles: the
+ * workspace (project + role) it belongs to, and where to go in it. The
+ * workspace is the one on the notification's project (`role` from the API
+ * is the role the user was notified as; one role per project), else none:
+ * the current role opens it. Returns { workspace, to }.
+ *
+ * item: { link, record, project_id, role } from GET /api/notifications.
+ */
+export function notificationOpen(workspaces, item, currentRole) {
+  const list = Array.isArray(workspaces) ? workspaces : [];
+  const projectId = item?.project_id ?? projectOf(item?.link, null);
+  const onProject = projectId ? list.filter((row) => String(row.project_id) === String(projectId)) : [];
+  const workspace = onProject.find((row) => row.role === item?.role) ?? onProject[0] ?? null;
+  const role = workspace?.role ?? currentRole;
+  return { workspace, to: notificationTarget(role, item?.link, item?.record ?? null, item?.project_id ?? null) };
+}
+
 /** Badge text: the count, capped so the badge stays small. */
 export function unreadBadge(count) {
   const n = Number(count) || 0;

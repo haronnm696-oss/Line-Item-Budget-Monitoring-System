@@ -59,6 +59,8 @@ class ExpenseWorkflowNotification extends Notification
             'expense_id' => $expense->id,
             'project_id' => $expense->project_id,
             'project' => $expense->project?->title,
+            // The recipient's role on this project (opens the right workspace).
+            'role' => $notifiable instanceof User ? $notifiable->roleOn((int) $expense->project_id) : null,
             'actor' => $actor,
             'reason' => $this->reason,
             'link' => '/expenses?project=' . $expense->project_id . '&expense=' . $expense->id,

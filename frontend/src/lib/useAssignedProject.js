@@ -9,7 +9,8 @@ import { useApiData } from './useApiData';
 /**
  * The project a page works on: one of the user's projects for their role
  * (see lib/myProjects.js, the one "my projects" rule), chosen with
- * ?project=, else the one remembered from the top-bar picker
+ * ?project=, else the active workspace's project (the top-bar switcher,
+ * lib/workspaces.js) or the one remembered for the role
  * (lib/projectChoice.js), else the first one.
  *
  * `role` (a project role slug) defaults to the signed-in user's role, so
@@ -18,12 +19,15 @@ import { useApiData } from './useApiData';
  * have no picker of their own: the top bar has the one picker.
  */
 export function useAssignedProject({ role } = {}) {
-  const { user } = useAuth();
+  const { user, active } = useAuth();
   const [searchParams] = useSearchParams();
   const state = useApiData(ENDPOINTS.projects);
   const effectiveRole = role === undefined ? projectRoleFor(normalizeRole(user)) : role;
-  // The Project Leader leads one project (lib/leaderRule.js): no remembered choice.
-  const remembered = effectiveRole === 'project-leader' ? null : readProjectChoice(user?.id, effectiveRole);
+  // The active workspace's project when it is in this role (the top-bar
+  // switcher, lib/workspaces.js), else the one remembered for the role. The
+  // Project Leader leads one project (lib/leaderRule.js): no remembered choice.
+  const workspaceProject = active?.projectId && projectRoleFor(active.role) === effectiveRole ? String(active.projectId) : null;
+  const remembered = workspaceProject ?? (effectiveRole === 'project-leader' ? null : readProjectChoice(user?.id, effectiveRole));
   const requested = requestedProject(searchParams.get('project'), remembered);
   const { projects, project, others, past } = pickProject(state.data, requested, effectiveRole);
 
