@@ -21,10 +21,9 @@ use Illuminate\Validation\ValidationException;
  * cancel, check). The Research Assistant may fill in the PR, SAI and ALOBS
  * numbers and dates (setNumbers(), optional).
  *
- * A request has one or more items, each charged to its own line item: MOOE
- * or a PS line without personnel (honoraria lines are paid through Payroll
- * only). Estimated cost = quantity x unit cost, computed here; the request
- * total is the sum.
+ * A request has one or more items, each charged to its own MOOE line item
+ * (Personal Services are paid through Payroll only). Estimated cost =
+ * quantity x unit cost, computed here; the request total is the sum.
  *
  * Older requests keep their stages: submitted / endorsed / returned were
  * converted to draft or routing (RoutingConversionService); fulfilled and
@@ -117,7 +116,7 @@ class PurchaseRequestService
         app(LibApprovalService::class)->requireApproved($project, 'Purchase requests');
         app(ProjectLifecycleService::class)->requireOpenForSpending($project);
         $items = array_values($data['items'] ?? []);
-        $this->requireNotHonoraria($project->id, $items);
+        $this->requireMooe($project->id, $items);
 
         return AuditLogger::transaction(function () use ($project, $data, $actor, $items) {
             $requested = $data['funding_source'] ?? null;
@@ -153,7 +152,7 @@ class PurchaseRequestService
                 : (array_key_exists('funding_source', $data) ? $this->itemsAsInput($locked) : null);
             $changes = array_intersect_key($data, array_flip(['description', 'supplier']));
             if ($items !== null) {
-                $this->requireNotHonoraria((int) $locked->project_id, $items);
+                $this->requireMooe((int) $locked->project_id, $items);
                 $changes = array_merge($changes, $this->summary($items), [
                     'funding_source' => $this->requestSource($items, $requested, $fallback),
                 ]);
@@ -437,15 +436,20 @@ class PurchaseRequestService
         ])->values()->all();
     }
 
-    /** Honoraria lines (personnel linked) are paid through Payroll only. */
-    private function requireNotHonoraria(int $projectId, array $items): void
+    public const MOOE_ONLY = 'Personal Services (PS) are paid through Payroll. Choose a MOOE line item for this item.';
+
+    /**
+     * Purchase requests are MOOE only: every PS line item (honoraria or not)
+     * is paid through Payroll. A line item of another project is refused by
+     * validation before this.
+     */
+    private function requireMooe(int $projectId, array $items): void
     {
-        $honoraria = ProjectFinancialService::honorariaLineIds($projectId);
-        foreach (array_values($items) as $index => $item) {
-            if (in_array((int) ($item['lib_category_id'] ?? 0), $honoraria, true)) {
-                throw ValidationException::withMessages(["items.{$index}.lib_category_id" => [
-                    ProjectFinancialService::HONORARIA_LINE . ' Choose another line item for this item.',
-                ]]);
+        $ids = array_map(fn ($item) => (int) ($item['lib_category_id'] ?? 0), array_values($items));
+        $types = LibCategory::query()->where('project_id', $projectId)->whereIn('id', $ids)->pluck('category_type', 'id');
+        foreach ($ids as $index => $id) {
+            if (($types[$id] ?? null) === 'PS') {
+                throw ValidationException::withMessages(["items.{$index}.lib_category_id" => [self::MOOE_ONLY]]);
             }
         }
     }

@@ -250,6 +250,12 @@ test('the Research Assistant routes purchase requests and payroll and enters the
     assert.match(panel, new RegExp(`item\\.${flag} && \\(`), flag);
   }
   assert.match(panel, /<RoutingTimeline routing=\{item\.routing\} \/>/);
+  // No "Submitted" on a routed record: "Routing started" (routed_at) when it has started.
+  assert.match(panel, /\{!routable && <div><dt>Submitted<\/dt>/);
+  assert.match(panel, /\{routable && item\.routing\?\.routed_at && <div><dt>Routing started<\/dt><dd>\{formatDateTime\(item\.routing\.routed_at\)\}/);
+  // A purchase request offers MOOE line items only.
+  assert.match(source('components/assistant/PurchaseRequestDialog.jsx'), /const lineItems = purchaseRequestLineItems\(/);
+  assert.match(source('pages/assistant/PurchaseRequests.jsx'), /const lines = purchaseRequestLineItems\(/);
   const actions = source('components/assistant/useRecordActions.jsx');
   assert.match(actions, /<RoutingStepDialog record=\{modal\.item\}/);
   assert.match(actions, /<IssueCheckDialog record=\{modal\.item\}/);

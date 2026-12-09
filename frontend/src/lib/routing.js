@@ -33,10 +33,12 @@ export function timelineRows(routing) {
   if (!routing || !Array.isArray(routing.route)) return [];
   const steps = Array.isArray(routing.steps) ? routing.steps : [];
   const paid = routing.workflow_status === 'paid';
+  const moving = routing.workflow_status === 'routing';
   const rows = routing.route.map((office, index) => {
     const step = steps.find((s) => s.office === office.office) ?? null;
     let state = 'upcoming';
-    if (step) state = !paid && office.office === routing.current_office ? 'current' : 'done';
+    // Only a record still in routing has an office holding it now.
+    if (step) state = moving && office.office === routing.current_office ? 'current' : 'done';
     else if (office.office === routing.next_office && ['draft', 'routing'].includes(routing.workflow_status)) state = 'next';
     return {
       key: office.office,

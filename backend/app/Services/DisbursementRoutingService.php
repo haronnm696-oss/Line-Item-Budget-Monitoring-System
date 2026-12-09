@@ -349,10 +349,17 @@ class DisbursementRoutingService
         $kind = $this->kind($record);
         $steps = $record->relationLoaded('routingSteps') ? $record->routingSteps : $record->routingSteps()->with('recordedBy')->get();
         $round = (int) $record->routing_round;
-        $current = $record->workflow_status === 'routing' ? $steps->where('round', $round)->values() : collect();
-        $next = $record->workflow_status === 'routing' || $record->workflow_status === 'draft'
-            ? (self::ROUTES[$kind][$current->count()] ?? null)
-            : null;
+        // The steps of the current round: while in routing, once paid (the
+        // check closes the round) and when cancelled (the last round). A draft
+        // has none: its next routing starts a new round. Older rounds are history.
+        $current = in_array($record->workflow_status, ['routing', 'paid', 'cancelled'], true)
+            ? $steps->where('round', $round)->values()
+            : collect();
+        $next = match ($record->workflow_status) {
+            'draft' => self::ROUTES[$kind][0],
+            'routing' => self::ROUTES[$kind][$current->count()] ?? null,
+            default => null,
+        };
         $step = fn (RoutingStep $s) => [
             'id' => $s->id,
             'round' => (int) $s->round,

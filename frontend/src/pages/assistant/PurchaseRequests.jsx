@@ -15,7 +15,7 @@ import SubmissionTable from '../../components/assistant/SubmissionTable';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
-import { expenseLineItems } from '../../lib/expenseForm';
+import { purchaseRequestLineItems } from '../../lib/purchaseRequestItems';
 import { forNewRequest } from '../../lib/routing';
 import { peso } from '../../components/money';
 
@@ -51,7 +51,8 @@ export default function PurchaseRequests() {
   // Drafts can be saved before a release; routing waits for one (the server decides).
   const funds = useReleases(projectId);
   const reload = () => { list.retry(); balancing.retry(); funds.refresh(); setRefreshKey((value) => value + 1); };
-  const lines = expenseLineItems(balancing.data?.line_items ?? []).filter((line) => Number(line.allocated) > 0);
+  // MOOE only: Personal Services go through Payroll.
+  const lines = purchaseRequestLineItems(balancing.data?.line_items ?? []).filter((line) => Number(line.allocated) > 0);
   const actions = useRecordActions({ projectId, onChanged: reload });
   const items = Array.isArray(list.data?.items) ? list.data.items : [];
 

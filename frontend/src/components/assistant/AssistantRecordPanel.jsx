@@ -126,7 +126,9 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
         <>
           <dl className="ld-fields">
             <div><dt>Encoded by</dt><dd>{item.submitted_by?.name ?? '—'}</dd></div>
-            <div><dt>Submitted</dt><dd>{formatDateTime(item.submitted_at)}</dd></div>
+            {/* Purchase requests and payroll are never submitted: show when routing started, if it has. */}
+            {!routable && <div><dt>Submitted</dt><dd>{formatDateTime(item.submitted_at)}</dd></div>}
+            {routable && item.routing?.routed_at && <div><dt>Routing started</dt><dd>{formatDateTime(item.routing.routed_at)}</dd></div>}
             {item.fields.map((field) => (
               <div key={field.label}><dt>{field.label}</dt><dd>{fieldValue(field)}</dd></div>
             ))}

@@ -232,6 +232,42 @@ class DisbursementRoutingTest extends TestCase
         $this->assertCount(3, $response->json('routing.history'));
     }
 
+    public function test_after_the_check_the_timeline_keeps_every_office_with_its_date(): void
+    {
+        $request = $this->draftRequest();
+        // Round 1 is sent back from OVCRED; round 2 goes all the way to the check.
+        $this->routeTo($request, 'OVCRED');
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/back-to-draft", ['remarks' => 'Missing signature.'])->assertOk();
+        $this->routeTo($request, 'CASHIER');
+
+        $routing = $this->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-77', 'date_issued' => $this->day(0)])
+            ->assertOk()->json('routing');
+
+        $this->assertSame('paid', $routing['workflow_status']);
+        $this->assertSame(self::PR_ROUTE, array_column($routing['steps'], 'office'));
+        $this->assertSame([2, 2, 2, 2, 2], array_column($routing['steps'], 'round'));
+        $this->assertSame([$this->day(5), $this->day(4), $this->day(3), $this->day(2), $this->day(1)], array_column($routing['steps'], 'received_at'));
+        // Only the older round is earlier routing; nothing is next once paid.
+        $this->assertSame(['OP', 'OVCRED'], array_column($routing['history'], 'office'));
+        $this->assertNull($routing['next_office']);
+
+        // The Research Assistant's panel shows the same timeline.
+        $item = $this->getJson("/api/projects/{$this->project->id}/my-submissions/purchase_request/{$request->id}")->assertOk()->json('item');
+        $this->assertSame(self::PR_ROUTE, array_column($item['routing']['steps'], 'office'));
+    }
+
+    public function test_a_cancelled_record_keeps_the_offices_of_its_last_round(): void
+    {
+        $request = $this->draftRequest();
+        $this->routeTo($request, 'BUDGET');
+        $routing = $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'No longer needed'])
+            ->assertOk()->json('routing');
+
+        $this->assertSame(['OP', 'OVCRED', 'BUDGET'], array_column($routing['steps'], 'office'));
+        $this->assertSame([], $routing['history']);
+        $this->assertNull($routing['next_office']);
+    }
+
     public function test_only_the_research_assistant_who_made_it_cancels_with_a_reason(): void
     {
         $request = $this->draftRequest();

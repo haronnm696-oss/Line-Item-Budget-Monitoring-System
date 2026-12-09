@@ -1,8 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  UNITS, defaultTicks, emptyItem, itemCost, itemErrors, itemsPayload, itemsToForm, itemsTotal, linkableRequests, tickRows, tickedLink, totalsByLine,
+  UNITS, defaultTicks, emptyItem, itemCost, itemErrors, itemsPayload, itemsToForm, itemsTotal, linkableRequests, purchaseRequestLineItems, tickRows, tickedLink, totalsByLine,
 } from './purchaseRequestItems.js';
+
+test('a purchase request offers MOOE line items only (PS goes through Payroll)', () => {
+  const lines = [
+    { id: 1, type: 'PS', name: 'Honoraria', honoraria: true },
+    { id: 2, type: 'PS', name: 'Overtime meals', honoraria: false },
+    { id: 3, type: 'MOOE', name: 'Supplies' },
+    { id: 4, type: 'MOOE', name: 'Travel' },
+  ];
+  assert.deepEqual(purchaseRequestLineItems(lines).map((line) => line.id), [3, 4]);
+  assert.deepEqual(purchaseRequestLineItems(null), []);
+});
 
 const example = [
   { lib_category_id: '1', quantity: '2', unit: 'unit', description: 'Digital microscope', unit_cost: '40,000.00' },

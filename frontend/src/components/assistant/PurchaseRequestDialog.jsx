@@ -14,11 +14,10 @@ import { peso } from '../money';
 import MoneyInput from '../MoneyInput';
 import { NoReleaseHint } from '../ReleasedFunds';
 import { noFundsReleased } from '../../lib/releasedFunds';
-import { expenseLineItems } from '../../lib/expenseForm';
 import { COUNTERPART, FUNDER, effectiveSource, hasCounterpart, sourceName } from '../../lib/fundingSource';
 import { forNewRequest, newRequestHint } from '../../lib/routing';
 import {
-  UNITS, emptyItem, itemCost, itemErrors, itemsPayload, itemsToForm, itemsTotal, totalsByLine,
+  UNITS, emptyItem, itemCost, itemErrors, itemsPayload, itemsToForm, itemsTotal, purchaseRequestLineItems, totalsByLine,
 } from '../../lib/purchaseRequestItems';
 
 const SUPPORTING = ['quotation', 'invoice'];
@@ -57,7 +56,7 @@ function payload(form, before = null) {
  * Create a purchase request, or edit a draft / returned one (`request` with
  * `edit` values), as MSU's Purchase Request form: purpose, supplier, funding
  * source and one or more items, each charged to its own line item
- * (honoraria lines are paid through Payroll and not offered). Estimated
+ * (MOOE only: Personal Services are paid through Payroll). Estimated
  * cost = quantity x unit cost, read-only; the total shows live. Save as
  * draft, or save + attach the quotation ready for routing. Nothing is
  * submitted for review: the Research Assistant prints it and records each
@@ -71,7 +70,8 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
   const editing = Boolean(request);
   const { user } = useAuth();
   const balancing = useApiData(ENDPOINTS.balancing(projectId));
-  const lineItems = expenseLineItems(balancing.data?.line_items ?? []);
+  // MOOE only: Personal Services go through Payroll (the server refuses PS too).
+  const lineItems = purchaseRequestLineItems(balancing.data?.line_items ?? []);
   const labels = balancing.data?.labels;
   // Nothing released yet: a draft can be saved, routing waits for the first release (the server decides).
   const noRelease = noFundsReleased(balancing.data?.releases);

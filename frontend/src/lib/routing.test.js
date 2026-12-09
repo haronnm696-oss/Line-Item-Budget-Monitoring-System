@@ -49,6 +49,14 @@ test('a draft shows the first office as next; a paid record shows every office a
   assert.deepEqual(timelineRows(null), []);
 });
 
+test('a cancelled record shows the offices it reached as received, none holding it', () => {
+  const rows = timelineRows({
+    workflow_status: 'cancelled', route, current_office: 'BUDGET', next_office: null,
+    steps: [{ office: 'OVCRED', received_at: '2026-11-02' }, { office: 'BUDGET', received_at: '2026-11-03' }],
+  });
+  assert.deepEqual(rows.map((row) => row.state), ['done', 'done', 'upcoming', 'upcoming', 'upcoming']);
+});
+
 test('a step date is required, within 2000–2100, not in the future and not before the last office', () => {
   const today = '2026-11-10';
   assert.equal(routingDateError('', { today, label: 'the date received' }), 'Enter the date received.');
