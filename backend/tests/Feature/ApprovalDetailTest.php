@@ -149,7 +149,7 @@ class ApprovalDetailTest extends TestCase
         $this->assertSame(['receipts.pdf'], array_column($detail['documents'], 'file_name'));
     }
 
-    public function test_an_escalated_payroll_shows_the_batch_and_its_files(): void
+    public function test_an_older_escalated_payroll_shows_the_batch_and_its_files_but_cannot_be_decided(): void
     {
         $id = AuditLogger::muted(function () {
             $batch = PayrollBatch::create([
@@ -169,7 +169,10 @@ class ApprovalDetailTest extends TestCase
         $detail = $this->detail($id);
         $this->assertSame(['payroll', 'October 2026', 'Approve'], [$detail['details']['kind'], $detail['details']['month'], $detail['details']['step']]);
         $this->assertSame(['payroll.pdf'], array_column($detail['documents'], 'file_name'));
-        $this->assertTrue($detail['can_decide']);
+        // Payroll is routed through the offices now: nothing to decide here.
+        $this->assertFalse($detail['can_decide']);
+        $this->actingAs($this->programLeader)->postJson("/api/program/approvals/{$id}/decision", ['decision' => 'approved'])
+            ->assertStatus(409)->assertJsonPath('message', \App\Services\ProgramDashboardService::PAYROLL_CLOSED);
     }
 
     public function test_only_people_who_can_see_the_project_get_the_details_and_files(): void

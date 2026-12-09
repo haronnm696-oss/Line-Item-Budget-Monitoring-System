@@ -7,7 +7,7 @@ import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import { useUrlQuery } from '../../lib/useUrlQuery';
-import { parseOpen, returnedLine } from '../../lib/assistantStatus';
+import { parseOpen, returnedLine, sentBackLine } from '../../lib/assistantStatus';
 import { todayInManila } from '../../lib/datetime';
 import { ROLE_MAP } from '../../lib/roles';
 import { downloadPayrollRegisterCsv, fetchPayrollRegister } from '../../api/reports';
@@ -25,6 +25,7 @@ import { noSpendingText, spendingBlocked } from '../../lib/projectStatus';
 import DocumentList from '../../components/leader/DocumentList';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import StagePill from '../../components/assistant/StagePill';
+import RoutingTimeline from '../../components/assistant/RoutingTimeline';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import { peso } from '../../components/money';
 import { NoReleaseHint, ReleasedLine } from '../../components/ReleasedFunds';
@@ -41,11 +42,14 @@ const MONTH_OK = { test: (value) => MONTH_RE.test(value) && inDateRange(value) }
  * consecutive months (one month or a quarter) for the project. The server
  * computes each row from Personnel: monthly honorarium x months the
  * appointment is effective in the period, e.g. "(8,800 x 3 months) =
- * 26,400.00". Project honoraria have no deductions and no allowances, so
- * net = gross. Review the rows, upload the payroll file and submit; edit and
- * resubmit when it is returned. Nothing is computed here. The honorarium
- * always comes from the Special Order (read-only here); a row's PS line item
- * is the only thing that can be changed.
+ * 26,400.00". Project honoraria have no deductions and no allowances: the
+ * gross is what is paid. Review the rows, then route the printed payroll:
+ * record each office in order (OVCRED, Budget, Accounting, Cashier) and
+ * enter the Cashier's check, which creates the verified expenses (one per
+ * PS line item). An office can send it back to draft (remarks). Nothing is
+ * computed here. The honorarium always comes from the Special Order
+ * (read-only here); a row's PS line item is the only thing that can be
+ * changed.
  */
 export default function AssistantPayroll() {
   const { user } = useAuth();
@@ -74,7 +78,6 @@ export default function AssistantPayroll() {
   const rows = Array.isArray(run?.rows) ? run.rows : [];
   const psItems = Array.isArray(run?.ps_line_items) ? run.ps_line_items : [];
   const docs = Array.isArray(documents.data?.documents) ? documents.data.documents : [];
-  const hasPayrollFile = docs.some((doc) => doc.document_type === 'payroll_file');
   const editable = batch ? batch.editable : true;
   const record = item.data?.item ?? null;
   const chosenLine = lineItemId || (psItems[0] ? String(psItems[0].id) : '');
@@ -89,10 +92,10 @@ export default function AssistantPayroll() {
   const legacy = Boolean(run?.legacy_amounts);
   const needsRecompute = Boolean(batch?.needs_recompute);
   // The server says why (old deductions / allowances, or amounts that differ from the Special Order).
-  const recomputeText = batch?.needs_recompute_message || 'Recompute this payroll before submitting.';
+  const recomputeText = batch?.needs_recompute_message || 'Recompute this payroll before routing it.';
   // Only the PS line item of a row can change, so editing is offered when there is a choice.
   const canChangeLine = editable && psItems.length > 1;
-  // Line items this batch would overspend: submit is refused until it fits.
+  // Line items this batch would overspend: routing is refused until it fits.
   const overBalance = Array.isArray(batch?.over_balance) ? batch.over_balance : [];
 
   async function act(key, send, okText) {
@@ -110,12 +113,15 @@ export default function AssistantPayroll() {
   }
 
   // The server's message names anyone left out ("Not included: appointment not effective: …").
-  const prepare = () => act('prepare', () => apiWrite('post', ENDPOINTS.payroll(projectId), { month: from, to, lib_category_id: Number(chosenLine) }), (data) => `${data?.message ?? `Payroll for ${label} prepared and computed.`} Review the rows, upload the payroll file, then submit.`);
+  const prepare = () => act('prepare', () => apiWrite('post', ENDPOINTS.payroll(projectId), { month: from, to, lib_category_id: Number(chosenLine) }), (data) => `${data?.message ?? `Payroll for ${label} prepared and computed.`} Review the rows, print the payroll, then record the first office.`);
   const recompute = () => act('compute', () => apiWrite('post', ENDPOINTS.computePayroll(projectId), { month: from }), (data) => data?.message ?? `Payroll for ${label} recomputed from Personnel.`);
-  const submit = () => act('submit', () => apiWrite('post', ENDPOINTS.payrollBatchStep(batch.id, 'submit')), `Payroll for ${label} submitted.`);
-  // Payroll register of this month: offered only once the batch is verified
-  // (the server lists verified batches only).
-  const verified = batch?.workflow_status === 'verified';
+  // Payroll register of this month: offered once the batch is paid (check
+  // issued) or was verified before routing (the server lists only those).
+  const verified = ['verified', 'paid'].includes(batch?.workflow_status);
+  const sentBack = sentBackLine(record);
+  const busyRecord = Boolean(record && actions.busyKey === record.key);
+  // Routing needs rows that fit the line items and amounts from the Special Order.
+  const routeHeld = needsRecompute || overBalance.length > 0 || rows.length === 0;
   const escapeHtml = (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   async function download(key, send, okText) {
     setBusy(key);
@@ -144,8 +150,6 @@ export default function AssistantPayroll() {
     const { blob, filename } = await downloadPayrollRegisterCsv(projectId, { month: from });
     saveBlob(blob, filename);
   }, `Payroll register for ${label} downloaded (CSV).`);
-
-  const batchRecord = batch ? { key: `payroll-${batch.id}`, type: 'payroll', id: batch.id, type_label: 'Payroll', reference: batch.reference ?? `PAY-${from}`, title: `Payroll ${label}` } : null;
 
   return (
     <div className="ld-page">
@@ -262,6 +266,8 @@ export default function AssistantPayroll() {
 
                     {record && returnedLine(record) ? (
                       <div className="program-banner error ld-return-banner" role="note"><b>Returned.</b> {returnedLine(record)}</div>
+                    ) : sentBack ? (
+                      <div className="program-banner error ld-return-banner" role="note"><b>Sent back.</b> {sentBack} Fix it, then record OVCRED again.</div>
                     ) : (record?.next_step || batch.waiting_text) && (
                       <p className="ld-waiting"><span aria-hidden="true">◷</span> {batch.escalated_step ? batch.waiting_text : (record?.next_step ?? batch.waiting_text)}</p>
                     )}
@@ -277,13 +283,14 @@ export default function AssistantPayroll() {
                         </button>
                       </div>
                     )}
-                    {!verified && <p className="ld-hint">Payroll register: available once verified.</p>}
+                    {!verified && <p className="ld-hint">Payroll register: available once the check is issued.</p>}
 
                     <div className="ra-payroll-totals">
-                      <div className="ra-balance"><span>Gross</span><b>{peso(run.totals.gross)}</b></div>
+                      <div className="ra-balance is-available"><span>Gross (amount paid)</span><b>{peso(run.totals.gross)}</b></div>
                       {legacy && <div className="ra-balance"><span>Recorded deductions</span><b>{peso(run.totals.recorded_deductions)}</b></div>}
-                      <div className="ra-balance is-available"><span>Net pay</span><b>{peso(run.totals.net)}</b></div>
                     </div>
+
+                    {record?.routing && <RoutingTimeline routing={record.routing} />}
 
                     <div className="ra-table-scroll">
                       <table className="program-table ld-table">
@@ -295,7 +302,6 @@ export default function AssistantPayroll() {
                             <th scope="col">Computation</th>
                             <th scope="col" className="num">Gross</th>
                             {legacy && <th scope="col" className="num">Recorded deductions</th>}
-                            <th scope="col" className="num">Net</th>
                             {canChangeLine && <th scope="col"><span className="pa-sr-only">Actions</span></th>}
                           </tr>
                         </thead>
@@ -311,9 +317,8 @@ export default function AssistantPayroll() {
                                 <div className="project-code">From the Special Order</div>
                               </td>
                               <td>{row.computation}</td>
-                              <td className="num">{peso(row.gross)}</td>
+                              <td className="num ld-amount">{peso(row.gross)}</td>
                               {legacy && <td className="num">{peso(row.recorded_deductions)}</td>}
-                              <td className="num ld-amount">{peso(row.net)}</td>
                               {canChangeLine && (
                                 <td><button type="button" className="program-btn sm" onClick={() => setEditingRow(row)} aria-label={`Change the PS line item of ${row.name}`}>Line item</button></td>
                               )}
@@ -329,27 +334,43 @@ export default function AssistantPayroll() {
                       <p className="ld-hint">The honorarium comes from the Special Order. If it is wrong, ask the Program Leader to correct the personnel record, then recompute.</p>
                     )}
 
-                    {editable && (
+                    {(editable || (record && (record.can_route || record.can_issue_check || record.can_back_to_draft || record.can_undo_step || record.can_cancel))) && (
                       <div className="ld-panel-actions ra-panel-actions">
-                        <button type="button" className="program-btn" disabled={busy !== null} onClick={recompute}>{busy === 'compute' ? 'Computing…' : 'Recompute'}</button>
-                        {missingPeople > 0 && psItems.length > 0 && (
+                        {record?.can_cancel && (
+                          <button type="button" className="program-btn danger" disabled={busy !== null || busyRecord} onClick={() => actions.cancel(record)}>Cancel payroll</button>
+                        )}
+                        {editable && (
+                          <button type="button" className="program-btn" disabled={busy !== null} onClick={recompute}>{busy === 'compute' ? 'Computing…' : 'Recompute'}</button>
+                        )}
+                        {editable && missingPeople > 0 && psItems.length > 0 && (
                           <button type="button" className="program-btn" disabled={busy !== null || funds.blocked} onClick={prepare}>
                             Add {missingPeople} {missingPeople === 1 ? 'person' : 'people'} effective in this period
                           </button>
                         )}
-                        <button type="button" className="program-btn" onClick={() => actions.upload(batchRecord, { title: 'Upload payroll file' })}>Upload payroll file</button>
-                        <button
-                          type="button"
-                          className="program-btn primary"
-                          disabled={busy !== null || needsRecompute || overBalance.length > 0 || !hasPayrollFile || rows.length === 0}
-                          onClick={submit}
-                        >
-                          {busy === 'submit' ? 'Submitting…' : batch.workflow_status === 'returned' ? 'Resubmit batch' : 'Submit batch'}
-                        </button>
+                        {record?.can_undo_step && (
+                          <button type="button" className="program-btn" disabled={busy !== null || busyRecord} onClick={() => actions.undoStep(record)}>Undo last office</button>
+                        )}
+                        {record?.can_back_to_draft && (
+                          <button type="button" className="program-btn" disabled={busy !== null || busyRecord} onClick={() => actions.backToDraft(record)}>Send back to draft</button>
+                        )}
+                        {record?.can_route && (
+                          <button type="button" className="program-btn primary" disabled={busy !== null || busyRecord || (record.workflow_status === 'draft' && (routeHeld || funds.blocked))} onClick={() => actions.route(record)}>
+                            {record.workflow_status === 'draft'
+                              ? `Start routing (${record.routing?.next_office_label ?? 'OVCRED'})`
+                              : `Record ${record.routing?.next_office_label ?? 'next office'}`}
+                          </button>
+                        )}
+                        {record?.can_issue_check && (
+                          <button type="button" className="program-btn primary" disabled={busy !== null || busyRecord} onClick={() => actions.issueCheck(record)}>Enter check</button>
+                        )}
                       </div>
                     )}
-                    {editable && !hasPayrollFile && documents.status === 'ready' && (
-                      <p className="ld-hint">Upload the payroll file before submitting.</p>
+                    {record?.can_route && record.workflow_status === 'draft' && (
+                      <p className="ld-hint">{funds.blocked
+                        ? 'Routing can start once the first fund release is approved.'
+                        : routeHeld
+                          ? 'Fix the problems above before routing.'
+                          : 'Print the payroll, then record the day OVCRED receives it. Offices follow in order: OVCRED, Budget, Accounting, Cashier.'}</p>
                     )}
                   </section>
 

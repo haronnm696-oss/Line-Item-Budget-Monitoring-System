@@ -7,6 +7,14 @@ import { moneyError, moneyNumber, moneyText } from './moneyInput.js';
 
 export const UNITS = ['pc', 'set', 'box', 'lot', 'ream', 'unit'];
 
+/**
+ * Line items a purchase request may use: MOOE only. Personal Services (PS)
+ * are paid through Payroll; the server refuses them too.
+ */
+export function purchaseRequestLineItems(items) {
+  return (Array.isArray(items) ? items : []).filter((item) => item?.type === 'MOOE');
+}
+
 export function emptyItem() {
   return { lib_category_id: '', quantity: '1', unit: 'pc', description: '', unit_cost: '' };
 }

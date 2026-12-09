@@ -8,6 +8,7 @@ use App\Models\ProjectPersonnel;
 use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestItem;
 use App\Services\AuditLogger;
+use App\Services\PurchaseRequestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -120,25 +121,23 @@ class PurchaseRequestItemsTest extends TestCase
             ['lib_category_id' => $this->travel->id, 'quantity' => 2, 'unit' => 'lot', 'description' => 'Van rental', 'unit_cost' => 6000],
         ]);
         $this->attachQuotation($request);
-        $message = $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/submit")
-            ->assertStatus(422)->json('errors.items.0');
-        $this->assertStringContainsString('Travel total ₱12,000.00, more than the ₱10,000.00 available', $message);
+        $message = $this->startRouting($request)->assertStatus(422)->json('errors.amount.0');
+        $this->assertStringContainsString('₱12,000.00 on Travel is more than the ₱10,000.00 still available', $message);
         $this->assertStringNotContainsString('Supplies', $message);
         $this->assertSame('draft', $request->fresh()->workflow_status);
 
-        // Lowered to fit: submitted.
+        // Lowered to fit: routed.
         $this->patchJson("/api/purchase-requests/{$request->id}", ['items' => [
             ['lib_category_id' => $this->lineItem->id, 'quantity' => 1, 'unit' => 'box', 'description' => 'Gloves', 'unit_cost' => 1000],
             ['lib_category_id' => $this->travel->id, 'quantity' => 2, 'unit' => 'lot', 'description' => 'Van rental', 'unit_cost' => '5,000'],
         ]])->assertOk()->assertJsonPath('purchase_request.total', 11000);
-        $this->postJson("/api/purchase-requests/{$request->id}/submit")->assertOk();
+        $this->startRouting($request->fresh())->assertCreated();
 
-        // Approval checks again: another request took the rest of Travel meanwhile.
+        // The 10,000 in routing is held: another request cannot use it.
         $other = $this->create([['lib_category_id' => $this->travel->id, 'quantity' => 1, 'unit' => 'lot', 'description' => 'Fuel', 'unit_cost' => 5000]]);
-        $this->approve($other);
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$request->id}/endorse")
-            ->assertStatus(422)->assertJsonValidationErrors(['items']);
-        $this->assertSame('submitted', $request->fresh()->workflow_status);
+        $this->attachQuotation($other);
+        $this->startRouting($other)->assertStatus(422)
+            ->assertJsonPath('errors.amount.0', '₱5,000.00 on Travel is more than the ₱0.00 still available (₱10,000.00 is in routing). Lower the amounts or ask the Project Leader for a realignment.');
     }
 
     public function test_a_line_item_shared_by_several_items_is_checked_on_their_sum(): void
@@ -149,11 +148,10 @@ class PurchaseRequestItemsTest extends TestCase
             ['lib_category_id' => $this->travel->id, 'quantity' => 1, 'unit' => 'lot', 'description' => 'Trip 2', 'unit_cost' => 30000],
         ]);
         $this->attachQuotation($request);
-        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/submit")
-            ->assertStatus(422)->assertJsonValidationErrors(['items']);
+        $this->startRouting($request)->assertStatus(422)->assertJsonValidationErrors(['amount']);
     }
 
-    public function test_honoraria_lines_are_refused_and_other_ps_lines_accepted(): void
+    public function test_purchase_requests_take_mooe_line_items_only_every_ps_line_is_refused(): void
     {
         [$honoraria, $ps] = AuditLogger::muted(function () {
             $honoraria = LibCategory::create(['project_id' => $this->project->id, 'category_type' => 'PS', 'line_item_name' => 'Honoraria', 'allocated_amount' => 100000]);
@@ -170,12 +168,19 @@ class PurchaseRequestItemsTest extends TestCase
         $this->actingAs($this->assistant)->postJson($this->url(), $this->payload([
             ['lib_category_id' => $this->lineItem->id, 'quantity' => 1, 'unit' => 'pc', 'description' => 'Folder', 'unit_cost' => 50],
             ['lib_category_id' => $honoraria->id, 'quantity' => 1, 'unit' => 'lot', 'description' => 'Pay', 'unit_cost' => 1000],
-        ]))->assertStatus(422)->assertJsonPath('errors', ['items.1.lib_category_id' => ['Honoraria are paid through Payroll. Choose another line item for this item.']]);
-        $this->assertSame(0, PurchaseRequest::count());
-
+        ]))->assertStatus(422)->assertJsonPath('errors', ['items.1.lib_category_id' => [PurchaseRequestService::MOOE_ONLY]]);
+        // A PS line without personnel is refused too: PS goes through Payroll.
         $this->postJson($this->url(), $this->payload([
             ['lib_category_id' => $ps->id, 'quantity' => 4, 'unit' => 'set', 'description' => 'Meals', 'unit_cost' => 250],
-        ]))->assertCreated()->assertJsonPath('purchase_request.total', 1000);
+        ]))->assertStatus(422)->assertJsonPath('errors', ['items.0.lib_category_id' => [PurchaseRequestService::MOOE_ONLY]]);
+        $this->assertSame(0, PurchaseRequest::count());
+
+        // Editing a draft to a PS line is refused the same way; MOOE is kept.
+        $request = $this->create([['lib_category_id' => $this->lineItem->id, 'quantity' => 1, 'unit' => 'pc', 'description' => 'Folder', 'unit_cost' => 50]]);
+        $this->patchJson("/api/purchase-requests/{$request->id}", ['items' => [
+            ['lib_category_id' => $ps->id, 'quantity' => 1, 'unit' => 'lot', 'description' => 'Meals', 'unit_cost' => 250],
+        ]])->assertStatus(422)->assertJsonPath('errors', ['items.0.lib_category_id' => [PurchaseRequestService::MOOE_ONLY]]);
+        $this->assertSame([$this->lineItem->id], $request->fresh()->lineItems()->pluck('lib_category_id')->map(fn ($id) => (int) $id)->all());
     }
 
     public function test_expenses_link_per_line_item_and_the_request_is_fulfilled_when_all_are_linked(): void
@@ -208,7 +213,7 @@ class PurchaseRequestItemsTest extends TestCase
     {
         $request = $this->create($this->example()['items']);
         $this->attachQuotation($request);
-        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/submit")->assertOk();
+        $this->startRouting($request)->assertCreated();
 
         $mine = $this->getJson("/api/projects/{$this->project->id}/my-submissions/purchase_request/{$request->id}")->assertOk();
         $item = $mine->json('item') ?? $mine->json();
@@ -216,8 +221,8 @@ class PurchaseRequestItemsTest extends TestCase
         $this->assertCount(3, $item['pr_items']);
         $this->assertSame('Laboratory equipment', $item['pr_items'][0]['line_item']);
 
-        $queue = $this->actingAs($this->projectLeader)->getJson("/api/projects/{$this->project->id}/review-queue?tab=waiting&type=purchase_request")->assertOk();
-        $row = collect($queue->json('items'))->firstWhere('id', $request->id);
+        // The Project Leader's panel (view only).
+        $row = $this->actingAs($this->projectLeader)->getJson("/api/projects/{$this->project->id}/review-queue/purchase_request/{$request->id}")->assertOk()->json('item');
         $this->assertSame(105500, $row['pr_total']);
         $this->assertSame([2, 2, 1], array_column($row['pr_items'], 'quantity'));
 
@@ -254,7 +259,7 @@ class PurchaseRequestItemsTest extends TestCase
         $this->actingAs($this->assistant)->getJson($this->url())->assertOk();
     }
 
-    public function test_finance_admin_sets_the_pr_sai_and_alobs_numbers(): void
+    public function test_the_research_assistant_sets_the_pr_sai_and_alobs_numbers(): void
     {
         $request = $this->create($this->example()['items']);
         $numbers = [
@@ -264,16 +269,12 @@ class PurchaseRequestItemsTest extends TestCase
         ];
         $url = "/api/purchase-requests/{$request->id}/numbers";
 
-        // Not yet approved.
-        $this->actingAs($this->finance)->patchJson($url, $numbers)->assertStatus(422)->assertJsonValidationErrors(['workflow_status']);
-        $this->approve($request);
-
-        foreach ([$this->assistant, $this->projectLeader, $this->researcher, $this->programLeader, $this->outsider] as $user) {
+        foreach ([$this->finance, $this->projectLeader, $this->researcher, $this->programLeader, $this->outsider] as $user) {
             $this->actingAs($user)->patchJson($url, $numbers)->assertForbidden();
         }
         $this->assertNull($request->fresh()->pr_no);
 
-        $this->actingAs($this->finance)->patchJson($url, ['pr_date' => '20266-11-20'])
+        $this->actingAs($this->assistant)->patchJson($url, ['pr_date' => '20266-11-20'])
             ->assertStatus(422)->assertJsonPath('errors.pr_date.0', 'Enter a date between 2000 and 2100.');
 
         $audit = AuditTrail::count();
@@ -329,11 +330,13 @@ class PurchaseRequestItemsTest extends TestCase
         ]));
     }
 
+    /** An older request approved before document routing (holds its items as pending). */
     private function approve(PurchaseRequest $request): void
     {
         $this->attachQuotation($request);
-        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/submit")->assertOk();
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$request->id}/endorse")->assertOk();
+        AuditLogger::muted(fn () => $request->update([
+            'workflow_status' => 'endorsed', 'submitted_at' => now(), 'pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now(),
+        ]));
     }
 
     /** @return array<int, array<string, mixed>> balancing rows by line item id */

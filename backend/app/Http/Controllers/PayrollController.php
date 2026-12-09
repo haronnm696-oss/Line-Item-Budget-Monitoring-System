@@ -16,10 +16,11 @@ use Illuminate\Validation\Rule;
 /**
  * Payroll API. A batch covers a pay period of consecutive months (one month
  * or a quarter); ?month= is any month of it. Rows are created / computed /
- * edited per person; submit, approve / return and verify / reject act on the
- * batch. Project honoraria have no deductions and no allowances (net =
- * gross). Every change goes through PayrollService; project scoping is
- * enforced by the project.access middleware.
+ * edited per person by the Research Assistant; the batch is then routed and
+ * paid by check (DisbursementController). Project honoraria have no
+ * deductions and no allowances: the gross pay is paid. Every change goes
+ * through PayrollService; project scoping is enforced by the project.access
+ * middleware.
  */
 class PayrollController extends Controller
 {
@@ -104,42 +105,7 @@ class PayrollController extends Controller
         return response()->json(['message' => 'Payroll updated.', 'payroll' => $this->row($this->payroll->update($payroll, $data, $request->user()))]);
     }
 
-    // Batch hand-offs: the whole period at once.
-
-    public function submit(Request $request, PayrollBatch $payrollBatch)
-    {
-        $batch = $this->payroll->submit($payrollBatch, $request->user());
-        $message = $batch->pendingEscalation()
-            ? 'Payroll submitted. It goes to the Program Leader for approval.'
-            : 'Payroll submitted to the Project Leader.';
-
-        return $this->batchResponse($message, $batch);
-    }
-
-    public function endorse(Request $request, PayrollBatch $payrollBatch)
-    {
-        return $this->batchResponse('Payroll approved by the Project Leader.', $this->payroll->endorse($payrollBatch, $request->user()));
-    }
-
-    public function returnBatch(Request $request, PayrollBatch $payrollBatch)
-    {
-        // Role and maker-checker first, then the reason.
-        $reason = (string) $request->input('reason', '');
-
-        return $this->batchResponse('Payroll returned.', $this->payroll->returnToPreparer($payrollBatch, $reason, $request->user()));
-    }
-
-    public function verify(Request $request, PayrollBatch $payrollBatch)
-    {
-        return $this->batchResponse('Payroll verified.', $this->payroll->verify($payrollBatch, $request->user()));
-    }
-
-    public function reject(Request $request, PayrollBatch $payrollBatch)
-    {
-        $reason = (string) $request->input('reason', '');
-
-        return $this->batchResponse('Payroll rejected and sent back.', $this->payroll->reject($payrollBatch, $reason, $request->user()));
-    }
+    // Routing, cancel and the check: DisbursementController.
 
     // ---------------------------------------------------------------- views
 
@@ -204,18 +170,16 @@ class PayrollController extends Controller
             'workflow_status' => $batch->workflow_status,
             'workflow_label' => PayrollService::LABELS[$batch->workflow_status] ?? $batch->workflow_status,
             'editable' => $batch->isEditable(),
-            // A draft / returned batch with old allowances or deductions, or
-            // amounts that differ from the Special Order (submit is refused).
+            // A draft batch with old allowances or deductions, or amounts
+            // that differ from the Special Order (routing is refused).
             'needs_recompute' => $recompute !== null,
             'needs_recompute_message' => $recompute,
-            // Line items this draft / returned batch would overspend (submit is refused while any).
+            // Line items this draft would overspend (routing is refused while any).
             'over_balance' => $batch->isEditable() ? $this->payroll->overBalance($batch, false) : [],
-            // Self-pay escalation to the Program Leader: 'approve' / 'verify' step, or null.
-            'escalated_step' => ($batch->pendingEscalation()?->payload ?? [])['step'] ?? null,
-            'waiting_text' => $this->payroll->waitingText($batch, request()->user()),
-            'verification_blocked' => $this->payroll->isVerificationBlocked($batch),
-            'can_verify' => request()->user() ? $this->payroll->canVerify($batch, request()->user()) : false,
+            'waiting_text' => $this->payroll->waitingText($batch),
             'return_reason' => $batch->return_reason,
+            'check_no' => $batch->check_no,
+            'date_issued' => $batch->date_issued?->toDateString(),
             'documents_count' => $batch->documents()->count(),
             'prepared_by' => $person($batch->preparedBy),
             'submitted_by' => $person($batch->submittedBy),

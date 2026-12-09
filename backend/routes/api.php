@@ -90,34 +90,24 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
     Route::patch('/expenses/{expense}/verify', [ExpenseController::class, 'verify']);
     Route::patch('/expenses/{expense}/reject', [ExpenseController::class, 'reject']);
 
-    // Payroll (PayrollService): create / compute a month's rows; submit,
-    // approve / return and verify / reject act on the month's batch.
-    // A verified batch counts as spent (ProjectFinancialService).
+    // Payroll (PayrollService): the Research Assistant creates / computes a
+    // pay period's rows (gross pay). The batch is then routed and paid by
+    // check (document routing below); the check counts it as spent.
     Route::get('/projects/{project}/payroll', [PayrollController::class, 'index']);
     Route::post('/projects/{project}/payroll', [PayrollController::class, 'store']);
     Route::post('/projects/{project}/payroll/compute', [PayrollController::class, 'compute']);
     Route::patch('/payroll/{payroll}', [PayrollController::class, 'update']);
-    Route::post('/payroll-batches/{payrollBatch}/submit', [PayrollController::class, 'submit']);
-    Route::post('/payroll-batches/{payrollBatch}/endorse', [PayrollController::class, 'endorse']);
-    Route::post('/payroll-batches/{payrollBatch}/return', [PayrollController::class, 'returnBatch']);
-    Route::post('/payroll-batches/{payrollBatch}/verify', [PayrollController::class, 'verify']);
-    Route::post('/payroll-batches/{payrollBatch}/reject', [PayrollController::class, 'reject']);
     // Personnel (PersonnelService): the team appointed by Special Order, paid
     // honoraria through payroll. Read here by role; Program Leader edits below.
     Route::get('/projects/{project}/personnel', [PersonnelController::class, 'index']);
 
-    // Purchase requests (PurchaseRequestService): draft -> submitted ->
-    // approved by Project Leader, or returned; an approved request ends as
-    // fulfilled (an expense is linked) or cancelled. No Finance step.
+    // Purchase requests (PurchaseRequestService): the Research Assistant
+    // makes the draft; it is then routed and paid by check (below).
     Route::get('/projects/{project}/purchase-requests', [PurchaseRequestController::class, 'index']);
     Route::post('/projects/{project}/purchase-requests', [PurchaseRequestController::class, 'store']);
     Route::patch('/purchase-requests/{purchaseRequest}', [PurchaseRequestController::class, 'update']);
     Route::delete('/purchase-requests/{purchaseRequest}', [PurchaseRequestController::class, 'destroy']);
-    Route::post('/purchase-requests/{purchaseRequest}/submit', [PurchaseRequestController::class, 'submit']);
-    Route::post('/purchase-requests/{purchaseRequest}/endorse', [PurchaseRequestController::class, 'endorse']);
-    Route::post('/purchase-requests/{purchaseRequest}/return', [PurchaseRequestController::class, 'returnRequest']);
-    Route::post('/purchase-requests/{purchaseRequest}/cancel', [PurchaseRequestController::class, 'cancel']);
-    // Finance/Admin: PR, SAI and ALOBS numbers and dates of an approved request.
+    // Research Assistant (its maker): PR, SAI and ALOBS numbers and dates, optional.
     Route::patch('/purchase-requests/{purchaseRequest}/numbers', [PurchaseRequestController::class, 'numbers']);
     // MSU Purchase Request form (PDF print view and CSV); not for Researchers.
     Route::get('/purchase-requests/{purchaseRequest}/form', [PurchaseRequestController::class, 'form']);
@@ -126,10 +116,10 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
     // Document routing (DisbursementRoutingService): the Research Assistant
     // records each office (PR: OP -> OVCRED -> Budget -> Accounting ->
     // Cashier; payroll from OVCRED), then the Cashier's check, which creates
-    // the verified expenses. Actions answer 403 until LIB_ROUTING_ENABLED.
+    // the verified expenses. Cancel: the maker only, with a reason.
     Route::post('/purchase-requests/{purchaseRequest}/routing-steps', [DisbursementController::class, 'stepForRequest']);
     Route::post('/purchase-requests/{purchaseRequest}/back-to-draft', [DisbursementController::class, 'requestBackToDraft']);
-    Route::post('/purchase-requests/{purchaseRequest}/cancel-routing', [DisbursementController::class, 'cancelRequest']);
+    Route::post('/purchase-requests/{purchaseRequest}/cancel', [DisbursementController::class, 'cancelRequest']);
     Route::post('/purchase-requests/{purchaseRequest}/issue-check', [DisbursementController::class, 'issueForRequest']);
     Route::post('/payroll-batches/{payrollBatch}/routing-steps', [DisbursementController::class, 'stepForBatch']);
     Route::post('/payroll-batches/{payrollBatch}/back-to-draft', [DisbursementController::class, 'batchBackToDraft']);
@@ -198,7 +188,8 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
     Route::get('/expenses/{expense}/documents', [DocumentController::class, 'indexForExpense']);
     Route::post('/expenses/{expense}/documents', [DocumentController::class, 'storeForExpense']);
     Route::get('/payroll-batches/{payrollBatch}/documents', [DocumentController::class, 'indexForPayrollBatch']);
-    Route::post('/payroll-batches/{payrollBatch}/documents', [DocumentController::class, 'storeForPayrollBatch']);
+    // No upload on a payroll batch: the payroll file is no longer attached
+    // (older files stay listed and downloadable).
     Route::get('/purchase-requests/{purchaseRequest}/documents', [DocumentController::class, 'indexForPurchaseRequest']);
     Route::post('/purchase-requests/{purchaseRequest}/documents', [DocumentController::class, 'storeForPurchaseRequest']);
     Route::get('/approvals/{approval}/documents', [DocumentController::class, 'indexForApproval']);

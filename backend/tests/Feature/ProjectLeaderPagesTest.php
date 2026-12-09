@@ -44,8 +44,9 @@ class ProjectLeaderPagesTest extends TestCase
     {
         $this->expenseIn('submitted');
         $this->expenseIn('submitted');
-        $this->purchaseRequestIn('submitted');
-        $this->selfPayBatch(); // waits for the Program Leader, still listed
+        // Purchase requests and payroll in routing are never reviewed by the Project Leader.
+        $this->purchaseRequestIn('routing');
+        $this->routedBatch();
         $this->expenseIn('returned', null, true, ['return_reason' => 'Wrong OR number.']);
         $this->expenseIn('draft');
         $this->expenseIn('verified');
@@ -55,8 +56,8 @@ class ProjectLeaderPagesTest extends TestCase
             ->assertOk();
         $waiting = $this->getJson("/api/projects/{$this->project->id}/review-queue?tab=waiting")->assertOk();
 
-        $this->assertSame(4, $overview->json('kpis.to_review'));
-        $this->assertSame(3, $overview->json('kpis.to_review_actionable'));
+        $this->assertSame(2, $overview->json('kpis.to_review'));
+        $this->assertSame(2, $overview->json('kpis.to_review_actionable'));
         $this->assertCount($overview->json('kpis.to_review'), $waiting->json('items'));
         $this->assertSame($overview->json('kpis.to_review'), $waiting->json('counts.waiting'));
         $this->assertSame(1, $waiting->json('counts.returned'));
@@ -64,8 +65,6 @@ class ProjectLeaderPagesTest extends TestCase
         // Tab counts follow the type filter.
         $this->getJson("/api/projects/{$this->project->id}/review-queue?tab=waiting&type=expense")
             ->assertJsonCount(2, 'items')->assertJsonPath('counts.waiting', 2)->assertJsonPath('counts.returned', 1);
-        $this->getJson("/api/projects/{$this->project->id}/review-queue?tab=waiting&type=payroll")
-            ->assertJsonCount(1, 'items')->assertJsonPath('counts.returned', 0);
 
         // Only this project's Project Leader may open the queue and the overview.
         foreach ([$this->assistant, $this->finance, $this->outsider] as $user) {
@@ -77,28 +76,28 @@ class ProjectLeaderPagesTest extends TestCase
     public function test_approve_and_return_change_the_record_and_notify_the_next_person(): void
     {
         $expense = $this->expenseIn('submitted');
-        $request = $this->purchaseRequestIn('submitted');
+        $other = $this->expenseIn('submitted');
         $this->actingAs($this->projectLeader);
 
         // Approve an expense: Finance/Admin is told it is ready to verify.
         $this->postJson("/api/expenses/{$expense->id}/endorse")->assertOk()->assertJsonPath('expense.workflow_status', 'endorsed');
         $this->assertSame(1, $this->finance->notifications()->get()->where('data.kind', 'expense')->where('data.event', 'endorsed')->count());
 
-        // Return a purchase request: a reason is required; the requester is told.
-        $this->postJson("/api/purchase-requests/{$request->id}/return", ['reason' => ''])->assertStatus(422);
-        $this->postJson("/api/purchase-requests/{$request->id}/return", ['reason' => 'Attach a second quotation.'])
-            ->assertOk()->assertJsonPath('purchase_request.workflow_status', 'returned');
-        $note = $this->assistant->notifications()->get()->where('data.kind', 'purchase_request')->where('data.event', 'returned')->first();
+        // Return the other: a reason is required; the recorder is told.
+        $this->postJson("/api/expenses/{$other->id}/return", ['reason' => ''])->assertStatus(422);
+        $this->postJson("/api/expenses/{$other->id}/return", ['reason' => 'Attach a clearer receipt.'])
+            ->assertOk()->assertJsonPath('expense.workflow_status', 'returned');
+        $note = $this->assistant->notifications()->get()->where('data.kind', 'expense')->where('data.event', 'returned')->first();
         $this->assertNotNull($note);
-        $this->assertStringContainsString('Attach a second quotation.', $note->data['message']);
+        $this->assertStringContainsString('Attach a clearer receipt.', $note->data['message']);
 
         // The queue moves them: nothing waiting, one in each other tab.
         $queue = fn (string $tab) => $this->getJson("/api/projects/{$this->project->id}/review-queue?tab={$tab}")->json();
         $this->assertSame([], $queue('waiting')['items']);
         $this->assertSame(["expense-{$expense->id}"], array_column($queue('approved')['items'], 'key'));
         $returned = $queue('returned')['items'];
-        $this->assertSame(["purchase_request-{$request->id}"], array_column($returned, 'key'));
-        $this->assertSame('Attach a second quotation.', $returned[0]['return_reason']);
+        $this->assertSame(["expense-{$other->id}"], array_column($returned, 'key'));
+        $this->assertSame('Attach a clearer receipt.', $returned[0]['return_reason']);
 
         // The side panel loads one record at any stage.
         $this->getJson("/api/projects/{$this->project->id}/review-queue/expense/{$expense->id}")
@@ -106,50 +105,26 @@ class ProjectLeaderPagesTest extends TestCase
         $this->getJson("/api/projects/{$this->project->id}/review-queue/expense/999999")->assertNotFound();
     }
 
-    public function test_a_payroll_batch_is_approved_from_the_queue_and_finance_is_told(): void
+    public function test_the_project_leader_sees_payroll_and_purchase_requests_in_routing_but_never_acts(): void
     {
-        $this->rate($this->researcher, 30000);
-        $batch = $this->submittedBatch();
-
-        $item = $this->actingAs($this->projectLeader)
-            ->getJson("/api/projects/{$this->project->id}/review-queue?tab=waiting&type=payroll")
-            ->assertOk()->json('items.0');
-        $this->assertSame([true, null, 'Payroll November 2026'], [$item['can_review'], $item['waiting_text'], $item['title']]);
-
-        $this->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-        $this->assertSame('endorsed', $batch->fresh()->workflow_status);
-        $this->assertSame(1, $this->finance->notifications()->get()->where('data.kind', 'payroll')->where('data.event', 'endorsed')->count());
-    }
-
-    public function test_a_self_pay_batch_cannot_be_approved_by_the_paid_project_leader(): void
-    {
-        $batch = $this->selfPayBatch();
-
-        $item = $this->actingAs($this->projectLeader)
-            ->getJson("/api/projects/{$this->project->id}/review-queue?type=payroll")
-            ->assertOk()->json('items.0');
-        $this->assertFalse($item['can_review']);
-        $this->assertSame('Waiting for Program Leader (includes your pay)', $item['waiting_text']);
-
-        $this->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertForbidden();
-        $this->postJson("/api/payroll-batches/{$batch->id}/return", ['reason' => 'x'])->assertForbidden();
-        $this->assertSame('submitted', $batch->fresh()->workflow_status);
-
-        // Even with a second Project Leader (older data), a batch that pays the
-        // Project Leader goes to the Program Leader, never "another Project Leader".
-        $second = AuditLogger::muted(fn () => $this->member('project-leader'));
-        $this->rate($this->researcher, 30000);
+        // Even a batch that pays the Project Leader: no approval, view only.
         $this->rate($this->projectLeader, 45000);
-        $other = $this->submittedBatch('2026-10');
-        $this->assertNotNull($other->fresh()->pendingEscalation());
-        $this->actingAs($this->projectLeader)
-            ->getJson("/api/projects/{$this->project->id}/review-queue/payroll/{$other->id}")
-            ->assertJsonPath('item.can_review', false)
-            ->assertJsonPath('item.waiting_text', 'Waiting for Program Leader (includes your pay)');
-        $this->actingAs($second)
-            ->getJson("/api/projects/{$this->project->id}/review-queue/payroll/{$other->id}")
-            ->assertJsonPath('item.can_review', false);
-        $this->actingAs($second)->postJson("/api/payroll-batches/{$other->id}/endorse")->assertForbidden();
+        $batch = $this->routedBatch();
+        $request = $this->purchaseRequestIn('routing');
+        $this->actingAs($this->projectLeader);
+
+        $item = $this->getJson("/api/projects/{$this->project->id}/review-queue/payroll/{$batch->id}")->assertOk()->json('item');
+        $this->assertSame([false, 'In routing: at ' . \App\Models\RoutingStep::officeLabel('OVCRED'), 'Payroll November 2026'], [$item['can_review'], $item['waiting_text'], $item['title']]);
+        $this->getJson("/api/projects/{$this->project->id}/review-queue/purchase_request/{$request->id}")
+            ->assertOk()->assertJsonPath('item.can_review', false)->assertJsonPath('item.can_cancel', false);
+
+        $this->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertNotFound();
+        $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => 'BUDGET', 'received_at' => now()->toDateString()])->assertForbidden();
+        $this->postJson("/api/payroll-batches/{$batch->id}/back-to-draft", ['remarks' => 'x'])->assertForbidden();
+        $this->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'x'])->assertForbidden();
+        $this->assertSame('routing', $batch->fresh()->workflow_status);
+        // Told when routing started (in-app).
+        $this->assertSame(1, $this->projectLeader->notifications()->get()->where('data.kind', 'payroll')->where('data.event', 'routing_started')->count());
     }
 
     public function test_a_realignment_above_the_available_amount_is_refused(): void
@@ -324,13 +299,13 @@ class ProjectLeaderPagesTest extends TestCase
     public function test_the_badges_match_the_to_review_count_and_unseen_decisions(): void
     {
         $this->expenseIn('submitted');
-        $this->purchaseRequestIn('submitted');
+        $this->purchaseRequestIn('routing'); // not reviewed by the Project Leader
         $this->actingAs($this->projectLeader);
 
         $toReview = $this->getJson("/api/projects/{$this->project->id}/leader-overview")->json('kpis.to_review');
         $this->getJson("/api/projects/{$this->project->id}/leader-badges")
             ->assertOk()->assertJsonPath('submissions', $toReview)->assertJsonPath('requests', 0);
-        $this->assertSame(2, $toReview);
+        $this->assertSame(1, $toReview);
 
         // Two requests decided by the Program Leader: 2 unseen until My requests is opened.
         $ids = [];
@@ -373,26 +348,17 @@ class ProjectLeaderPagesTest extends TestCase
         $this->setHonorarium($user, $monthly);
     }
 
-    /** A month's payroll created and submitted by the Research Assistant. */
-    private function submittedBatch(string $month = '2026-11'): PayrollBatch
+    /** November's payroll prepared by the Research Assistant and taken to OVCRED. */
+    private function routedBatch(string $month = '2026-11'): PayrollBatch
     {
+        $this->rate($this->researcher, 30000);
         $this->actingAs($this->assistant)
             ->postJson("/api/projects/{$this->project->id}/payroll", ['month' => $month, 'lib_category_id' => $this->ps->id])
             ->assertCreated();
         [$year, $number] = array_map('intval', explode('-', $month));
         $batch = PayrollBatch::where('project_id', $this->project->id)->where('pay_year', $year)->where('pay_month', $number)->firstOrFail();
-        $this->payrollFileFor($batch, $this->assistant);
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
+        $this->startRouting($batch)->assertCreated();
 
         return $batch->fresh();
-    }
-
-    /** A submitted batch that pays the only Project Leader (escalated to the Program Leader). */
-    private function selfPayBatch(): PayrollBatch
-    {
-        $this->rate($this->researcher, 30000);
-        $this->rate($this->projectLeader, 45000);
-
-        return $this->submittedBatch();
     }
 }

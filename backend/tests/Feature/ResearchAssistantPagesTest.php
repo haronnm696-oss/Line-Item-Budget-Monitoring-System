@@ -49,13 +49,13 @@ class ResearchAssistantPagesTest extends TestCase
         return "/api/projects/{$this->project->id}/{$path}";
     }
 
-    public function test_waiting_for_project_leader_equals_the_project_leaders_to_review(): void
+    public function test_waiting_holds_expenses_for_the_project_leader_and_records_in_routing(): void
     {
         // Built through the API, the way the Research Assistant encodes them.
         $this->recordAndSubmit();
         $this->recordAndSubmit(['description' => 'Printing of survey forms']);
-        $this->purchaseRequestSubmitted();
-        $this->submittedBatch();
+        $this->purchaseRequestRouted();
+        $this->routedBatch();
         $this->recordDraft(); // a draft is not waiting
         $this->expenseIn('returned', null, true, ['return_reason' => 'Unclear receipt.']);
 
@@ -63,14 +63,50 @@ class ResearchAssistantPagesTest extends TestCase
         $pl = $this->actingAs($this->projectLeader)->getJson($this->url('leader-overview'))->assertOk();
 
         $this->assertSame(4, $ra->json('kpis.waiting'));
-        $this->assertSame($pl->json('kpis.to_review'), $ra->json('kpis.waiting'));
+        // The Project Leader reviews the expenses only; routing waits on the offices.
+        $this->assertSame(2, $pl->json('kpis.to_review'));
         $this->assertSame(1, $ra->json('kpis.drafts'));
         $this->assertSame(1, $ra->json('kpis.returned'));
 
         $tab = $this->actingAs($this->assistant)->getJson($this->url('my-submissions?tab=waiting'))->assertOk();
         $this->assertCount(4, $tab->json('items'));
         $this->assertSame(4, $tab->json('counts.waiting'));
-        $this->assertSame('Waiting for the Project Leader', collect($tab->json('items'))->firstWhere('type', 'expense')['next_step']);
+        $items = collect($tab->json('items'));
+        $this->assertSame('Waiting for the Project Leader', $items->firstWhere('type', 'expense')['next_step']);
+        $yesterday = now()->subDay()->toDateString();
+        $this->assertSame("At Office of the President since {$yesterday}. Record when OVCRED receives it.", $items->firstWhere('type', 'purchase_request')['next_step']);
+    }
+
+    public function test_the_routing_actions_follow_the_office_and_the_maker(): void
+    {
+        $batch = $this->routedBatch();
+        $item = fn (?\App\Models\User $as = null) => $this->actingAs($as ?? $this->assistant)
+            ->getJson($this->url("my-submissions/payroll/{$batch->id}"))->assertOk()->json('item');
+
+        // At OVCRED: the next office can be recorded, no check yet, nothing to undo (first step).
+        $at = $item();
+        $this->assertSame(['routing', 'OVCRED', 'BUDGET'], [$at['routing']['workflow_status'], $at['routing']['current_office'], $at['routing']['next_office']]);
+        $this->assertSame([true, false, true, false, true, false], [$at['can_route'], $at['can_issue_check'], $at['can_back_to_draft'], $at['can_undo_step'], $at['can_cancel'], $at['can_submit']]);
+
+        // Another Research Assistant routes too, but only the maker cancels.
+        $other = $this->member('research-assistant');
+        $theirs = $item($other);
+        $this->assertSame([true, false], [$theirs['can_route'], $theirs['can_cancel']]);
+
+        // At the Cashier: only the check is left.
+        foreach (['BUDGET', 'ACCOUNTING', 'CASHIER'] as $office) {
+            $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => $office, 'received_at' => now()->toDateString()])->assertOk();
+        }
+        $cashier = $item();
+        $this->assertSame([false, true, true], [$cashier['can_route'], $cashier['can_issue_check'], $cashier['can_undo_step']]);
+        $this->assertStringContainsString('Enter the check number and date issued', $cashier['next_step']);
+
+        // Paid: nothing left to do; the check is shown.
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-31', 'date_issued' => now()->toDateString()])->assertOk();
+        $paid = $item();
+        $this->assertSame(['paid', 'CHK-31'], [$paid['routing']['workflow_status'], $paid['routing']['check_no']]);
+        $this->assertSame([false, false, false, false], [$paid['can_route'], $paid['can_issue_check'], $paid['can_back_to_draft'], $paid['can_cancel']]);
+        $this->assertSame('completed', $paid['tab']);
     }
 
     public function test_the_sidebar_badge_equals_the_returned_kpi(): void
@@ -131,19 +167,22 @@ class ResearchAssistantPagesTest extends TestCase
     public function test_edit_and_resubmit_is_offered_on_returned_rows_for_the_maker_only(): void
     {
         $expenseId = $this->recordAndSubmit();
-        $requestId = $this->purchaseRequestSubmitted();
-        $batch = $this->submittedBatch();
+        $requestId = $this->purchaseRequestRouted();
+        $batch = $this->routedBatch();
         $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$expenseId}/return", ['reason' => 'Receipt is unclear.'])->assertOk();
-        $this->postJson("/api/purchase-requests/{$requestId}/return", ['reason' => 'Attach a second quotation.'])->assertOk();
-        $this->postJson("/api/payroll-batches/{$batch->id}/return", ['reason' => 'Check the allowance.'])->assertOk();
+        // An office sends the PR and the payroll back: drafts again, with the remarks.
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$requestId}/back-to-draft", ['remarks' => 'Attach a second quotation.'])->assertOk();
+        $this->postJson("/api/payroll-batches/{$batch->id}/back-to-draft", ['remarks' => 'Wrong months.'])->assertOk();
 
-        // The maker's Returned tab (the list rows the button reads) flags every one as editable.
+        // The maker's Returned tab holds the expense; the drafts show their remarks.
         $rows = collect($this->actingAs($this->assistant)->getJson($this->url('my-submissions?tab=returned'))->assertOk()->json('items'));
-        $this->assertEqualsCanonicalizing(['expense', 'purchase_request', 'payroll'], $rows->pluck('type')->all());
-        foreach ($rows as $row) {
-            $this->assertSame('returned', $row['workflow_status'], $row['key']);
-            $this->assertTrue($row['can_edit'], $row['key']);
-        }
+        $this->assertSame(['expense'], $rows->pluck('type')->all());
+        $this->assertSame('returned', $rows[0]['workflow_status']);
+        $this->assertTrue($rows[0]['can_edit']);
+        $drafts = collect($this->getJson($this->url('my-submissions?tab=drafts'))->assertOk()->json('items'))->keyBy('type');
+        $this->assertSame('Attach a second quotation.', $drafts['purchase_request']['return_reason']);
+        $this->assertSame('Wrong months.', $drafts['payroll']['return_reason']);
+        $this->assertTrue($drafts['purchase_request']['can_edit']);
         // Expenses and receipts (status Returned) uses the same rows.
         $expenses = $this->getJson($this->url('my-submissions?tab=returned&type=expense'))->assertOk()->json('items');
         $this->assertCount(1, $expenses);
@@ -152,7 +191,7 @@ class ResearchAssistantPagesTest extends TestCase
         // Another Research Assistant of the project: no row, and the record is not editable.
         $other = $this->member('research-assistant');
         $this->assertSame([], $this->actingAs($other)->getJson($this->url('my-submissions?tab=returned'))->assertOk()->json('items'));
-        foreach (['expense' => $expenseId, 'purchase_request' => $requestId, 'payroll' => $batch->id] as $type => $id) {
+        foreach (['expense' => $expenseId, 'purchase_request' => $requestId] as $type => $id) {
             $this->getJson($this->url("my-submissions/{$type}/{$id}"))->assertOk()
                 ->assertJsonPath('item.can_edit', false)
                 ->assertJsonPath('item.edit', null);
@@ -176,7 +215,7 @@ class ResearchAssistantPagesTest extends TestCase
 
     public function test_no_payroll_rates_label_or_deduction_settings_are_sent(): void
     {
-        $this->submittedBatch();
+        $this->routedBatch();
         $urls = [
             [$this->assistant, $this->url('payroll?month=2026-11'), ['rates_label', 'unset_rules', 'deductionBreakdown']],
             [$this->finance, $this->url('payroll-batches'), ['rates_label']],
@@ -231,8 +270,9 @@ class ResearchAssistantPagesTest extends TestCase
 
     public function test_linking_an_expense_fulfils_the_purchase_request_without_double_counting(): void
     {
-        $prId = $this->purchaseRequestSubmitted(['estimated_amount' => 24000]);
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$prId}/endorse")->assertOk();
+        // An older request approved before document routing.
+        $prId = $this->purchaseRequestDraft(['estimated_amount' => 24000]);
+        AuditLogger::muted(fn () => PurchaseRequest::whereKey($prId)->update(['workflow_status' => 'endorsed', 'pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now()]));
 
         $before = $this->balancing();
         $this->assertEquals(24000, $before['pending']);
@@ -341,7 +381,7 @@ class ResearchAssistantPagesTest extends TestCase
     {
         $id = $this->recordDraft();
         $this->attachReceipt($id);
-        $prId = $this->purchaseRequestSubmitted();
+        $prId = $this->purchaseRequestDraft();
 
         $all = $this->actingAs($this->assistant)->getJson($this->url('documents'))->assertOk();
         $this->assertCount(2, $all->json('documents'));
@@ -389,7 +429,8 @@ class ResearchAssistantPagesTest extends TestCase
         $this->postJson("/api/expenses/{$id}/submit")->assertOk();
     }
 
-    private function purchaseRequestSubmitted(array $overrides = []): int
+    /** A draft with its quotation, made through the API. */
+    private function purchaseRequestDraft(array $overrides = []): int
     {
         $id = $this->actingAs($this->assistant)->postJson($this->url('purchase-requests'), array_merge([
             'lib_category_id' => $this->lineItem->id, 'description' => 'GPS units', 'quantity' => 2, 'estimated_amount' => 24000,
@@ -398,20 +439,28 @@ class ResearchAssistantPagesTest extends TestCase
             'document_type' => 'quotation',
             'file' => UploadedFile::fake()->create('quote.pdf', 20, 'application/pdf'),
         ])->assertCreated();
-        $this->postJson("/api/purchase-requests/{$id}/submit")->assertOk();
 
         return $id;
     }
 
-    private function submittedBatch(): PayrollBatch
+    /** A draft taken to the Office of the President. */
+    private function purchaseRequestRouted(array $overrides = []): int
+    {
+        $id = $this->purchaseRequestDraft($overrides);
+        $this->startRouting(PurchaseRequest::findOrFail($id))->assertCreated();
+
+        return $id;
+    }
+
+    /** November prepared and taken to OVCRED. */
+    private function routedBatch(): PayrollBatch
     {
         $this->setHonorarium($this->researcher, 30000);
         $this->actingAs($this->assistant)
             ->postJson($this->url('payroll'), ['month' => '2026-11', 'lib_category_id' => $this->ps->id])
             ->assertCreated();
         $batch = PayrollBatch::where('project_id', $this->project->id)->firstOrFail();
-        $this->payrollFileFor($batch, $this->assistant);
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
+        $this->startRouting($batch)->assertCreated();
 
         return $batch->fresh();
     }

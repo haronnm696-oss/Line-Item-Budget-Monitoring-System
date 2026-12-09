@@ -200,7 +200,37 @@ trait BuildsExpenseWorkflow
         ]);
     }
 
-    /** A payroll file on the batch (needed before it can be submitted), built without the API. */
+    /**
+     * Start the routing of a draft purchase request or payroll batch through
+     * the API: the first office (OP / OVCRED) received it yesterday.
+     */
+    protected function startRouting($record, ?User $by = null): \Illuminate\Testing\TestResponse
+    {
+        $isRequest = $record instanceof \App\Models\PurchaseRequest;
+        $url = ($isRequest ? '/api/purchase-requests/' : '/api/payroll-batches/') . $record->id . '/routing-steps';
+
+        return $this->actingAs($by ?? $this->assistant)->postJson($url, [
+            'office' => $isRequest ? 'OP' : 'OVCRED',
+            'received_at' => now()->subDay()->toDateString(),
+        ]);
+    }
+
+    /** A quotation on the request (needed before it can be routed), built without the API. */
+    protected function quotationFor(\App\Models\PurchaseRequest $request, User $uploader): Document
+    {
+        return $request->documents()->create([
+            'uploaded_by' => $uploader->id,
+            'document_type' => 'quotation',
+            'file_name' => 'quotation.pdf',
+            'file_path' => 'documents/purchase-requests/' . $request->id . '/quotation.pdf',
+            'disk' => 'local',
+            'size' => 2048,
+            'mime' => 'application/pdf',
+            'uploaded_at' => now(),
+        ]);
+    }
+
+    /** A payroll file on an older batch (files are no longer uploaded), built without the API. */
     protected function payrollFileFor(PayrollBatch $batch, User $uploader): Document
     {
         return $batch->documents()->create([

@@ -95,46 +95,15 @@ class PurchaseRequestController extends Controller
         return response()->json(['message' => 'Purchase request deleted.']);
     }
 
-    public function submit(Request $request, PurchaseRequest $purchaseRequest)
-    {
-        $submitted = $this->requests->submit($purchaseRequest, $request->user());
-        // Made by the Project Leader: no Project Leader step.
-        $message = $submitted->workflow_status === 'endorsed'
-            ? 'Purchase request submitted. It was made by the Project Leader, so it skips the Project Leader approval.'
-            : 'Purchase request submitted to the Project Leader.';
-
-        return response()->json(['message' => $message, 'purchase_request' => $this->row($submitted)]);
-    }
-
-    public function endorse(Request $request, PurchaseRequest $purchaseRequest)
-    {
-        return response()->json(['message' => 'Purchase request approved by the Project Leader.', 'purchase_request' => $this->row($this->requests->endorse($purchaseRequest, $request->user()))]);
-    }
-
-    public function returnRequest(Request $request, PurchaseRequest $purchaseRequest)
-    {
-        $data = $request->validate(['reason' => ['required', 'string', 'max:2000']]);
-
-        return response()->json(['message' => 'Purchase request returned.', 'purchase_request' => $this->row($this->requests->returnToRequester($purchaseRequest, $data['reason'], $request->user()))]);
-    }
-
-    /** POST /api/purchase-requests/{id}/cancel { reason } — Project Leader or requester. */
-    public function cancel(Request $request, PurchaseRequest $purchaseRequest)
-    {
-        // Who may cancel is checked before the reason.
-        $reason = (string) $request->input('reason', '');
-
-        return response()->json(['message' => 'Purchase request cancelled.', 'purchase_request' => $this->row($this->requests->cancel($purchaseRequest, $reason, $request->user()))]);
-    }
-
     /**
      * PATCH /api/purchase-requests/{id}/numbers { pr_no, pr_date, sai_no,
-     * sai_date, alobs_no, alobs_date } — Finance/Admin, approved or fulfilled.
+     * sai_date, alobs_no, alobs_date } — the Research Assistant who made
+     * it; all optional (PurchaseRequestService::setNumbers).
      */
     public function numbers(Request $request, PurchaseRequest $purchaseRequest)
     {
-        if (! $purchaseRequest->project || ! $request->user()->hasRoleOn($purchaseRequest->project, 'finance-admin')) {
-            abort(403, 'Only Finance/Admin staff of this project can set the PR, SAI and ALOBS numbers.');
+        if (! $purchaseRequest->project || ! $request->user()->hasRoleOn($purchaseRequest->project, 'research-assistant')) {
+            abort(403, 'Only a Research Assistant of this project can set the PR, SAI and ALOBS numbers.');
         }
         $data = $request->validate([
             'pr_no' => ['sometimes', 'nullable', 'string', 'max:100'],
@@ -303,6 +272,10 @@ class PurchaseRequestController extends Controller
             'cancelled_at' => $row->cancelled_at?->toIso8601String(),
             'cancel_reason' => $row->cancel_reason,
             'created_at' => $row->created_at?->toIso8601String(),
+            // Document routing: where it is, and the Cashier's check once paid.
+            'check_no' => $row->check_no,
+            'date_issued' => $row->date_issued?->toDateString(),
+            'routing' => app(\App\Services\DisbursementRoutingService::class)->summary($row),
         ];
     }
 }

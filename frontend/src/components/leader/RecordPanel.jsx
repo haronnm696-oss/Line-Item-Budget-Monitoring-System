@@ -22,11 +22,11 @@ function fieldValue(field) {
  * Detail modal with the full record and its documents. `target` is
  * { type, id } (the record is loaded fresh, at any stage). Approve / Return
  * act through the same handlers as the list. A returned expense the leader
- * recorded offers "Edit and resubmit" (onEdit); an approved or partly
- * fulfilled purchase request offers "Cancel request" with a reason
- * (onCancel; here only, never on list rows); others stay read-only.
+ * recorded offers "Edit and resubmit" (onEdit); others stay read-only.
+ * Purchase requests and payroll are always read-only here: the Research
+ * Assistant routes them and only the maker cancels.
  */
-export default function RecordPanel({ projectId, target, refreshKey, busyKey, onApprove, onReturn, onEdit, onCancel, onClose }) {
+export default function RecordPanel({ projectId, target, refreshKey, busyKey, onApprove, onReturn, onEdit, onClose }) {
   const key = target ? `${target.type}-${target.id}#${refreshKey}` : '';
   const [result, setResult] = useState(null); // { key, item } | { key, error }
 
@@ -58,10 +58,7 @@ export default function RecordPanel({ projectId, target, refreshKey, busyKey, on
       </button>
     </>
   );
-  const cancelAction = item && item.type === 'purchase_request' && item.can_cancel && onCancel && (
-    <button type="button" className="program-btn danger" disabled={busy} onClick={() => onCancel(item)}>Cancel request</button>
-  );
-  const hasActions = Boolean(editAction || reviewActions || cancelAction);
+  const hasActions = Boolean(editAction || reviewActions);
 
   return (
     <DetailModal
@@ -77,7 +74,7 @@ export default function RecordPanel({ projectId, target, refreshKey, busyKey, on
       )}
       amount={item?.amount ?? null}
       hint={!reviewActions && editAction ? 'Fix what was returned, then resubmit.' : ''}
-      actions={hasActions ? <>{editAction}{reviewActions}{cancelAction}</> : null}
+      actions={hasActions ? <>{editAction}{reviewActions}</> : null}
       onClose={onClose}
     >
       {error && <div className="program-banner error" role="alert">{error}</div>}

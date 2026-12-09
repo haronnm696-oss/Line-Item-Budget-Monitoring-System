@@ -142,11 +142,13 @@ test('Prepare payroll stays disabled with the hint while nothing is released', (
   assert.doesNotMatch(pages.raPayroll, /disabled=\{busy !== null\} onClick=\{prepare\}/);
 });
 
-test('submitting a purchase request is disabled with the hint; a draft can still be saved', () => {
+test('a purchase request can be saved before a release; the hint says routing waits for one', () => {
   assert.match(prDialog, /const noRelease = noFundsReleased\(balancing\.data\?\.releases\);/);
-  assert.match(prDialog, /<button type="submit" className="program-btn primary" disabled=\{busy \|\| preparing \|\| noRelease \|\| \(editing && documents === null\)\}>/);
+  // Nothing is submitted any more: saving (draft or ready for routing) never waits for a release.
+  assert.match(prDialog, /<button type="submit" className="program-btn primary" disabled=\{busy \|\| preparing \|\| \(editing && documents === null\)\}>/);
   assert.match(prDialog, /<NoReleaseHint show=\{noRelease\} \/>/);
-  assert.match(prDialog, /if \(!noRelease\) run\(true\);/);
   assert.match(prDialog, /onClick=\{\(\) => run\(false\)\} disabled=\{busy \|\| preparing \|\| \(editing && documents === null\)\}>/);
+  assert.doesNotMatch(prDialog, /purchaseRequestStep\(step\.id, 'submit'\)/);
+  // Starting routing is refused by the server before the first release.
   assert.doesNotMatch(pages.raPurchaseRequests, /funds\.blocked/);
 });

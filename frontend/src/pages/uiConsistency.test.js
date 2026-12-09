@@ -250,7 +250,7 @@ test('the page\'s main action is in the header only, not again in the empty stat
 test('Finance Purchase requests: the instruction is on its own line under the project line', () => {
   assert.match(
     source('pages/finance/FinancePurchaseRequests.jsx'),
-    /<ProjectLine picker=\{picker\} \/>\s*\{projectId && <p className="program-sub pl-meta">Fill in the PR, SAI and ALOBS numbers of approved requests\.<\/p>\}/,
+    /<ProjectLine picker=\{picker\} \/>\s*\{projectId && <p className="program-sub pl-meta">Read-only\. The Research Assistant routes each request and enters the Cashier&apos;s check\.<\/p>\}/,
   );
 });
 

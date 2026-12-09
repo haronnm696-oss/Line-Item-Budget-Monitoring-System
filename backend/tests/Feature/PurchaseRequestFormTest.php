@@ -119,23 +119,19 @@ class PurchaseRequestFormTest extends TestCase
         $this->actingAs($this->projectLeader)->patchJson("/api/program/projects/{$this->project->id}", ['pr_noted_by_name' => 'X'])->assertForbidden();
     }
 
-    public function test_only_drafts_and_waiting_requests_are_marked_draft(): void
+    public function test_the_form_has_no_draft_mark_because_the_draft_is_what_gets_routed(): void
     {
         $request = $this->create();
         $this->actingAs($this->assistant);
-        $this->assertTrue($this->getJson($this->formUrl($request))->json('draft'));
-        $this->assertStringContainsString("DRAFT,Not approved yet\r\n", $this->get($this->formUrl($request) . '/csv')->getContent());
-
-        $this->attachQuotation($request);
-        $this->postJson("/api/purchase-requests/{$request->id}/submit")->assertOk();
-        $this->assertTrue($this->getJson($this->formUrl($request))->json('draft'));
-
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$request->id}/endorse")->assertOk();
         $this->assertFalse($this->getJson($this->formUrl($request))->json('draft'));
         $this->assertStringNotContainsString('DRAFT', $this->get($this->formUrl($request) . '/csv')->getContent());
 
-        // PR No. set by Finance/Admin: the title and the form use it.
-        $this->actingAs($this->finance)->patchJson("/api/purchase-requests/{$request->id}/numbers", ['pr_no' => '2026-11-001', 'pr_date' => '2026-11-20'])->assertOk();
+        $this->attachQuotation($request);
+        $this->startRouting($request)->assertCreated();
+        $this->assertFalse($this->getJson($this->formUrl($request))->json('draft'));
+
+        // PR No. entered by the Research Assistant: the title and the form use it.
+        $this->patchJson("/api/purchase-requests/{$request->id}/numbers", ['pr_no' => '2026-11-001', 'pr_date' => '2026-11-20'])->assertOk();
         $doc = $this->getJson($this->formUrl($request))->json();
         $this->assertSame('PR - WF-001 - 2026-11-001', $doc['title']);
         $this->assertSame(['2026-11-001', 'November 20, 2026'], [$doc['numbers'][0]['value'], $doc['numbers'][0]['date']]);

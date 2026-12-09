@@ -34,8 +34,8 @@ class FinanceService
 
     public const TYPES = ['expense', 'payroll'];
     public const TABS = ['waiting', 'verified', 'rejected'];
-
-    public const PAID_IN_BATCH = 'You are paid in this batch. Another verifier is needed.';
+    /** Types the verification queue lists. */
+    public const QUEUE_TYPES = ['expense'];
 
     private const MODEL = ['expense' => Expense::class, 'payroll' => PayrollBatch::class];
     private const AUDIT_MODEL = ['expense' => 'Expense', 'payroll' => 'PayrollBatch'];
@@ -55,7 +55,13 @@ class FinanceService
 
     public function count(Project $project, User $user, string $tab, ?string $type = null): int
     {
-        return array_sum(array_map(fn ($t) => $this->query($project, $user, $t, $tab)->count(), $type ? [$type] : self::TYPES));
+        return array_sum(array_map(fn ($t) => $this->query($project, $user, $t, $tab)->count(), $this->queueTypes($type)));
+    }
+
+    /** Only expenses are verified; payroll is routed and paid by check (read only on the Payroll list). */
+    private function queueTypes(?string $type): array
+    {
+        return array_values(array_intersect($type ? [$type] : self::TYPES, self::QUEUE_TYPES));
     }
 
     public function badges(Project $project, User $user): array
@@ -71,7 +77,7 @@ class FinanceService
             $counts[$name] = $this->count($project, $user, $name, $type);
         }
 
-        $items = collect($type ? [$type] : self::TYPES)
+        $items = collect($this->queueTypes($type))
             ->flatMap(fn ($t) => $this->query($project, $user, $t, $tab)->get()->map(fn ($record) => $this->item($t, $record, $user)))
             ->values();
 
@@ -341,42 +347,28 @@ class FinanceService
     {
         $batch->loadMissing(['rows', 'plReviewedBy', 'verifiedBy', 'preparedBy', 'submittedBy']);
         $rows = $batch->rows;
-        $endorsed = $batch->workflow_status === 'endorsed';
-        $canVerify = $this->payroll->canVerify($batch, $user);
-        $blocked = null;
-        if ($endorsed && ! $canVerify) {
-            if ($batch->pendingEscalation() !== null || $this->payroll->isVerificationBlocked($batch)) {
-                $blocked = $this->payroll->waitingText($batch, $user);
-            } elseif (in_array((int) $user->id, $batch->paidUserIds(), true)) {
-                $blocked = self::PAID_IN_BATCH;
-            } elseif (in_array((int) $user->id, $batch->makerIds(), true)) {
-                $blocked = 'You prepared this payroll; another Finance/Admin must verify it.';
-            } elseif ((int) $batch->pl_reviewed_by === (int) $user->id) {
-                $blocked = 'You approved this payroll; another person must verify it.';
-            } else {
-                $blocked = $this->payroll->waitingText($batch, $user);
-            }
-        }
         $preparer = $batch->submittedBy ?? $batch->preparedBy;
 
         return [
             'reference' => $batch->reference(),
             'title' => 'Payroll ' . $batch->monthLabel(),
             'month' => $batch->monthKey(),
-            'details' => $rows->count() . ' ' . ($rows->count() === 1 ? 'person' : 'people') . ' · net ₱' . number_format((float) $rows->sum('net_pay'), 2),
+            'details' => $rows->count() . ' ' . ($rows->count() === 1 ? 'person' : 'people') . ' · gross ₱' . number_format((float) $rows->sum('gross_pay'), 2),
             'category' => 'PS',
             'amount' => round((float) $rows->sum('gross_pay'), 2),
             'workflow_label' => PayrollService::LABELS[$batch->workflow_status] ?? $batch->workflow_status,
             'next_step' => match ($batch->workflow_status) {
-                'draft' => 'Being prepared',
-                'returned' => 'Returned to the preparer',
+                'draft', 'returned' => 'Being prepared',
                 'verified' => 'Verified (counted in spent)',
-                default => $this->payroll->waitingText($batch, $user),
+                'paid' => 'Paid by check' . ($batch->check_no ? ' no. ' . $batch->check_no : '') . ' (counted in spent)',
+                'cancelled' => 'Cancelled' . ($batch->cancel_reason ? ': “' . $batch->cancel_reason . '”' : ''),
+                default => $this->payroll->waitingText($batch),
             },
             'submitted_by' => ['id' => $preparer?->id, 'name' => $preparer?->name],
             'approval_note' => null,
-            'can_verify' => $canVerify,
-            'blocked_text' => $blocked,
+            // Read only: payroll is routed and paid by check, not verified.
+            'can_verify' => false,
+            'blocked_text' => null,
             // Verified payroll is spent, charged to each person's PS line item.
             'counts_as_spent' => true,
             'can_edit' => false,
@@ -385,7 +377,8 @@ class FinanceService
                 ['label' => 'Pay period', 'value' => $batch->monthLabel()],
                 ['label' => 'People', 'value' => (string) $rows->count()],
                 ['label' => 'Gross pay', 'value' => round((float) $rows->sum('gross_pay'), 2), 'kind' => 'money'],
-                ['label' => 'Net pay', 'value' => round((float) $rows->sum('net_pay'), 2), 'kind' => 'money'],
+                ['label' => 'Check no.', 'value' => $batch->check_no],
+                ['label' => 'Date issued', 'value' => $batch->date_issued?->toDateString(), 'kind' => 'date'],
                 ['label' => 'Approved by', 'value' => $batch->plReviewedBy?->name],
                 ['label' => 'Verified by', 'value' => $batch->workflow_status === 'verified' ? $batch->verifiedBy?->name : null],
             ],

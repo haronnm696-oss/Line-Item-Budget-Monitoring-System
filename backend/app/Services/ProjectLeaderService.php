@@ -31,6 +31,8 @@ use Illuminate\Support\Collection;
 class ProjectLeaderService
 {
     public const TYPES = ['expense', 'payroll', 'purchase_request'];
+    /** Types the review queue and its badge list (the others are opened read-only with show()). */
+    public const QUEUE_TYPES = ['expense'];
     public const TABS = ['waiting', 'returned', 'approved'];
     public const PER_PAGE = 25;
 
@@ -71,7 +73,8 @@ class ProjectLeaderService
      */
     public function queue(Project $project, User $user, string $tab = 'waiting', ?string $type = null): array
     {
-        $types = $type ? [$type] : self::TYPES;
+        // Only expenses are reviewed; purchase requests and payroll are routed (view only).
+        $types = array_values(array_intersect($type ? [$type] : self::TYPES, self::QUEUE_TYPES));
         $counts = [];
         foreach (self::TABS as $name) {
             $counts[$name] = array_sum(array_map(fn ($t) => $this->query($project, $user, $t, $name)->count(), $types));
@@ -100,7 +103,7 @@ class ProjectLeaderService
     public function badges(Project $project, User $user): array
     {
         return [
-            'submissions' => array_sum(array_map(fn ($t) => $this->query($project, $user, $t, 'waiting')->count(), self::TYPES)),
+            'submissions' => array_sum(array_map(fn ($t) => $this->query($project, $user, $t, 'waiting')->count(), self::QUEUE_TYPES)),
             'requests' => $this->unseenDecisions($project, $user)->count(),
         ];
     }
@@ -235,11 +238,10 @@ class ProjectLeaderService
     {
         $batch->loadMissing(['submittedBy', 'preparedBy', 'verifiedBy', 'rows']);
         $rows = $batch->rows;
-        $canApprove = $this->payroll->canApprove($batch, $user);
 
         return [
             'title' => 'Payroll ' . $batch->monthLabel(),
-            'details' => $rows->count() . ' ' . ($rows->count() === 1 ? 'person' : 'people') . ' · net ₱' . number_format((float) $rows->sum('net_pay'), 2),
+            'details' => $rows->count() . ' ' . ($rows->count() === 1 ? 'person' : 'people') . ' · gross ₱' . number_format((float) $rows->sum('gross_pay'), 2),
             'line_item' => null,
             'category' => 'PS',
             'month' => $batch->monthKey(),
@@ -250,11 +252,13 @@ class ProjectLeaderService
                 ['label' => 'Pay period', 'value' => $batch->monthLabel()],
                 ['label' => 'People', 'value' => (string) $rows->count()],
                 ['label' => 'Gross pay', 'value' => round((float) $rows->sum('gross_pay'), 2), 'kind' => 'money'],
-                ['label' => 'Net pay', 'value' => round((float) $rows->sum('net_pay'), 2), 'kind' => 'money'],
+                ['label' => 'Check no.', 'value' => $batch->check_no],
+                ['label' => 'Date issued', 'value' => $batch->date_issued?->toDateString(), 'kind' => 'date'],
                 ['label' => 'Verified by', 'value' => $batch->verifiedBy?->name],
             ],
-            'can_review' => $canApprove,
-            'waiting_text' => $canApprove ? null : $this->payroll->waitingText($batch, $user),
+            // View only: payroll is routed and paid by check (no approval).
+            'can_review' => false,
+            'waiting_text' => $this->payroll->waitingText($batch),
             'can_edit' => false,
             'edit' => null,
         ];
@@ -263,7 +267,6 @@ class ProjectLeaderService
     private function purchaseRequestItem(PurchaseRequest $request, User $user, callable $person): array
     {
         $request->loadMissing(['libCategory', 'requestedBy', 'expenses', 'items.libCategory']);
-        $mine = (int) $request->requested_by === (int) $user->id;
         $items = PurchaseRequestItems::rows($request);
         $count = count($items);
         $types = collect($items)->pluck('line_item_type')->filter()->unique()->values();
@@ -289,12 +292,12 @@ class ProjectLeaderService
             ], PurchaseRequestItems::numberFields($request), [
                 ['label' => 'Cancel reason', 'value' => $request->cancel_reason],
             ]),
-            'can_review' => $request->workflow_status === 'submitted' && ! $mine,
-            'waiting_text' => $request->workflow_status === 'submitted' && $mine ? 'You made this request, so it skips your approval.' : null,
-            // Approved or partly fulfilled (open items left): the Project Leader
-            // may cancel it with a reason (PurchaseRequestService::cancel rules).
-            'can_cancel' => $request->workflow_status === PurchaseRequest::OPEN_APPROVED
-                && $request->project && $user->hasRoleOn($request->project, 'project-leader'),
+            // View only: a purchase request is routed and paid by check (no approval).
+            'can_review' => false,
+            'waiting_text' => $request->workflow_status === PurchaseRequest::ROUTING
+                ? ($request->current_office ? 'In routing: at ' . \App\Models\RoutingStep::officeLabel($request->current_office) : 'In routing')
+                : null,
+            'can_cancel' => false,
             'can_edit' => false,
             'edit' => null,
         ];
@@ -503,8 +506,10 @@ class ProjectLeaderService
         $people ??= $this->trailPeople((int) ($expenses->first()?->project_id ?? 0), $expenses, collect());
 
         return $expenses->map(fn (Expense $expense) => [
-            'kind' => 'expense',
+            // An expense a payroll check created is shown as payroll (its batch's files).
+            'kind' => $expense->source === Expense::SOURCE_PAYROLL ? 'payroll' : 'expense',
             'id' => $expense->id,
+            'batch_id' => $expense->payroll_batch_id,
             'date' => $expense->expense_date?->toDateString(),
             'description' => $expense->description,
             'payee' => $expense->payee,

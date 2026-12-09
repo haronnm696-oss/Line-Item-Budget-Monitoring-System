@@ -44,12 +44,15 @@ class ResearchAssistantService
         'purchase_request' => 'Purchase request',
     ];
 
+    // Purchase requests and payroll: "waiting" = in routing; "completed" =
+    // paid by check (or older verified / fulfilled) or cancelled. Returned and
+    // approved hold only older records (converted to draft / routing).
     private const STAGES = [
         'drafts' => ['expense' => ['draft'], 'payroll' => ['draft'], 'purchase_request' => ['draft']],
-        'waiting' => ['expense' => ['submitted'], 'payroll' => ['submitted'], 'purchase_request' => ['submitted']],
+        'waiting' => ['expense' => ['submitted'], 'payroll' => ['submitted', 'routing'], 'purchase_request' => ['submitted', 'routing']],
         'returned' => ['expense' => ['returned'], 'payroll' => ['returned'], 'purchase_request' => ['returned']],
         'approved' => ['expense' => ['endorsed'], 'payroll' => ['endorsed'], 'purchase_request' => ['endorsed']],
-        'completed' => ['expense' => ['verified'], 'payroll' => ['verified'], 'purchase_request' => ['fulfilled', 'cancelled']],
+        'completed' => ['expense' => ['verified'], 'payroll' => ['verified', 'paid', 'cancelled'], 'purchase_request' => ['fulfilled', 'cancelled', 'paid']],
     ];
 
     private const AUDIT_MODEL = [
@@ -250,7 +253,8 @@ class ResearchAssistantService
             'title' => $this->title($type, $record),
             'workflow_status' => $status,
             'tab' => collect(self::STAGES)->search(fn ($stages) => in_array($status, $stages[$type], true)) ?: null,
-            'return_reason' => $status === 'returned' ? $record->return_reason : null,
+            // Returned, or (purchase request / payroll) sent back to draft by an office.
+            'return_reason' => $status === 'returned' || ($type !== 'expense' && $status === 'draft') ? $record->return_reason : null,
             'returned_by' => $person($returnedBy),
             'submitted_at' => $record->submitted_at?->toIso8601String(),
             'updated_at' => $record->updated_at?->toIso8601String(),
@@ -334,36 +338,38 @@ class ResearchAssistantService
         $rows = $batch->rows;
         $people = $rows->count() . ' ' . ($rows->count() === 1 ? 'person' : 'people');
         $mine = in_array((int) $user->id, [(int) $batch->prepared_by, (int) $batch->submitted_by], true);
+        $routing = $this->routing($batch, $user, $mine);
 
         return [
-            'details' => $people . ' · net ₱' . number_format((float) $rows->sum('net_pay'), 2),
+            'details' => $people . ' · gross ₱' . number_format((float) $rows->sum('gross_pay'), 2),
             'line_item' => null,
             'month' => $batch->monthKey(),
             'amount' => round((float) $rows->sum('gross_pay'), 2),
             'workflow_label' => PayrollService::LABELS[$batch->workflow_status] ?? $batch->workflow_status,
             'next_step' => match ($batch->workflow_status) {
-                'draft' => $documents->where('document_type', 'payroll_file')->isEmpty() ? 'Upload the payroll file, then submit' : 'Submit when ready',
-                'returned' => 'Correct it and submit again',
+                'draft' => $rows->isEmpty() ? 'Prepare the rows, then record the first office (OVCRED)' : 'Record the first office when you hand it to OVCRED',
+                'routing' => $this->routingNextStep($routing['routing']),
+                'paid' => 'Paid by check no. ' . $batch->check_no . ' (counted in spent)',
+                'cancelled' => 'Cancelled' . ($batch->cancel_reason ? ': “' . $batch->cancel_reason . '”' : ''),
+                'returned' => 'Correct it, then route it',
                 'verified' => 'Verified (counted in spent)',
-                default => $this->payroll->waitingText($batch, $user),
+                default => null,
             },
-            'escalated' => $batch->pendingEscalation() !== null,
             'submitted_by' => ['id' => $batch->submitted_by ?? $batch->prepared_by, 'name' => optional(User::find($batch->submitted_by ?? $batch->prepared_by))->name],
             'fields' => [
                 ['label' => 'Pay period', 'value' => $batch->monthLabel()],
                 ['label' => 'People', 'value' => (string) $rows->count()],
                 ['label' => 'Gross pay', 'value' => round((float) $rows->sum('gross_pay'), 2), 'kind' => 'money'],
-                ['label' => 'Net pay', 'value' => round((float) $rows->sum('net_pay'), 2), 'kind' => 'money'],
-                ['label' => 'Project Leader', 'value' => $batch->plReviewedBy?->name],
-                ['label' => 'Verified by', 'value' => $batch->workflow_status === 'verified' ? $batch->verifiedBy?->name : null],
+                ['label' => 'Check no.', 'value' => $batch->check_no],
+                ['label' => 'Date issued', 'value' => $batch->date_issued?->toDateString(), 'kind' => 'date'],
+                ['label' => 'Cancel reason', 'value' => $batch->cancel_reason],
             ],
             'can_edit' => $mine && $batch->isEditable(),
             'can_delete' => false,
-            'can_submit' => $mine && $batch->isEditable() && $rows->isNotEmpty(),
-            'can_cancel' => false,
+            'can_submit' => false,
             'can_attach_receipt' => false,
             'edit' => null,
-        ];
+        ] + $routing;
     }
 
     private function purchaseRequestItem(PurchaseRequest $request, User $user, Collection $documents): array
@@ -376,7 +382,7 @@ class ResearchAssistantService
         $count = count($items);
         $lineSummary = PurchaseRequestItems::lineSummary($request);
         $linked = $request->expenses->map(fn ($expense) => ($expense->reference_no ?: 'EXP-' . $expense->id) . ' · ' . $expense->description)->implode('; ');
-        $open = $request->workflow_status === PurchaseRequest::OPEN_APPROVED;
+        $routing = $this->routing($request, $user, $mine);
 
         return [
             'details' => trim(implode(' · ', array_filter([$lineSummary, $count . ' ' . ($count === 1 ? 'item' : 'items')]))),
@@ -387,12 +393,11 @@ class ResearchAssistantService
             'workflow_label' => PurchaseRequestService::label($request),
             'fulfilment' => $request->fulfilment(),
             'next_step' => match ($request->workflow_status) {
-                'draft' => $supporting > 0 ? 'Submit when ready' : 'Attach a quotation or invoice, then submit',
-                'submitted' => 'Waiting for the Project Leader',
-                'endorsed' => collect($items)->contains('status', '!=', 'open')
-                    ? 'Partly fulfilled. Record an expense for the open items and tick them'
-                    : 'Approved. Record the expense and tick the items it pays',
-                'returned' => 'Correct it and submit again',
+                'draft' => $supporting > 0 ? 'Record the first office when you hand it to the Office of the President' : 'Attach a quotation, then route it',
+                'routing' => $this->routingNextStep($routing['routing']),
+                'paid' => 'Paid by check no. ' . $request->check_no . ' (counted in spent)',
+                'endorsed' => 'Approved (before routing). Record the expense and tick the items it pays',
+                'returned' => 'Correct it, then route it',
                 'fulfilled' => collect($items)->every(fn ($item) => $item['status'] === 'paid')
                     ? 'Fulfilled: every item is paid'
                     : 'Every item has an expense; waiting for Finance/Admin to verify them',
@@ -406,14 +411,19 @@ class ResearchAssistantService
                 ['label' => 'Total', 'value' => round((float) $request->estimated_amount, 2), 'kind' => 'money'],
                 ['label' => 'Supplier / payee', 'value' => $request->supplier],
             ], PurchaseRequestItems::numberFields($request), [
-                ['label' => 'Project Leader', 'value' => $request->plReviewedBy?->name],
-                ['label' => $request->expenses->count() > 1 ? 'Linked expenses' : 'Linked expense', 'value' => $linked ?: null],
+                ['label' => 'Check no.', 'value' => $request->check_no],
+                ['label' => 'Date issued', 'value' => $request->date_issued?->toDateString(), 'kind' => 'date'],
+                ['label' => $request->expenses->count() > 1 ? 'Expenses' : 'Expense', 'value' => $linked ?: null],
                 ['label' => 'Cancel reason', 'value' => $request->cancel_reason],
             ]),
             'can_edit' => $mine && $editable,
             'can_delete' => $mine && $request->workflow_status === 'draft',
-            'can_submit' => $mine && $editable && $supporting > 0,
-            'can_cancel' => $mine && $open,
+            'can_submit' => false,
+            'can_upload' => $mine && $editable,
+            'can_set_numbers' => $mine && ! in_array($request->workflow_status, ['cancelled'], true),
+            'numbers' => collect(PurchaseRequest::NUMBER_FIELDS)
+                ->mapWithKeys(fn ($field) => [$field => $request->{$field} instanceof \DateTimeInterface ? $request->{$field}->format('Y-m-d') : $request->{$field}])
+                ->all(),
             'can_attach_receipt' => false,
             'edit' => $mine ? [
                 'funding_source' => $request->funding_source ?: 'funder',
@@ -421,7 +431,50 @@ class ResearchAssistantService
                 'supplier' => $request->supplier,
                 'items' => array_map(fn ($item) => array_intersect_key($item, array_flip(['lib_category_id', 'quantity', 'unit', 'description', 'unit_cost'])), $items),
             ] : null,
+        ] + $routing;
+    }
+
+    /**
+     * The routing of a purchase request or payroll batch (summary from
+     * DisbursementRoutingService) and what this Research Assistant may do:
+     *   can_route         record the next office (draft or in routing, not at the Cashier yet)
+     *   can_issue_check   enter the check (at the Cashier)
+     *   can_back_to_draft an office sent it back (in routing, remarks)
+     *   can_undo_step     take back the last office recorded (not the first)
+     *   can_cancel        the maker only, draft or in routing, reason
+     * The server checks every rule again; these only decide the buttons.
+     */
+    private function routing($record, User $user, bool $mine): array
+    {
+        $summary = app(DisbursementRoutingService::class)->summary($record);
+        $status = $record->workflow_status;
+        $assistant = $record->project && $user->hasRoleOn($record->project, 'research-assistant');
+        $atCashier = $record->current_office === \App\Models\RoutingStep::CASHIER;
+        // Starting the routing is new spending: not once the project is closing.
+        $open = $status === 'routing' || ($record->project && ! in_array($record->project->lifecycleStatus(), \App\Models\Project::NO_SPENDING_STATUSES, true));
+
+        return [
+            'routing' => $summary,
+            'can_route' => $assistant && $open && in_array($status, ['draft', 'routing'], true) && $summary['next_office'] !== null && ! $atCashier,
+            'can_issue_check' => $assistant && $status === 'routing' && $atCashier,
+            'can_back_to_draft' => $assistant && $status === 'routing',
+            'can_undo_step' => $assistant && $status === 'routing' && count($summary['steps']) > 1,
+            'can_cancel' => $mine && $assistant && in_array($status, ['draft', 'routing'], true),
         ];
+    }
+
+    /** "At the Budget Office since 2026-11-03. Record when Accounting receives it." */
+    private function routingNextStep(array $summary): string
+    {
+        $last = end($summary['steps']) ?: null;
+        $at = $summary['current_office_label']
+            ? 'At ' . $summary['current_office_label'] . ($last ? ' since ' . $last['received_at'] : '') . '.'
+            : 'In routing.';
+        if ($summary['current_office'] === \App\Models\RoutingStep::CASHIER) {
+            return $at . ' Enter the check number and date issued when the Cashier issues it.';
+        }
+
+        return $at . ($summary['next_office_label'] ? ' Record when ' . $summary['next_office_label'] . ' receives it.' : '');
     }
 
     private function reference(string $type, $record): string

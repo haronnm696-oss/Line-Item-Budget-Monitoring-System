@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { nextStep } from '../../lib/submitMessage';
 import FileField from '../FileField';
 import { FieldError, FormLabel, RequiredNote } from '../FormField';
 import ErrorSummary from '../ErrorSummary';
@@ -15,10 +14,10 @@ import { peso } from '../money';
 import MoneyInput from '../MoneyInput';
 import { NoReleaseHint } from '../ReleasedFunds';
 import { noFundsReleased } from '../../lib/releasedFunds';
-import { expenseLineItems } from '../../lib/expenseForm';
-import { COUNTERPART, FUNDER, effectiveSource, hasCounterpart, sourceAvailable, sourceName } from '../../lib/fundingSource';
+import { COUNTERPART, FUNDER, effectiveSource, hasCounterpart, sourceName } from '../../lib/fundingSource';
+import { forNewRequest, newRequestHint } from '../../lib/routing';
 import {
-  UNITS, emptyItem, itemCost, itemErrors, itemsPayload, itemsToForm, itemsTotal, totalsByLine,
+  UNITS, emptyItem, itemCost, itemErrors, itemsPayload, itemsToForm, itemsTotal, purchaseRequestLineItems, totalsByLine,
 } from '../../lib/purchaseRequestItems';
 
 const SUPPORTING = ['quotation', 'invoice'];
@@ -57,21 +56,27 @@ function payload(form, before = null) {
  * Create a purchase request, or edit a draft / returned one (`request` with
  * `edit` values), as MSU's Purchase Request form: purpose, supplier, funding
  * source and one or more items, each charged to its own line item
- * (honoraria lines are paid through Payroll and not offered). Estimated
+ * (MOOE only: Personal Services are paid through Payroll). Estimated
  * cost = quantity x unit cost, read-only; the total shows live. Save as
- * draft, or save + attach + submit in one click. Submitting needs a
- * quotation or invoice (the server checks it and each line item's balance
- * too). If a step fails, "Try again" resumes from that step; a new draft is
- * kept unless "Discard draft" is chosen.
+ * draft, or save + attach the quotation ready for routing. Nothing is
+ * submitted for review: the Research Assistant prints it and records each
+ * office (routing needs a quotation or invoice; the server checks it and
+ * each line item's balance when routing starts). Each line item shows what
+ * a new request may still use: what is available less what is in routing.
+ * If a step fails, "Try again" resumes from that step; a new draft is kept
+ * unless "Discard draft" is chosen.
  */
 export default function PurchaseRequestDialog({ projectId, request = null, onClose, onDone }) {
   const editing = Boolean(request);
   const { user } = useAuth();
   const balancing = useApiData(ENDPOINTS.balancing(projectId));
-  const lineItems = expenseLineItems(balancing.data?.line_items ?? []);
+  // MOOE only: Personal Services go through Payroll (the server refuses PS too).
+  const lineItems = purchaseRequestLineItems(balancing.data?.line_items ?? []);
   const labels = balancing.data?.labels;
-  // Nothing released yet: a draft can be saved, submitting waits for the first release (the server decides).
+  // Nothing released yet: a draft can be saved, routing waits for the first release (the server decides).
   const noRelease = noFundsReleased(balancing.data?.releases);
+  // What a new request may use on a line item: available less what is in routing.
+  const forNew = (line) => forNewRequest(line, effectiveSource(line, form.funding_source));
   const [form, setForm] = useState(editing ? toForm(request.edit) : toForm(null));
   const [file, setFile] = useState(null);
   const [fileType, setFileType] = useState('quotation');
@@ -106,9 +111,9 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
   const byLine = totalsByLine(form.items);
   const chosenLines = lineItems.filter((item) => byLine[String(item.id)] !== undefined);
   const fundedByShown = chosenLines.some((item) => hasCounterpart(item));
-  // Line items whose items add up to more than is available (the server checks too).
+  // Line items whose items add up to more than a new request may use (the server checks too).
   const overBudget = chosenLines
-    .map((item) => ({ item, amount: byLine[String(item.id)], available: sourceAvailable(item, effectiveSource(item, form.funding_source)) }))
+    .map((item) => ({ item, amount: byLine[String(item.id)], ...forNew(item) }))
     .filter((row) => row.amount > row.available);
 
   const itemValues = Object.fromEntries(form.items.flatMap((item, index) => Object.entries(item).map(([key, value]) => [`items.${index}.${key}`, value])));
@@ -135,7 +140,7 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
       for (const [key, message] of Object.entries(rowErrors)) next[`items.${index}.${key}`] = message;
     });
     const hasSupporting = (file && SUPPORTING.includes(fileType)) || (saved?.uploaded && SUPPORTING.includes(fileType)) || keptSupporting.length > 0;
-    if (submitting && !hasSupporting) next.file = 'Attach a quotation or invoice before submitting.';
+    if (submitting && !hasSupporting) next.file = 'Attach a quotation or invoice before routing.';
     return next;
   }
 
@@ -172,8 +177,8 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
         onDone?.(editing ? `Saved your changes to ${what}.` : `Saved ${what} as a draft.`);
         return;
       }
-      const data = await apiWrite('post', ENDPOINTS.purchaseRequestStep(step.id, 'submit'));
-      onDone?.(`${editing && request.workflow_status === 'returned' ? 'Resubmitted' : 'Submitted'} ${what}. ${nextStep(data?.message)}`);
+      // Nothing is submitted: the form is printed and carried to the offices.
+      onDone?.(`Saved ${what}, ready for routing. Print it, then open it and record the first office when you hand it over.`);
     } catch (error) {
       const message = errorText(error, 'Could not save. Please try again.');
       problems.fail(fieldErrors(error), !editing && step
@@ -210,13 +215,13 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
         aria-modal="true"
         aria-labelledby="ra-pr-title"
         onClick={(event) => event.stopPropagation()}
-        onSubmit={(event) => { event.preventDefault(); if (!noRelease) run(true); }}
+        onSubmit={(event) => { event.preventDefault(); run(true); }}
         noValidate
       >
         <div className="program-modal-head">
           <div>
-            <div className="program-modal-title" id="ra-pr-title">{returned ? 'Edit and resubmit' : editing ? 'Edit purchase request' : 'New purchase request'}</div>
-            <div className="program-card-sub">The Project Leader approves it; then record an expense per line item and link it.</div>
+            <div className="program-modal-title" id="ra-pr-title">{editing ? 'Edit purchase request' : 'New purchase request'}</div>
+            <div className="program-card-sub">Print it and route it: Office of the President, OVCRED, Budget, Accounting, then the Cashier.</div>
           </div>
           <button type="button" className="program-icon-btn" onClick={close} aria-label="Close" disabled={busy}>×</button>
         </div>
@@ -280,9 +285,15 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
                           <select id={id('line')} className="program-select" value={item.lib_category_id} onChange={setItem(index, 'lib_category_id')} disabled={locked || balancing.status !== 'ready'} {...lineA11y}>
                             <option value="">{balancing.status === 'ready' ? 'Choose a line item' : 'Loading…'}</option>
                             {lineItems.map((line) => (
-                              <option key={line.id} value={line.id}>{line.type} · {line.name} — {peso(sourceAvailable(line, effectiveSource(line, form.funding_source)))} available</option>
+                              <option key={line.id} value={line.id}>{line.type} · {line.name} — {peso(forNew(line).available)} available</option>
                             ))}
                           </select>
+                          {(() => {
+                            const chosen = lineItems.find((line) => String(line.id) === String(item.lib_category_id));
+                            if (!chosen) return null;
+                            const room = forNew(chosen);
+                            return <div className="ld-hint">{newRequestHint(room.available, room.inRouting)}</div>;
+                          })()}
                           {e('line', 'lib_category_id')}
                         </div>
                         <div className="program-field full">
@@ -329,9 +340,9 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
                 <output aria-labelledby="ra-pr-total-label" aria-live="polite">{peso(total)}</output>
               </div>
             </div>
-            {overBudget.map(({ item, amount, available }) => (
+            {overBudget.map(({ item, amount, available, inRouting }) => (
               <div key={item.id} className="ld-hint is-risk" role="status">
-                ⚠ Items on {item.name} total {peso(amount)}, more than the {peso(available)} available.
+                ⚠ Items on {item.name} total {peso(amount)}, more than the {peso(available)} a new request can use{inRouting > 0 ? ` (${peso(inRouting)} is in routing)` : ''}.
               </div>
             ))}
             <FieldError id="ra-pr-items" message={errors.items} />
@@ -383,7 +394,7 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
               label="Quotation or invoice"
               required={!(editing && keptSupporting.length > 0)}
               optional={editing && keptSupporting.length > 0}
-              note={editing && keptSupporting.length > 0 ? 'One is already kept.' : 'Needed to submit; a draft can be saved without it.'}
+              note={editing && keptSupporting.length > 0 ? 'One is already kept.' : 'Needed to route it; a draft can be saved without it.'}
               disabled={busy || saved?.uploaded}
               error={errors.file || errors.documents}
               onPreparing={setPreparing}
@@ -406,8 +417,8 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
           <button type="button" className="program-btn" onClick={() => run(false)} disabled={busy || preparing || (editing && documents === null)}>
             {editing ? 'Save changes' : saved ? 'Save draft' : 'Save as draft'}
           </button>
-          <button type="submit" className="program-btn primary" disabled={busy || preparing || noRelease || (editing && documents === null)}>
-            {busy ? 'Saving…' : retrying ? 'Try again' : returned ? 'Resubmit' : 'Save, attach and submit'}
+          <button type="submit" className="program-btn primary" disabled={busy || preparing || (editing && documents === null)}>
+            {busy ? 'Saving…' : retrying ? 'Try again' : 'Save, ready for routing'}
           </button>
         </div>
         <NoReleaseHint show={noRelease} />

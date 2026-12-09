@@ -14,11 +14,12 @@ import { peso } from '../../components/money';
 import PersonnelSection from '../../components/personnel/PersonnelSection';
 
 /**
- * Payroll (Finance/Admin): every pay-period batch of the project with its
- * stage and next step; a batch opens in the side panel. Verifying happens
- * from the Verification queue (the panel's buttons are the same). The
- * Personnel section (read-only; the Program Leader keeps it) shows who is
- * paid and their honorarium.
+ * Payroll (Finance/Admin, read-only): every pay-period batch of the project
+ * with its stage and next step; a batch opens in the side panel. The
+ * Research Assistant routes it through the offices and enters the Cashier's
+ * check, which records the verified expenses: Finance/Admin never verifies
+ * or returns payroll. The Personnel section (read-only; the Program Leader
+ * keeps it) shows who is paid and their honorarium.
  */
 export default function FinancePayroll() {
   const picker = useAssignedProject({ role: 'finance-admin' });
@@ -54,7 +55,7 @@ export default function FinancePayroll() {
                 <thead>
                   <tr>
                     <th scope="col">Pay period</th>
-                    <th scope="col">People and net pay</th>
+                    <th scope="col">People</th>
                     <th scope="col" className="num">Gross</th>
                     <th scope="col">Status and next step</th>
                   </tr>
@@ -72,7 +73,7 @@ export default function FinancePayroll() {
                         <StagePill status={batch.workflow_status} />
                         {batch.blocked_text
                           ? <div className="ra-next fin-blocked">⊘ {batch.blocked_text}</div>
-                          : !batch.can_verify && batch.next_step && <div className="ra-next">{batch.next_step}</div>}
+                          : batch.next_step && <div className="ra-next">{batch.next_step}</div>}
                       </td>
                     </tr>
                   ))}

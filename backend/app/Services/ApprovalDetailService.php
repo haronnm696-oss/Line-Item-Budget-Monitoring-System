@@ -104,6 +104,10 @@ class ApprovalDetailService
         if ((int) $approval->requested_by === (int) $viewer->id) {
             return [false, 'You cannot approve a request you created.'];
         }
+        // Payroll is no longer approved: it is routed and paid by check.
+        if (PayrollService::isEscalation($approval)) {
+            return [false, ProgramDashboardService::PAYROLL_CLOSED];
+        }
 
         return [true, null];
     }

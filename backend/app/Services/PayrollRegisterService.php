@@ -9,9 +9,9 @@ use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 
 /**
- * Payroll register for reports: VERIFIED payroll batches only (the same
- * rule as verification). Draft, waiting (submitted / endorsed) and returned
- * batches never appear. One block per pay period, one row per person with
+ * Payroll register for reports: VERIFIED payroll batches, and PAID ones
+ * (check issued after document routing). Draft, in routing, waiting
+ * (submitted / endorsed) and returned batches never appear. One block per pay period, one row per person with
  * the computation "(8,800 x 3 months) = 26,400.00", plus period and overall
  * totals. Project honoraria have no deductions and no allowances: net =
  * gross. Batches verified before that rule stay as recorded; when any of
@@ -35,8 +35,9 @@ class PayrollRegisterService
 
         $batches = PayrollBatch::query()
             ->where('project_id', $project->id)
-            ->where('workflow_status', 'verified')
-            ->with(['rows.personnel', 'verifiedBy'])
+            // Paid (check issued, document routing) counts as verified.
+            ->whereIn('workflow_status', ['verified', 'paid'])
+            ->with(['rows.personnel', 'verifiedBy', 'issuedBy'])
             ->orderBy('pay_year')
             ->orderBy('pay_month')
             ->get()
@@ -52,8 +53,9 @@ class PayrollRegisterService
                 'month_label' => $batch->monthLabel(),
                 'months' => $batch->monthCount(),
                 'batch_id' => $batch->id,
-                'verified_at' => $batch->verified_at?->toIso8601String(),
-                'verified_by' => $batch->verifiedBy?->name,
+                // A paid batch: the date the check was issued and who entered it.
+                'verified_at' => ($batch->verified_at ?? $batch->date_issued)?->toIso8601String(),
+                'verified_by' => $batch->verifiedBy?->name ?? $batch->issuedBy?->name,
                 'rows' => $rows,
                 'totals' => $this->totals($rows),
             ];

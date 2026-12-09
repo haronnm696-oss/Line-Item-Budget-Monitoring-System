@@ -32,8 +32,12 @@ class PurchaseRequestFormService
 
     public const COLUMNS = ['Item No.', 'Qty', 'Unit', 'Item Description', 'Estimated Unit Cost', 'Estimated Cost'];
 
-    /** Not approved yet: printed with a DRAFT watermark. A cancelled request was approved first. */
-    public const DRAFT_STAGES = ['draft', 'submitted', 'returned'];
+    /**
+     * Printed with a DRAFT watermark. None any more: the Research Assistant
+     * prints the draft and carries it through the offices (document routing),
+     * so the printed form is the real one. Kept for older callers of `draft`.
+     */
+    public const DRAFT_STAGES = [];
 
     /** Who may print it: the project's Research Assistant, Project Leader, Finance/Admin, or the Program Leader. */
     public const PRINT_ROLES = ['research-assistant', 'project-leader', 'finance-admin'];

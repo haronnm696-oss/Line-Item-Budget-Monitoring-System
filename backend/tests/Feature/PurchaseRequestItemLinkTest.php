@@ -58,8 +58,11 @@ class PurchaseRequestItemLinkTest extends TestCase
             'uploaded_by' => $this->assistant->id, 'document_type' => 'quotation', 'file_name' => 'q.pdf',
             'file_path' => 'documents/purchase-requests/q.pdf', 'disk' => 'local', 'uploaded_at' => now(),
         ]));
-        $this->postJson("/api/purchase-requests/{$id}/submit")->assertOk();
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$id}/endorse")->assertOk();
+        // An older request approved before document routing: its open items can
+        // still be paid by an expense recorded by hand (until manual expenses go).
+        AuditLogger::muted(fn () => $this->request->update([
+            'workflow_status' => 'endorsed', 'submitted_at' => now(), 'pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now(),
+        ]));
         $this->items = $this->request->items()->get()->values();
     }
 
@@ -157,69 +160,13 @@ class PurchaseRequestItemLinkTest extends TestCase
         $this->assertSame(['linked', 'linked', 'open', 'open'], array_column($row['items'], 'status'));
     }
 
-    public function test_cancelling_a_partly_linked_request_releases_only_its_open_items(): void
+    public function test_the_project_leaders_review_panel_is_view_only(): void
     {
-        [$microscope] = $this->items->all();
-        $this->record($this->equipment, 75000, [$microscope->id])->assertCreated();
-
-        $this->actingAs($this->finance)->postJson("/api/purchase-requests/{$this->request->id}/cancel", ['reason' => 'x'])->assertForbidden();
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$this->request->id}/cancel", ['reason' => ''])->assertStatus(422);
-        $this->postJson("/api/purchase-requests/{$this->request->id}/cancel", ['reason' => 'Centrifuge no longer needed.'])
-            ->assertOk()
-            ->assertJsonPath('purchase_request.workflow_status', 'cancelled')
-            ->assertJsonPath('purchase_request.workflow_label', 'Cancelled (partly fulfilled)')
-            ->assertJsonPath('purchase_request.items.0.status', 'linked')
-            ->assertJsonPath('purchase_request.items.1.status', 'open');
-
-        $after = $this->balancing();
-        $this->assertEquals(75000, $after['lines'][$this->equipment->id]['pending']); // the expense only
-        $this->assertEquals(0, $after['lines'][$this->equipment->id]['pending_purchase_requests']);
-        $this->assertEquals(0, $after['lines'][$this->lineItem->id]['pending']);
-        $this->assertEquals(0, $after['lines'][$this->travel->id]['pending']);
-        $this->assertEquals(75000, $after['totals']['pending']);
-
-        // A cancelled request takes no more links; its linked item keeps its expense.
-        $this->record($this->lineItem, 1000, [$this->items[2]->id])->assertStatus(422)->assertJsonValidationErrors(['purchase_request_id']);
-        $this->assertNotNull($microscope->fresh()->expense_id);
-    }
-
-    public function test_the_project_leaders_review_panel_offers_cancel_only_for_approved_or_partly_fulfilled_requests(): void
-    {
-        $panel = fn (PurchaseRequest $request) => $this->actingAs($this->projectLeader)
-            ->getJson("/api/projects/{$this->project->id}/review-queue/purchase_request/{$request->id}")
+        $item = $this->actingAs($this->projectLeader)
+            ->getJson("/api/projects/{$this->project->id}/review-queue/purchase_request/{$this->request->id}")
             ->assertOk()->json('item');
-
-        // Approved, nothing linked.
-        $this->assertTrue($panel($this->request)['can_cancel']);
-
-        // Partly fulfilled.
-        [$microscope] = $this->items->all();
-        $this->record($this->equipment, 75000, [$microscope->id])->assertCreated();
-        $item = $panel($this->request);
-        $this->assertSame('Partly fulfilled', $item['workflow_label']);
-        $this->assertTrue($item['can_cancel']);
-
-        // Not offered before approval.
-        $submitted = AuditLogger::muted(fn () => PurchaseRequest::create([
-            'project_id' => $this->project->id, 'lib_category_id' => $this->lineItem->id, 'requested_by' => $this->assistant->id,
-            'description' => 'Gloves', 'quantity' => 1, 'estimated_amount' => 500, 'workflow_status' => 'submitted', 'submitted_at' => now(),
-        ]));
-        $this->assertFalse($panel($submitted)['can_cancel']);
-
-        // The Project Leader cancels through the same endpoint, with a reason (required).
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$this->request->id}/cancel", ['reason' => ' '])
-            ->assertStatus(422)->assertJsonValidationErrors(['reason']);
-        $this->postJson("/api/purchase-requests/{$this->request->id}/cancel", ['reason' => 'Supplier closed.'])
-            ->assertOk()->assertJsonPath('purchase_request.workflow_label', 'Cancelled (partly fulfilled)');
-        $this->assertFalse($panel($this->request->fresh())['can_cancel']);
-        $this->assertSame('cancelled', AuditTrail::latest('id')->value('action'));
-        $this->assertSame(1, $this->assistant->notifications()->get()->filter(fn ($n) => ($n->data['event'] ?? null) === 'cancelled')->count());
-
-        // A fulfilled request (no open item) is not offered either.
-        $other = $this->approvedSingle();
-        $this->record($this->lineItem, 1000, null, ['purchase_request_id' => $other->id])->assertCreated();
-        $this->assertSame('fulfilled', $other->fresh()->workflow_status);
-        $this->assertFalse($panel($other->fresh())['can_cancel']);
+        $this->assertFalse($item['can_cancel']);
+        $this->assertFalse($item['can_review']);
     }
 
     public function test_a_returned_expense_keeps_its_items_and_deleting_the_draft_frees_them(): void

@@ -193,20 +193,21 @@ class ReleaseOrderAndRecordOwnershipTest extends TestCase
         $this->assertSame('submitted', $expense->fresh()->workflow_status);
     }
 
-    public function test_only_the_maker_edits_or_submits_a_purchase_request(): void
+    public function test_only_the_maker_edits_cancels_or_deletes_a_purchase_request(): void
     {
         $this->releaseFunds();
         $request = $this->draftRequest($this->assistant);
 
-        foreach ([$this->assistant2, $this->finance] as $other) {
-            $this->actingAs($other)
-                ->patchJson("/api/purchase-requests/{$request->id}", ['description' => 'Changed by someone else'])
-                ->assertForbidden()->assertJsonPath('message', 'You can only edit purchase requests you made.');
-            $this->postJson("/api/purchase-requests/{$request->id}/submit")
-                ->assertForbidden()->assertJsonPath('message', 'You can only submit purchase requests you made.');
-            $this->deleteJson("/api/purchase-requests/{$request->id}")
-                ->assertForbidden()->assertJsonPath('message', 'You can only delete purchase requests you made.');
-        }
+        $this->actingAs($this->assistant2)
+            ->patchJson("/api/purchase-requests/{$request->id}", ['description' => 'Changed by someone else'])
+            ->assertForbidden()->assertJsonPath('message', 'You can only edit purchase requests you made.');
+        $this->deleteJson("/api/purchase-requests/{$request->id}")
+            ->assertForbidden()->assertJsonPath('message', 'You can only delete purchase requests you made.');
+        $this->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'x'])->assertForbidden();
+        // Finance/Admin never makes or changes purchase requests.
+        $this->actingAs($this->finance)
+            ->patchJson("/api/purchase-requests/{$request->id}", ['description' => 'Changed by someone else'])->assertForbidden();
+        $this->startRouting($request, $this->finance)->assertForbidden();
         $this->assertSame('draft', $request->fresh()->workflow_status);
         $this->assertSame('Laboratory glassware set', $request->fresh()->description);
 
@@ -219,8 +220,9 @@ class ReleaseOrderAndRecordOwnershipTest extends TestCase
         $this->actingAs($this->assistant)
             ->patchJson("/api/purchase-requests/{$request->id}", ['description' => 'Laboratory glassware (corrected)'])
             ->assertOk();
-        $this->postJson("/api/purchase-requests/{$request->id}/submit")->assertOk();
-        $this->assertSame('submitted', $request->fresh()->workflow_status);
+        AuditLogger::muted(fn () => $request->update(['workflow_status' => 'draft']));
+        $this->startRouting($request->fresh())->assertCreated();
+        $this->assertSame('routing', $request->fresh()->workflow_status);
     }
 
     public function test_the_lists_only_offer_edit_submit_and_delete_to_the_maker(): void

@@ -10,12 +10,15 @@ const STAGE = {
   verified: ['Verified', 'healthy', '✓'],
   fulfilled: ['Fulfilled', 'healthy', '✓'],
   cancelled: ['Cancelled', 'neutral', '⊘'],
+  // Document routing of purchase requests and payroll.
+  routing: ['In routing', 'watch', '◷'],
+  paid: ['Paid (check issued)', 'healthy', '✓'],
 };
 
 /** Purchase request page: the request's own stage names. */
 const PURCHASE_REQUEST_STAGE = {
   ...STAGE,
-  submitted: ['Waiting for Project Leader', 'watch', '◷'],
+  endorsed: ['Approved (before routing)', 'healthy', '✓'],
 };
 
 /**
@@ -62,6 +65,13 @@ export function returnedLine(item) {
   if (!item || item.workflow_status !== 'returned') return null;
   const who = item.returned_by?.name ?? 'Reviewer';
   return item.return_reason ? `${who}: “${item.return_reason}”` : `Returned by ${who}`;
+}
+
+/** “remarks” of a routed draft an office sent back (back to draft), else null. */
+export function sentBackLine(item) {
+  if (!item || item.workflow_status !== 'draft') return null;
+  const remarks = item.routing?.return_reason;
+  return remarks ? `An office sent it back: “${remarks}”` : null;
 }
 
 /**

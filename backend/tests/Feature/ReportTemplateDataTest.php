@@ -53,7 +53,7 @@ class ReportTemplateDataTest extends TestCase
         $this->assertSame('2026-11-05', $pending->first()['date']);
     }
 
-    public function test_ledger_pending_is_empty_when_nothing_waits_and_counts_waiting_payroll_until_verified(): void
+    public function test_ledger_pending_leaves_out_payroll_in_routing_and_a_paid_batch_is_on_the_ledger(): void
     {
         $this->expenseIn('verified', null, true, ['verified_by' => $this->finance->id]);
         $url = "/api/projects/{$this->project->id}";
@@ -72,22 +72,22 @@ class ReportTemplateDataTest extends TestCase
             ->postJson("/api/projects/{$this->project->id}/payroll", ['month' => '2026-11', 'lib_category_id' => $honoraria->id])
             ->assertCreated();
         $batch = PayrollBatch::where('project_id', $this->project->id)->firstOrFail();
-        $this->payrollFileFor($batch, $this->assistant);
 
-        // A draft batch is not waiting for verification yet.
+        // A draft batch, or one in routing, is not committed spending (balancing
+        // shows it as "in routing"), so the ledger lists nothing as waiting.
+        $this->assertSame([], $this->actingAs($this->finance)->getJson($url)->json('ledger_pending'));
+        $this->startRouting($batch)->assertCreated();
         $this->assertSame([], $this->actingAs($this->finance)->getJson($url)->json('ledger_pending'));
 
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-        $pending = $this->actingAs($this->finance)->getJson($url)->json('ledger_pending');
-        $this->assertCount(1, $pending);
-        $this->assertSame(['kind' => 'payroll', 'date' => '2026-11-30', 'type' => 'PS'], array_intersect_key($pending[0], array_flip(['kind', 'date', 'type'])));
-        $this->assertEquals(30000, $pending[0]['amount']);
-
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertOk();
-        $after = $this->getJson($url)->assertOk();
+        // Paid by check: in the ledger as payroll.
+        $this->actingAs($this->assistant);
+        foreach (['BUDGET', 'ACCOUNTING', 'CASHIER'] as $office) {
+            $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => $office, 'received_at' => now()->toDateString()])->assertOk();
+        }
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-5', 'date_issued' => now()->toDateString()])->assertOk();
+        $after = $this->actingAs($this->finance)->getJson($url)->assertOk();
         $this->assertSame([], $after->json('ledger_pending'));
-        $this->assertTrue(collect($after->json('expenses'))->contains(fn ($row) => $row['kind'] === 'payroll' && $row['status'] === 'Verified'));
+        $this->assertTrue(collect($after->json('expenses'))->contains(fn ($row) => $row['kind'] === 'payroll' && $row['status'] === 'Verified' && (float) $row['amount'] === 30000.0));
     }
 
     public function test_signatories_name_the_first_active_finance_admin_and_the_project_leader(): void

@@ -231,8 +231,10 @@ class DashboardService
             ->orderByDesc('id')
             ->get()
             ->map(fn ($expense) => [
-                'kind' => 'expense',
+                // An expense a payroll check created is payroll on the ledger.
+                'kind' => $expense->source === \App\Models\Expense::SOURCE_PAYROLL ? 'payroll' : 'expense',
                 'id' => $expense->id,
+                'batch_id' => $expense->payroll_batch_id,
                 'date' => $expense->expense_date?->toDateString(),
                 'ref' => $expense->reference_no,
                 'desc' => $expense->description,

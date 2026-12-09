@@ -87,8 +87,6 @@ class DisbursementRoutingService
         'verified' => 'Verified',
     ];
 
-    public const DISABLED = 'Document routing is not switched on yet.';
-
     public function __construct(private ProjectFinancialService $financials)
     {
     }
@@ -101,7 +99,6 @@ class DisbursementRoutingService
      */
     public function recordStep(Model $record, string $office, string $receivedAt, ?string $remarks, User $actor): Model
     {
-        $this->requireEnabled();
         $kind = $this->kind($record);
         $project = $record->project;
         $this->requireRole($project, $actor, self::OFFICE_ACTORS[$office] ?? ['research-assistant'], 'Only a Research Assistant of this project can record where a document is.');
@@ -166,7 +163,6 @@ class DisbursementRoutingService
     /** Correct the date (and remarks) of the last step of the current routing. */
     public function correctStep(RoutingStep $step, string $receivedAt, ?string $remarks, User $actor): RoutingStep
     {
-        $this->requireEnabled();
         $record = $this->recordOf($step);
         $this->requireRole($record->project, $actor, self::OFFICE_ACTORS[$step->office] ?? ['research-assistant'], 'Only a Research Assistant of this project can correct a routing step.');
 
@@ -190,7 +186,6 @@ class DisbursementRoutingService
      */
     public function undoStep(RoutingStep $step, User $actor): Model
     {
-        $this->requireEnabled();
         $record = $this->recordOf($step);
         $this->requireRole($record->project, $actor, self::OFFICE_ACTORS[$step->office] ?? ['research-assistant'], 'Only a Research Assistant of this project can take back a routing step.');
 
@@ -217,7 +212,6 @@ class DisbursementRoutingService
      */
     public function returnToDraft(Model $record, string $remarks, User $actor): Model
     {
-        $this->requireEnabled();
         $this->requireRole($record->project, $actor, ['research-assistant'], 'Only a Research Assistant of this project can send a document back to draft.');
         $this->requireState($record, ['routing'], 'sent back to draft');
         $remarks = $this->requireReason($remarks, 'Say why it was sent back (remarks are required).');
@@ -237,7 +231,6 @@ class DisbursementRoutingService
     /** Cancel a draft or a record in routing: only the Research Assistant who made it, with a reason. */
     public function cancel(Model $record, string $reason, User $actor): Model
     {
-        $this->requireEnabled();
         $this->requireRole($record->project, $actor, ['research-assistant'], 'Only the Research Assistant who made it can cancel it.');
         if ((int) $this->makerId($record) !== (int) $actor->id) {
             abort(403, 'Only the Research Assistant who made it can cancel it.');
@@ -268,7 +261,6 @@ class DisbursementRoutingService
      */
     public function issueCheck(Model $record, string $checkNo, string $dateIssued, User $actor): array
     {
-        $this->requireEnabled();
         $kind = $this->kind($record);
         $project = $record->project;
         $this->requireRole($project, $actor, self::ISSUERS, 'Only a Research Assistant of this project can enter the check.');
@@ -278,6 +270,10 @@ class DisbursementRoutingService
             throw ValidationException::withMessages(['check_no' => ['Enter the check number.']]);
         }
         app(ProjectLifecycleService::class)->requireBeforeTermination($project, $dateIssued, 'date_issued');
+        if ($record instanceof PayrollBatch) {
+            // Every month of the batch must be up to the termination month.
+            app(ProjectLifecycleService::class)->requireBeforeTermination($project, $record->periodEnd(), 'period');
+        }
 
         $result = AuditLogger::transaction(function () use ($record, $kind, $project, $checkNo, $dateIssued, $actor) {
             // The project lock first, so two checks cannot both pass the limits.
@@ -353,10 +349,17 @@ class DisbursementRoutingService
         $kind = $this->kind($record);
         $steps = $record->relationLoaded('routingSteps') ? $record->routingSteps : $record->routingSteps()->with('recordedBy')->get();
         $round = (int) $record->routing_round;
-        $current = $record->workflow_status === 'routing' ? $steps->where('round', $round)->values() : collect();
-        $next = $record->workflow_status === 'routing' || $record->workflow_status === 'draft'
-            ? (self::ROUTES[$kind][$current->count()] ?? null)
-            : null;
+        // The steps of the current round: while in routing, once paid (the
+        // check closes the round) and when cancelled (the last round). A draft
+        // has none: its next routing starts a new round. Older rounds are history.
+        $current = in_array($record->workflow_status, ['routing', 'paid', 'cancelled'], true)
+            ? $steps->where('round', $round)->values()
+            : collect();
+        $next = match ($record->workflow_status) {
+            'draft' => self::ROUTES[$kind][0],
+            'routing' => self::ROUTES[$kind][$current->count()] ?? null,
+            default => null,
+        };
         $step = fn (RoutingStep $s) => [
             'id' => $s->id,
             'round' => (int) $s->round,
@@ -461,13 +464,6 @@ class DisbursementRoutingService
 
     // ---------------------------------------------------------------- checks
 
-    private function requireEnabled(): void
-    {
-        if (! config('app.routing_enabled')) {
-            abort(403, self::DISABLED);
-        }
-    }
-
     /** What a record needs before its first office (outside the lock). */
     private function requireReadyToRoute(Model $record): void
     {
@@ -475,9 +471,11 @@ class DisbursementRoutingService
             if (! $record->supportingDocuments()->exists()) {
                 throw ValidationException::withMessages(['documents' => ['Attach a quotation or invoice before routing.']]);
             }
-            $honoraria = ProjectFinancialService::honorariaLineIds((int) $record->project_id);
-            if ($record->lineItems()->contains(fn ($item) => in_array((int) $item->lib_category_id, $honoraria, true))) {
-                throw ValidationException::withMessages(['items' => [ProjectFinancialService::HONORARIA_LINE . ' Choose another line item for those items.']]);
+            // MOOE only: an older draft may still carry a PS item (honoraria or
+            // not); it must be moved to a MOOE line item before routing.
+            $lineIds = $record->lineItems()->pluck('lib_category_id')->map(fn ($id) => (int) $id)->unique()->all();
+            if (LibCategory::query()->whereIn('id', $lineIds)->where('category_type', 'PS')->exists()) {
+                throw ValidationException::withMessages(['items' => [PurchaseRequestService::MOOE_ONLY]]);
             }
             if ($this->amounts($record) === []) {
                 throw ValidationException::withMessages(['items' => ['Add at least one item before routing.']]);
@@ -753,7 +751,9 @@ class DisbursementRoutingService
             'actor' => $actor->name,
             'reason' => null,
             'amount' => $amount,
-            'link' => '/disbursements?project=' . $record->project_id,
+            // The List of disbursements page comes with the Project Leader and
+            // Finance/Admin views; until then, Transactions (both roles have it).
+            'link' => '/transactions?project=' . $record->project_id,
         ]), $actor);
     }
 

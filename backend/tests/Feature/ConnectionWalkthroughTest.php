@@ -199,46 +199,29 @@ class ConnectionWalkthroughTest extends TestCase
             ->assertJsonPath('item.returned_by.id', $this->fin->id);
         $this->assertEquals(array_fill(0, 5, 2500.5), $this->spentEverywhere());
 
-        // ------------------------------------------------ 3. Payroll: RA prepares, PL approves, Finance verifies
+        // ------------------------------------------------ 3. Payroll: RA prepares, routes it through the offices, records the check
         // The Program Leader adds the Special Order personnel on the project page.
         $this->addPersonnel($p, $this->ra, 20000);
         $this->addPersonnel($p, $this->res, 30000);
         $batch = $this->prepareBatch('2026-11');
 
-        [$audit, $notes] = $this->mark();
-        $this->actingAs($this->ra)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-        $this->assertStep($audit, $notes, 'submitted', $this->pl, 'payroll');
-        [$audit, $notes] = $this->mark();
-        $this->actingAs($this->pl)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-        $this->assertStep($audit, $notes, 'endorsed', $this->fin, 'payroll');
-        [$audit, $notes] = $this->mark();
-        $this->actingAs($this->fin)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertOk();
-        $this->assertStep($audit, $notes, 'verified', $this->ra, 'payroll');
-        // Spent = verified expenses and verified payroll: 2,500.50 + 20,000 + 30,000 on every page.
+        [$audit] = $this->mark();
+        $this->routeAndPay($batch, 'CHK-1101');
+        // Started routing, three more offices, the expense the check made, the check: one audit entry each.
+        $this->assertSame($audit + 6, AuditTrail::count());
+        // The Project Leader and Finance/Admin are told twice: routing started, check issued.
+        $this->assertSame(1, $this->countNotes($this->pl, 'payroll', 'routing_started'));
+        $this->assertSame(1, $this->countNotes($this->fin, 'payroll', 'check_issued'));
+        $this->assertSame(0, $this->countNotes($this->ra, 'payroll', 'check_issued'));
+        // Spent = verified expenses and paid payroll: 2,500.50 + 20,000 + 30,000 on every page.
         $this->assertEquals(array_fill(0, 5, 52500.5), $this->spentEverywhere());
 
-        // A batch that pays the Project Leader goes to the Program Leader instead.
+        // A batch that pays the Project Leader follows the same route: no one approves it.
         $this->addPersonnel($p, $this->pl, 45000);
-        $escalated = $this->prepareBatch('2026-12');
-        [$audit, $notes] = $this->mark();
-        $this->actingAs($this->ra)->postJson("/api/payroll-batches/{$escalated->id}/submit")->assertOk()
-            ->assertJsonPath('batch.escalated_step', 'approve');
-        $this->assertSame($audit + 1, AuditTrail::count());
-        // The Program Leader decides (one); the paid Project Leader is told why (one).
-        $this->assertSame($notes + 2, DB::table('notifications')->count());
-        $this->assertSame(1, $this->countNotes($this->prg, 'payroll', 'submitted'));
-        $this->assertSame(1, $this->countNotes($this->pl, 'payroll', 'escalated'));
-        $this->actingAs($this->pl)->postJson("/api/payroll-batches/{$escalated->id}/endorse")->assertForbidden();
-
-        $approval = ApprovalRequest::findOrFail($escalated->fresh()->approval_request_id);
-        $this->assertContains($approval->id, collect($this->actingAs($this->prg)->getJson('/api/program/approvals?status=pending')->json('approvals'))->pluck('id')->all());
-        [$audit, $notes] = $this->mark();
-        $this->postJson("/api/program/approvals/{$approval->id}/decision", ['decision' => 'approved'])->assertOk();
-        $this->assertSame($audit + 1, AuditTrail::count());
-        $this->assertSame('approved', AuditTrail::latest('id')->value('action'));
-        $this->assertSame($notes + 1, DB::table('notifications')->count());
-        $this->assertSame(2, $this->countNotes($this->fin, 'payroll', 'endorsed')); // one per batch
-        $this->actingAs($this->fin)->postJson("/api/payroll-batches/{$escalated->id}/verify")->assertOk()->assertJsonPath('batch.workflow_status', 'verified');
+        $december = $this->prepareBatch('2026-12');
+        $this->routeAndPay($december, 'CHK-1201');
+        $this->assertSame(0, ApprovalRequest::where('type', 'payroll')->count());
+        $this->assertSame('paid', $december->fresh()->workflow_status);
         // + 20,000 + 30,000 + 45,000 (December, including the Project Leader's pay).
         $this->assertEquals(array_fill(0, 5, 147500.5), $this->spentEverywhere());
 
@@ -260,8 +243,8 @@ class ConnectionWalkthroughTest extends TestCase
             ['POST', "/api/expenses/{$expense}/documents", ['document_type' => 'receipt', 'file' => $this->uniqueUpload('r.pdf')]],
             ['POST', "/api/projects/{$p}/payroll", ['month' => '2027-01', 'lib_category_id' => $this->salaries->id]],
             ['POST', "/api/projects/{$p}/payroll/compute", ['month' => '2026-12']],
-            ['POST', "/api/payroll-batches/{$batch->id}/endorse", []],
-            ['POST', "/api/payroll-batches/{$batch->id}/verify", []],
+            ['POST', "/api/payroll-batches/{$batch->id}/routing-steps", ['office' => 'OVCRED', 'received_at' => '2026-11-30']],
+            ['POST', "/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'X', 'date_issued' => '2026-11-30']],
             ['POST', "/api/program/projects/{$p}/personnel", ['user_id' => $this->ra->id]],
             ['POST', "/api/projects/{$p}/purchase-requests", ['lib_category_id' => $this->supplies->id, 'description' => 'x', 'quantity' => 1, 'estimated_amount' => 1]],
             ['POST', "/api/projects/{$p}/budget-requests", ['type' => 'liquidation', 'title' => 'x', 'amount' => 1, 'justification' => 'x']],
@@ -317,15 +300,26 @@ class ConnectionWalkthroughTest extends TestCase
         ])->assertCreated();
     }
 
-    /** RA prepares the month and attaches the payroll file. */
+    /** RA prepares the month (gross pay; no payroll file any more). */
     private function prepareBatch(string $month): PayrollBatch
     {
         $this->actingAs($this->ra)->postJson("/api/projects/{$this->project->id}/payroll", ['month' => $month, 'lib_category_id' => $this->salaries->id])->assertCreated();
         [$year, $m] = array_map('intval', explode('-', $month));
-        $batch = PayrollBatch::where('project_id', $this->project->id)->where('pay_year', $year)->where('pay_month', $m)->firstOrFail();
-        $this->post("/api/payroll-batches/{$batch->id}/documents", ['document_type' => 'payroll_file', 'file' => $this->uniqueUpload("payroll-{$month}.pdf")], ['Accept' => 'application/json'])->assertCreated();
 
-        return $batch;
+        return PayrollBatch::where('project_id', $this->project->id)->where('pay_year', $year)->where('pay_month', $m)->firstOrFail();
+    }
+
+    /** RA records OVCRED, Budget, Accounting and Cashier, then the check. */
+    private function routeAndPay(PayrollBatch $batch, string $checkNo): void
+    {
+        $this->actingAs($this->ra);
+        $day = now()->subDays(4);
+        foreach (['OVCRED', 'BUDGET', 'ACCOUNTING', 'CASHIER'] as $office) {
+            $day = $day->addDay();
+            $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => $office, 'received_at' => $day->toDateString()])->assertSuccessful();
+        }
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => $checkNo, 'date_issued' => now()->toDateString()])
+            ->assertOk()->assertJsonPath('routing.workflow_status', 'paid');
     }
 
     /** Spent as shown to the Project Leader, Research Assistant, Finance, Researcher and Program Leader. */

@@ -8,7 +8,6 @@ use App\Models\LibCategory;
 use App\Models\Payroll;
 use App\Models\PayrollBatch;
 use App\Models\PurchaseRequest;
-use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\ExpenseWorkflowService;
 use App\Services\PayrollService;
@@ -21,12 +20,12 @@ use Tests\TestCase;
  * Part A: a payroll row's honorarium always comes from the Special Order
  * (personnel record); only its PS line item can be edited, and a draft /
  * returned batch whose amounts differ from the Special Order must be
- * recomputed before it is submitted.
+ * recomputed before it is routed.
  *
  * Part B: once a project is terminated, spending submitted before may still
- * be approved / verified when it is dated up to the termination date;
- * returning or rejecting is always allowed. Purchase requests cannot be
- * approved once the project is For closeout or Terminated.
+ * be approved / verified (expenses) or paid by check (payroll) when it is
+ * dated up to the termination; returning or sending back is always allowed.
+ * Nothing starts routing once the project is For closeout or Terminated.
  */
 class PayrollRateAndTerminatedApprovalsTest extends TestCase
 {
@@ -97,25 +96,26 @@ class PayrollRateAndTerminatedApprovalsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('batch.needs_recompute', true)
             ->assertJsonPath('batch.needs_recompute_message', PayrollService::NEEDS_RECOMPUTE_SPECIAL_ORDER);
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")
+        $this->startRouting($batch)
             ->assertStatus(422)->assertJsonPath('errors.rows.0', PayrollService::NEEDS_RECOMPUTE_SPECIAL_ORDER);
         $this->assertSame('draft', $batch->fresh()->workflow_status);
 
-        // Recompute brings it back to the Special Order; then it can be submitted.
-        $this->postJson("/api/projects/{$this->project->id}/payroll/compute", ['month' => '2026-11'])
+        // Recompute brings it back to the Special Order; then it can be routed.
+        $this->actingAs($this->assistant)->postJson("/api/projects/{$this->project->id}/payroll/compute", ['month' => '2026-11'])
             ->assertOk()
             ->assertJsonPath('batch.needs_recompute', false)
             ->assertJsonPath('batch.needs_recompute_message', null);
         $this->assertSame(30000.0, (float) $row->fresh()->gross_pay);
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
+        $this->startRouting($batch->fresh())->assertCreated();
     }
 
-    public function test_a_corrected_special_order_flags_drafts_but_never_submitted_batches(): void
+    public function test_a_corrected_special_order_flags_drafts_but_never_batches_in_routing(): void
     {
         $this->setHonorarium($this->researcher, 30000);
         $draft = $this->createBatch('2026-11');
         $submitted = $this->createBatch('2026-10');
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$submitted->id}/submit")->assertOk();
+        $this->startRouting($submitted)->assertCreated();
+        $this->actingAs($this->assistant);
 
         // The Program Leader corrects the personnel record.
         $this->setHonorarium($this->researcher, 32000);
@@ -193,7 +193,7 @@ class PayrollRateAndTerminatedApprovalsTest extends TestCase
 
     // ------------------------------------------------------------ Part B: payroll after termination
 
-    public function test_payroll_up_to_the_termination_month_can_be_approved_and_later_months_cannot(): void
+    public function test_payroll_up_to_the_termination_month_is_paid_and_later_months_are_not(): void
     {
         $this->setHonorarium($this->researcher, 30000);
         // November is the termination month (terminated Nov 15): still allowed.
@@ -201,93 +201,29 @@ class PayrollRateAndTerminatedApprovalsTest extends TestCase
         $septemberToOctober = $this->createBatch('2026-09', '2026-10');
         $december = $this->createBatch('2026-12');
         foreach ([$november, $septemberToOctober, $december] as $batch) {
-            $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
+            $this->toCashier($batch);
         }
         $this->terminate();
+        $check = fn (PayrollBatch $batch, string $no) => $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => $no, 'date_issued' => self::TERMINATED_ON]);
 
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$november->id}/endorse")->assertOk();
-        $this->postJson("/api/payroll-batches/{$septemberToOctober->id}/endorse")->assertOk();
-        $this->postJson("/api/payroll-batches/{$december->id}/endorse")
-            ->assertStatus(422)->assertJsonPath('errors.period.0', self::AFTER_TERMINATION);
-        $this->assertSame('submitted', $december->fresh()->workflow_status);
-        $this->postJson("/api/payroll-batches/{$december->id}/return", ['reason' => 'Paid after the termination.'])->assertOk();
-        $this->assertSame('returned', $december->fresh()->workflow_status);
+        $check($november, 'CHK-1')->assertOk();
+        $check($septemberToOctober, 'CHK-2')->assertOk();
+        $check($december, 'CHK-3')->assertStatus(422)->assertJsonPath('errors.period.0', self::AFTER_TERMINATION);
+        $this->assertSame('routing', $december->fresh()->workflow_status);
+        // A check dated after the termination is refused too.
+        $this->postJson("/api/payroll-batches/{$december->id}/issue-check", ['check_no' => 'CHK-4', 'date_issued' => '2026-11-16'])
+            ->assertStatus(422)->assertJsonPath('errors.date_issued.0', self::AFTER_TERMINATION);
+        // Sending it back is always allowed.
+        $this->postJson("/api/payroll-batches/{$december->id}/back-to-draft", ['remarks' => 'Paid after the termination.'])->assertOk();
+        $this->assertSame(['paid', 'paid', 'draft'], [$november->fresh()->workflow_status, $septemberToOctober->fresh()->workflow_status, $december->fresh()->workflow_status]);
 
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$november->id}/verify")->assertOk();
-        $this->assertSame('verified', $november->fresh()->workflow_status);
-    }
-
-    public function test_a_payroll_batch_reaching_past_the_termination_month_cannot_be_approved_or_verified(): void
-    {
-        $this->setHonorarium($this->researcher, 30000);
-        // A period whose last month is after the termination month.
-        $lastMonthLate = $this->createBatch('2026-11', '2026-12');
-        $endorsedLate = $this->createBatch('2026-10');
-        foreach ([$lastMonthLate, $endorsedLate] as $batch) {
-            $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-        }
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$endorsedLate->id}/endorse")->assertOk();
-        AuditLogger::muted(fn () => $this->project->update(['status' => 'terminated', 'terminated_at' => '2026-09-30']));
-        $message = 'This project was terminated on Sep 30, 2026; spending dated after that cannot be approved or verified.';
-
-        $this->postJson("/api/payroll-batches/{$lastMonthLate->id}/endorse")
-            ->assertStatus(422)->assertJsonPath('errors.period.0', $message);
-
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$endorsedLate->id}/verify")
-            ->assertStatus(422)->assertJsonPath('errors.period.0', $message);
-        $this->assertSame('endorsed', $endorsedLate->fresh()->workflow_status);
-        $this->postJson("/api/payroll-batches/{$endorsedLate->id}/reject", ['reason' => 'Paid after the termination.'])->assertOk();
-        $this->assertSame('returned', $endorsedLate->fresh()->workflow_status);
-    }
-
-    public function test_an_escalated_payroll_follows_the_same_rule_for_the_program_leader(): void
-    {
-        // The batch pays the Project Leader, so the Program Leader approves it.
-        $this->setHonorarium($this->researcher, 30000);
-        $this->setHonorarium($this->projectLeader, 45000);
-        $november = $this->createBatch('2026-11');
-        $december = $this->createBatch('2026-12');
-        foreach ([$november, $december] as $batch) {
-            $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")
-                ->assertOk()->assertJsonPath('batch.escalated_step', 'approve');
-        }
-        $this->terminate();
-
-        $this->actingAs($this->programLeader)
-            ->postJson("/api/program/approvals/{$december->fresh()->approval_request_id}/decision", ['decision' => 'approved'])
-            ->assertStatus(422)->assertJsonPath('errors.period.0', self::AFTER_TERMINATION);
-        $this->assertSame('submitted', $december->fresh()->workflow_status);
-        $this->assertSame('pending', ApprovalRequest::find($december->fresh()->approval_request_id)->status);
-
-        $this->postJson("/api/program/approvals/{$november->fresh()->approval_request_id}/decision", ['decision' => 'approved'])->assertOk();
-        $this->assertSame('endorsed', $november->fresh()->workflow_status);
-
-        $this->postJson("/api/program/approvals/{$december->fresh()->approval_request_id}/decision", ['decision' => 'rejected', 'remarks' => 'Paid after the termination.'])->assertOk();
-        $this->assertSame('returned', $december->fresh()->workflow_status);
-    }
-
-    public function test_an_escalated_payroll_verify_step_is_refused_after_the_termination_month(): void
-    {
-        // The only Finance/Admin left prepared the batch: the verify step goes to the Program Leader.
-        AuditLogger::muted(fn () => \App\Models\ProjectUser::where('project_id', $this->project->id)->where('user_id', $this->finance2->id)->delete());
-        $this->setHonorarium($this->researcher, 30000);
-        $december = $this->createBatch('2026-12', null, $this->finance);
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$december->id}/submit")->assertOk();
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$december->id}/endorse")
-            ->assertOk()->assertJsonPath('batch.escalated_step', 'verify');
-        $this->terminate();
-
-        $approvalId = $december->fresh()->approval_request_id;
-        $this->actingAs($this->programLeader)->postJson("/api/program/approvals/{$approvalId}/decision", ['decision' => 'approved'])
-            ->assertStatus(422)->assertJsonPath('errors.period.0', self::AFTER_TERMINATION);
-        $this->assertSame('endorsed', $december->fresh()->workflow_status);
-        $this->postJson("/api/program/approvals/{$approvalId}/decision", ['decision' => 'rejected', 'remarks' => 'Paid after the termination.'])->assertOk();
-        $this->assertSame('returned', $december->fresh()->workflow_status);
+        // A terminated project starts no new routing.
+        $this->startRouting($december->fresh())->assertStatus(422)->assertJsonPath('errors.project.0', 'This project is terminated; no new spending can be recorded.');
     }
 
     // ------------------------------------------------------------ Part B: purchase requests
 
-    public function test_a_purchase_request_cannot_be_approved_for_closeout_or_terminated_but_can_be_returned(): void
+    public function test_a_purchase_request_cannot_start_routing_for_closeout_or_terminated_but_one_in_routing_can_go_back(): void
     {
         $states = [
             'for closeout' => ['end_date' => '2026-06-30'],
@@ -295,16 +231,17 @@ class PayrollRateAndTerminatedApprovalsTest extends TestCase
         ];
         foreach ($states as $label => $state) {
             AuditLogger::muted(fn () => $this->project->update(['status' => 'ongoing', 'end_date' => '2026-12-31', 'terminated_at' => null]));
-            $first = $this->submittedPurchaseRequest();
-            $second = $this->submittedPurchaseRequest();
+            $first = $this->draftPurchaseRequest();
+            $second = $this->draftPurchaseRequest();
+            $this->startRouting($second)->assertCreated();
             AuditLogger::muted(fn () => $this->project->update($state));
 
-            $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$first->id}/endorse")
+            $this->startRouting($first)
                 ->assertStatus(422)->assertJsonPath('errors.project.0', "This project is {$label}; no new spending can be recorded.");
-            $this->assertSame('submitted', $first->fresh()->workflow_status);
+            $this->assertSame('draft', $first->fresh()->workflow_status);
 
-            $this->postJson("/api/purchase-requests/{$second->id}/return", ['reason' => 'The project is closed.'])->assertOk();
-            $this->assertSame('returned', $second->fresh()->workflow_status);
+            $this->postJson("/api/purchase-requests/{$second->id}/back-to-draft", ['remarks' => 'The project is closed.'])->assertOk();
+            $this->assertSame('draft', $second->fresh()->workflow_status);
         }
     }
 
@@ -315,18 +252,24 @@ class PayrollRateAndTerminatedApprovalsTest extends TestCase
         AuditLogger::muted(fn () => $this->project->update(['status' => 'terminated', 'terminated_at' => self::TERMINATED_ON]));
     }
 
-    /** Create (and compute) the payroll batch for the period with its payroll file, prepared by $by. */
-    private function createBatch(string $month, ?string $to = null, ?User $by = null): PayrollBatch
+    /** Create (and compute) the payroll batch for the period, prepared by the Research Assistant. */
+    private function createBatch(string $month, ?string $to = null): PayrollBatch
     {
-        $by ??= $this->assistant;
-        $this->actingAs($by)->postJson("/api/projects/{$this->project->id}/payroll", array_filter([
+        $this->actingAs($this->assistant)->postJson("/api/projects/{$this->project->id}/payroll", array_filter([
             'month' => $month, 'to' => $to, 'lib_category_id' => $this->ps->id,
         ]))->assertCreated();
         [$year, $m] = array_map('intval', explode('-', $month));
-        $batch = PayrollBatch::where('project_id', $this->project->id)->where('pay_year', $year)->where('pay_month', $m)->firstOrFail();
-        $this->payrollFileFor($batch, $by);
 
-        return $batch;
+        return PayrollBatch::where('project_id', $this->project->id)->where('pay_year', $year)->where('pay_month', $m)->firstOrFail();
+    }
+
+    /** OVCRED (Nov 10) to the Cashier (Nov 13), before the termination. */
+    private function toCashier(PayrollBatch $batch): void
+    {
+        $this->actingAs($this->assistant);
+        foreach (['OVCRED' => '2026-11-10', 'BUDGET' => '2026-11-11', 'ACCOUNTING' => '2026-11-12', 'CASHIER' => '2026-11-13'] as $office => $day) {
+            $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => $office, 'received_at' => $day])->assertSuccessful();
+        }
     }
 
     /** An approved expense whose verify step went to the Program Leader (no other Finance/Admin may verify it). */
@@ -341,7 +284,7 @@ class PayrollRateAndTerminatedApprovalsTest extends TestCase
         return $expense;
     }
 
-    private function submittedPurchaseRequest(): PurchaseRequest
+    private function draftPurchaseRequest(): PurchaseRequest
     {
         return AuditLogger::muted(function () {
             $request = PurchaseRequest::create([
@@ -357,8 +300,6 @@ class PayrollRateAndTerminatedApprovalsTest extends TestCase
                 'uploaded_by' => $this->assistant->id, 'document_type' => 'quotation', 'file_name' => 'q.pdf',
                 'file_path' => 'documents/purchase-requests/q.pdf', 'disk' => 'local', 'uploaded_at' => now(),
             ]);
-            $request->update(['workflow_status' => 'submitted', 'submitted_at' => now()]);
-
             return $request->fresh();
         });
     }

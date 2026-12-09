@@ -7,9 +7,10 @@ import { peso } from '../money';
 import ConfirmDialog from '../assistant/ConfirmDialog';
 import RecordExpenseDialog from '../leader/RecordExpenseDialog';
 
+// Expenses only: payroll is paid by the Cashier's check (document routing)
+// and Finance/Admin only reads it.
 const STEP_URL = {
   expense: (id, step) => (step === 'verify' ? ENDPOINTS.verifyExpense(id) : ENDPOINTS.rejectExpense(id)),
-  payroll: (id, step) => ENDPOINTS.payrollBatchStep(id, step),
 };
 
 function what(item) {
@@ -39,7 +40,7 @@ export function useVerifyActions({ projectId, onChanged }) {
     setBusyKey(item.key);
     try {
       await apiWrite('post', STEP_URL[item.type](item.id, 'verify'));
-      // Spent = verified expenses and verified payroll.
+      // Spent = verified expenses and paid payroll.
       changed(`Verified ${what(item)}. It is now counted in Total spent.`);
     } catch (error) {
       setFeedback({ tone: 'error', text: errorText(error, 'Could not verify. Please try again.') });

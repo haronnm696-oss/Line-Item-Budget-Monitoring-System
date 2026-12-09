@@ -24,6 +24,9 @@ use Illuminate\Validation\ValidationException;
 
 class ProgramDashboardService
 {
+    /** An older payroll escalation: refused (payroll is routed and paid by check now). */
+    public const PAYROLL_CLOSED = 'Payroll is no longer approved here: it is routed through the offices and paid by check.';
+
     public function __construct(private ProjectFinancialService $financials)
     {
     }
@@ -591,6 +594,12 @@ class ProgramDashboardService
             abort(409, 'This approval request has already been reviewed.');
         }
 
+        // An older payroll escalation: payroll is no longer approved (it is
+        // routed and paid by check), so nobody decides it.
+        if (PayrollService::isEscalation($approval)) {
+            abort(409, self::PAYROLL_CLOSED);
+        }
+
         // Approving releases or moves money: refused once the project's
         // status no longer allows it. A return is always allowed.
         if ($decision === 'approved' && $approval->project) {
@@ -625,12 +634,6 @@ class ProgramDashboardService
                 'review_notes' => $remarks,
             ]);
 
-            // A payroll step escalated to the Program Leader (self-pay): the
-            // batch moves with its own single audit entry instead of the
-            // generic one below.
-            if (PayrollService::isEscalation($locked)) {
-                return app(PayrollService::class)->decideEscalation($locked, $decision, $remarks, $actor);
-            }
             // An expense no Finance/Admin may verify: the same, on the expense.
             if (ExpenseWorkflowService::isEscalation($locked)) {
                 return app(ExpenseWorkflowService::class)->decideEscalation($locked, $decision, $remarks, $actor);
@@ -679,9 +682,7 @@ class ProgramDashboardService
 
         // Tell the people concerned once the decision is committed (a failed
         // notification never undoes it).
-        if ($moved instanceof PayrollBatch) {
-            app(PayrollService::class)->notifyEscalationDecision($approval->fresh(), $moved, $actor);
-        } elseif ($moved instanceof Expense) {
+        if ($moved instanceof Expense) {
             app(ExpenseWorkflowService::class)->notifyEscalationDecision($approval->fresh(), $moved, $actor);
         } elseif (LibApprovalService::isLibApproval($approval)) {
             app(LibApprovalService::class)->notifyDecision($approval->fresh(), $actor);

@@ -13,6 +13,7 @@ use App\Models\RoutingStep;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\ProjectFinancialService;
+use App\Services\PurchaseRequestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -38,7 +39,7 @@ class DisbursementRoutingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['documents.disk' => 'local', 'app.routing_enabled' => true]);
+        config(['documents.disk' => 'local']);
         Storage::fake('local');
         $this->buildWorkflowFixtures();
         $this->releaseFunds();
@@ -50,16 +51,23 @@ class DisbursementRoutingTest extends TestCase
 
     // ------------------------------------------------------------ purchase request
 
-    public function test_actions_are_refused_while_routing_is_switched_off(): void
+    public function test_only_research_assistants_record_steps_and_the_old_approval_routes_are_gone(): void
     {
-        config(['app.routing_enabled' => false]);
         $request = $this->draftRequest();
+        $batch = $this->draftBatch();
 
-        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP'))
-            ->assertForbidden();
-        // The read-only lists still work.
-        $this->getJson("/api/projects/{$this->project->id}/disbursements")->assertOk();
-        $this->getJson("/api/projects/{$this->project->id}/routing")->assertOk();
+        foreach ([$this->projectLeader, $this->finance] as $user) {
+            $this->actingAs($user)->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP'))->assertForbidden();
+            $this->actingAs($user)->postJson("/api/payroll-batches/{$batch->id}/routing-steps", $this->step('OVCRED'))->assertForbidden();
+        }
+        foreach (['submit', 'endorse', 'return'] as $old) {
+            $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/{$old}")->assertNotFound();
+        }
+        foreach (['submit', 'endorse', 'return', 'verify', 'reject'] as $old) {
+            $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/{$old}")->assertNotFound();
+        }
+        // No payroll file upload any more.
+        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/documents", [])->assertStatus(405);
     }
 
     public function test_a_purchase_request_goes_through_the_offices_and_the_check_makes_it_spent(): void
@@ -164,6 +172,28 @@ class DisbursementRoutingTest extends TestCase
             ->assertJsonPath('errors.documents.0', 'Attach a quotation or invoice before routing.');
     }
 
+    public function test_an_older_draft_with_a_ps_item_cannot_start_routing_until_it_is_moved_to_mooe(): void
+    {
+        // An older draft (made before purchase requests were MOOE only): one MOOE item and one on a
+        // PS line without personnel, which the old rule allowed.
+        $request = $this->draftRequest([[$this->lineItem->id, 1, 1500], [$this->ps->id, 2, 1000]]);
+
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP'))
+            ->assertStatus(422)
+            ->assertJsonPath('errors.items', [PurchaseRequestService::MOOE_ONLY]);
+        $this->assertSame(['draft', 0], [$request->fresh()->workflow_status, RoutingStep::count()]);
+        $this->assertSame(0.0, app(ProjectFinancialService::class)->sourceBalance($this->project, $this->lineItem->id, 'funder')['in_routing']);
+
+        // Moved to a MOOE line item, it routes.
+        $this->patchJson("/api/purchase-requests/{$request->id}", ['items' => [
+            ['lib_category_id' => $this->lineItem->id, 'quantity' => 1, 'unit' => 'pc', 'description' => 'Item 1', 'unit_cost' => 1500],
+            ['lib_category_id' => $this->lineItem->id, 'quantity' => 2, 'unit' => 'pc', 'description' => 'Item 2', 'unit_cost' => 1000],
+        ]])->assertOk();
+        $this->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP'))
+            ->assertCreated()
+            ->assertJsonPath('routing.workflow_status', 'routing');
+    }
+
     public function test_money_in_routing_cannot_be_used_by_another_request(): void
     {
         $this->setAllocation($this->lineItem, 10000);
@@ -225,16 +255,52 @@ class DisbursementRoutingTest extends TestCase
         $this->assertCount(3, $response->json('routing.history'));
     }
 
+    public function test_after_the_check_the_timeline_keeps_every_office_with_its_date(): void
+    {
+        $request = $this->draftRequest();
+        // Round 1 is sent back from OVCRED; round 2 goes all the way to the check.
+        $this->routeTo($request, 'OVCRED');
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/back-to-draft", ['remarks' => 'Missing signature.'])->assertOk();
+        $this->routeTo($request, 'CASHIER');
+
+        $routing = $this->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-77', 'date_issued' => $this->day(0)])
+            ->assertOk()->json('routing');
+
+        $this->assertSame('paid', $routing['workflow_status']);
+        $this->assertSame(self::PR_ROUTE, array_column($routing['steps'], 'office'));
+        $this->assertSame([2, 2, 2, 2, 2], array_column($routing['steps'], 'round'));
+        $this->assertSame([$this->day(5), $this->day(4), $this->day(3), $this->day(2), $this->day(1)], array_column($routing['steps'], 'received_at'));
+        // Only the older round is earlier routing; nothing is next once paid.
+        $this->assertSame(['OP', 'OVCRED'], array_column($routing['history'], 'office'));
+        $this->assertNull($routing['next_office']);
+
+        // The Research Assistant's panel shows the same timeline.
+        $item = $this->getJson("/api/projects/{$this->project->id}/my-submissions/purchase_request/{$request->id}")->assertOk()->json('item');
+        $this->assertSame(self::PR_ROUTE, array_column($item['routing']['steps'], 'office'));
+    }
+
+    public function test_a_cancelled_record_keeps_the_offices_of_its_last_round(): void
+    {
+        $request = $this->draftRequest();
+        $this->routeTo($request, 'BUDGET');
+        $routing = $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'No longer needed'])
+            ->assertOk()->json('routing');
+
+        $this->assertSame(['OP', 'OVCRED', 'BUDGET'], array_column($routing['steps'], 'office'));
+        $this->assertSame([], $routing['history']);
+        $this->assertNull($routing['next_office']);
+    }
+
     public function test_only_the_research_assistant_who_made_it_cancels_with_a_reason(): void
     {
         $request = $this->draftRequest();
         $this->routeTo($request, 'OVCRED');
         $otherAssistant = $this->member('research-assistant');
 
-        $this->actingAs($otherAssistant)->postJson("/api/purchase-requests/{$request->id}/cancel-routing", ['reason' => 'No longer needed'])->assertForbidden();
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$request->id}/cancel-routing", ['reason' => 'No longer needed'])->assertForbidden();
-        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/cancel-routing", ['reason' => ''])->assertStatus(422);
-        $this->postJson("/api/purchase-requests/{$request->id}/cancel-routing", ['reason' => 'No longer needed'])
+        $this->actingAs($otherAssistant)->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'No longer needed'])->assertForbidden();
+        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'No longer needed'])->assertForbidden();
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => ''])->assertStatus(422);
+        $this->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'No longer needed'])
             ->assertOk()->assertJsonPath('routing.workflow_status', 'cancelled');
         $this->assertSame('No longer needed', $request->fresh()->cancel_reason);
         $this->assertSame(0.0, app(ProjectFinancialService::class)->sourceBalance($this->project, $this->lineItem->id, 'funder')['in_routing']);

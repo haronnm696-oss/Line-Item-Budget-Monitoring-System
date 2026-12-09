@@ -43,7 +43,6 @@ class DocumentController extends Controller
 
         return $this->index($payrollBatch);
     }
-    public function storeForPayrollBatch(Request $request, PayrollBatch $payrollBatch) { return $this->store($request, $payrollBatch); }
     public function indexForPurchaseRequest(PurchaseRequest $purchaseRequest) { return $this->index($purchaseRequest); }
     public function storeForPurchaseRequest(Request $request, PurchaseRequest $purchaseRequest) { return $this->store($request, $purchaseRequest); }
     public function indexForApproval(ApprovalRequest $approval) { return $this->index($approval); }

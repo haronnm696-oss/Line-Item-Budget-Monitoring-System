@@ -11,11 +11,15 @@ import RecordExpenseDialog from '../leader/RecordExpenseDialog';
 import ConfirmDialog from './ConfirmDialog';
 import PurchaseRequestDialog from './PurchaseRequestDialog';
 import UploadDialog from './UploadDialog';
+import RoutingStepDialog from './RoutingStepDialog';
+import IssueCheckDialog from './IssueCheckDialog';
+import PurchaseRequestNumbersDialog from './PurchaseRequestNumbersDialog';
+import { routingStepUrl, routingUrl } from '../../lib/routing';
 
+// Only expenses are submitted for review; purchase requests and payroll go
+// through document routing instead (routing steps and the Cashier's check).
 const SUBMIT_URL = {
   expense: ENDPOINTS.submitExpense,
-  purchase_request: (id) => ENDPOINTS.purchaseRequestStep(id, 'submit'),
-  payroll: (id) => ENDPOINTS.payrollBatchStep(id, 'submit'),
 };
 
 const DELETE_URL = {
@@ -26,7 +30,7 @@ const DELETE_URL = {
 const UPLOAD_TYPES = {
   expense: ['receipt', 'invoice', 'other'],
   purchase_request: ['quotation', 'invoice', 'other'],
-  payroll: ['payroll_file', 'other'],
+  payroll: ['other'],
 };
 
 function what(item) {
@@ -34,10 +38,12 @@ function what(item) {
 }
 
 /**
- * Actions on the Research Assistant's own records, through the existing
- * workflow routes: submit, delete (own draft / returned expense, own draft
- * request), cancel an approved request (reason), upload a document, and
- * edit (expense / purchase request dialogs; payroll opens its month).
+ * Actions on the Research Assistant's own records: submit an expense,
+ * delete (own draft / returned expense, own draft request), upload a
+ * document, edit (expense / purchase request dialogs; payroll opens its
+ * month), and document routing of purchase requests and payroll: record the
+ * next office, enter the Cashier's check, send back to draft (remarks),
+ * undo the last office, and cancel (the maker only, with a reason).
  * `onChanged` reloads the page's data; the sidebar badge is refreshed too.
  */
 export function useRecordActions({ projectId, onChanged }) {
@@ -76,9 +82,18 @@ export function useRecordActions({ projectId, onChanged }) {
         setModal(null);
         changed(`Deleted ${what(item)}.`);
       } else if (kind === 'cancel') {
-        await apiWrite('post', ENDPOINTS.purchaseRequestStep(item.id, 'cancel'), { reason });
+        await apiWrite('post', routingUrl(item.type, item.id, 'cancel'), { reason });
         setModal(null);
-        changed(`Cancelled ${what(item)}. Its estimated amount is no longer held on the line item.`);
+        changed(`Cancelled ${what(item)}. Its amount is no longer held on the line item.`);
+      } else if (kind === 'back-to-draft') {
+        await apiWrite('post', routingUrl(item.type, item.id, 'back-to-draft'), { remarks: reason });
+        setModal(null);
+        changed(`${what(item)} is back to draft. Fix it, then record the first office again.`);
+      } else if (kind === 'undo-step') {
+        const steps = item.routing?.steps ?? [];
+        await apiWrite('delete', routingStepUrl(steps[steps.length - 1].id));
+        setModal(null);
+        changed(`Removed the last office of ${what(item)}.`);
       }
     } catch (error) {
       fail(fieldErrors(error), errorText(error, 'Could not save. Please try again.'));
@@ -135,11 +150,12 @@ export function useRecordActions({ projectId, onChanged }) {
       />
     );
   } else if (modal?.kind === 'cancel') {
+    const noun = modal.item.type === 'payroll' ? 'payroll' : 'purchase request';
     dialog = (
       <ConfirmDialog
-        title="Cancel this purchase request?"
-        body={`${what(modal.item)} was approved but not fulfilled. The Project Leader is notified.`}
-        confirmLabel="Cancel request"
+        title={`Cancel this ${noun}?`}
+        body={`${what(modal.item)} stops here and no check is issued for it. This cannot be undone.`}
+        confirmLabel={`Cancel ${noun}`}
         busyLabel="Cancelling…"
         danger
         reasonLabel="Reason"
@@ -148,6 +164,40 @@ export function useRecordActions({ projectId, onChanged }) {
         onConfirm={confirm}
       />
     );
+  } else if (modal?.kind === 'back-to-draft') {
+    dialog = (
+      <ConfirmDialog
+        title="Send back to draft?"
+        body={`An office sent ${what(modal.item)} back. It returns to draft so it can be fixed; its offices so far are kept as earlier routing.`}
+        confirmLabel="Send back to draft"
+        busyLabel="Saving…"
+        reasonLabel="Remarks (what the office asked to fix)"
+        busy={busy}
+        onClose={close}
+        onConfirm={confirm}
+      />
+    );
+  } else if (modal?.kind === 'undo-step') {
+    const steps = modal.item.routing?.steps ?? [];
+    const last = steps[steps.length - 1];
+    dialog = (
+      <ConfirmDialog
+        title="Remove the last office?"
+        body={`${last?.office_label ?? 'The last office'} (received ${last?.received_at ?? '—'}) is removed from ${what(modal.item)}. Use this to fix a step recorded by mistake.`}
+        confirmLabel="Remove office"
+        busyLabel="Removing…"
+        danger
+        busy={busy}
+        onClose={close}
+        onConfirm={confirm}
+      />
+    );
+  } else if (modal?.kind === 'numbers') {
+    dialog = <PurchaseRequestNumbersDialog requestId={modal.item.id} title={modal.item.title} amount={modal.item.amount} values={modal.item.numbers} onClose={close} onDone={done} />;
+  } else if (modal?.kind === 'route') {
+    dialog = <RoutingStepDialog record={modal.item} onClose={close} onDone={done} />;
+  } else if (modal?.kind === 'check') {
+    dialog = <IssueCheckDialog record={modal.item} onClose={close} onDone={done} />;
   } else if (modal?.kind === 'upload') {
     dialog = (
       <UploadDialog
@@ -174,6 +224,11 @@ export function useRecordActions({ projectId, onChanged }) {
     resubmit,
     remove: (item) => { setFeedback(null); setModal({ kind: 'delete', item }); },
     cancel: (item) => { setFeedback(null); setModal({ kind: 'cancel', item }); },
+    route: (item) => { setFeedback(null); setModal({ kind: 'route', item }); },
+    issueCheck: (item) => { setFeedback(null); setModal({ kind: 'check', item }); },
+    backToDraft: (item) => { setFeedback(null); setModal({ kind: 'back-to-draft', item }); },
+    undoStep: (item) => { setFeedback(null); setModal({ kind: 'undo-step', item }); },
+    setNumbers: (item) => { setFeedback(null); setModal({ kind: 'numbers', item }); },
     upload: (item, options = {}) => { setFeedback(null); setModal({ kind: 'upload', item, ...options }); },
   };
 }

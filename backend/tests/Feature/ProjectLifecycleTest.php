@@ -340,18 +340,18 @@ class ProjectLifecycleTest extends TestCase
             $this->assertSame($key, $this->status());
             $message = 'This project is ' . strtolower(Project::statusLabel($key)) . '; no new spending can be recorded.';
 
-            // Payroll: prepare (create the period), compute and submit.
+            // Payroll: prepare (create the period), compute and start routing.
             $this->actingAs($this->assistant)
                 ->postJson("/api/projects/{$this->project->id}/payroll", ['month' => '2026-10', 'lib_category_id' => $ps->id])
                 ->assertStatus(422)->assertJsonPath('errors.project.0', $message);
             $this->postJson("/api/projects/{$this->project->id}/payroll/compute", ['month' => '2026-10'])
                 ->assertStatus(422)->assertJsonPath('errors.project.0', $message);
-            $this->postJson("/api/payroll-batches/{$batch->id}/submit")
+            $this->startRouting($batch)
                 ->assertStatus(422)->assertJsonPath('errors.project.0', $message);
             $this->assertSame('draft', $batch->fresh()->workflow_status, $key);
 
-            // Purchase request submit.
-            $this->postJson("/api/purchase-requests/{$request->id}/submit")
+            // Purchase request: start routing.
+            $this->startRouting($request)
                 ->assertStatus(422)->assertJsonPath('errors.project.0', $message);
             $this->assertSame('draft', $request->fresh()->workflow_status, $key);
 

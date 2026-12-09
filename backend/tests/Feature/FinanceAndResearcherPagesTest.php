@@ -51,15 +51,15 @@ class FinanceAndResearcherPagesTest extends TestCase
 
     public function test_project_leader_approved_items_equal_finance_to_verify_and_the_badge(): void
     {
-        // Two expenses and one payroll batch approved by the Project Leader, through the API.
+        // Two expenses approved by the Project Leader, through the API; a payroll
+        // batch in routing is not verified by Finance/Admin (the check pays it).
         $a = $this->submittedExpense();
         $b = $this->submittedExpense();
         $this->submittedExpense(); // still waiting for the Project Leader
-        $batch = $this->submittedBatch();
+        $this->routedBatch();
         $this->actingAs($this->projectLeader);
         $this->postJson("/api/expenses/{$a}/endorse")->assertOk();
         $this->postJson("/api/expenses/{$b}/endorse")->assertOk();
-        $this->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
 
         $approvedByLeader = collect($this->getJson($this->url('review-queue?tab=approved'))->assertOk()->json('items'))
             ->where('workflow_status', 'endorsed')->count();
@@ -69,12 +69,12 @@ class FinanceAndResearcherPagesTest extends TestCase
         $badges = $this->getJson($this->url('finance-badges'))->assertOk();
         $queue = $this->getJson($this->url('verification-queue'))->assertOk();
 
-        $this->assertSame(3, $approvedByLeader);
+        $this->assertSame(2, $approvedByLeader);
         $this->assertSame($approvedByLeader, $overview->json('kpis.to_verify'));
         $this->assertSame($overview->json('kpis.to_verify'), $badges->json('verification'));
         $this->assertSame($badges->json('verification'), $queue->json('counts.waiting'));
-        $this->assertCount(3, $queue->json('items'));
-        $this->assertCount(3, $overview->json('queue'));
+        $this->assertCount(2, $queue->json('items'));
+        $this->assertCount(2, $overview->json('queue'));
 
         // Only Finance/Admin of the project open these.
         foreach ([$this->assistant, $this->projectLeader, $this->researcher, $this->outsider] as $user) {
@@ -103,32 +103,18 @@ class FinanceAndResearcherPagesTest extends TestCase
         $this->getJson($this->url('verification-queue?type=payroll'))->assertOk()->assertJsonPath('counts.waiting', 0);
     }
 
-    public function test_a_batch_the_verifier_is_paid_in_has_no_verify_button(): void
+    public function test_finance_reads_a_payroll_batch_but_never_verifies_it(): void
     {
-        // The only Finance/Admin left on the project is paid in the batch.
+        // Even when a Finance/Admin is paid in it: nothing to block, nothing to verify.
         AuditLogger::muted(fn () => ProjectUser::where('project_id', $this->project->id)->where('user_id', $this->finance2->id)->delete());
         $this->rate($this->finance, 25000);
-        $batch = $this->submittedBatch();
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
+        $batch = $this->routedBatch();
 
         $item = $this->actingAs($this->finance)->getJson($this->url("verification-queue/payroll/{$batch->id}"))->assertOk()->json('item');
         $this->assertFalse($item['can_verify']);
-        $this->assertNotNull($item['blocked_text']);
-        $this->postJson("/api/payroll-batches/{$batch->id}/verify")->assertForbidden();
-    }
-
-    public function test_a_paid_finance_user_sees_the_paid_message_when_another_can_verify(): void
-    {
-        $this->rate($this->finance, 25000);
-        $batch = $this->submittedBatch();
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-
-        $this->actingAs($this->finance)->getJson($this->url("verification-queue/payroll/{$batch->id}"))->assertOk()
-            ->assertJsonPath('item.can_verify', false)
-            ->assertJsonPath('item.blocked_text', FinanceService::PAID_IN_BATCH);
-        $this->actingAs($this->finance2)->getJson($this->url("verification-queue/payroll/{$batch->id}"))->assertOk()
-            ->assertJsonPath('item.can_verify', true)
-            ->assertJsonPath('item.blocked_text', null);
+        $this->assertNull($item['blocked_text']);
+        $this->postJson("/api/payroll-batches/{$batch->id}/verify")->assertNotFound();
+        $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => 'BUDGET', 'received_at' => now()->toDateString()])->assertForbidden();
     }
 
     // ---------------------------------------------------------------- receipts
@@ -220,13 +206,12 @@ class FinanceAndResearcherPagesTest extends TestCase
         $this->assertEquals($res->json('category_summary.ps.allocated'), $groups['PS']['subtotal']['allocated']);
     }
 
-    public function test_verifying_an_expense_or_a_payroll_raises_spent_equally_for_every_role(): void
+    public function test_verifying_an_expense_or_paying_a_payroll_raises_spent_equally_for_every_role(): void
     {
         $expense = $this->expenseIn('endorsed', null, true, ['amount' => 2000, 'pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now()]);
-        $batch = $this->submittedBatch();
+        $batch = $this->routedBatch();
         $payroll = round((float) $batch->rows()->sum('gross_pay'), 2);
         $this->assertGreaterThan(0, $payroll);
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
 
         // Program Leader, Project Leader, Research Assistant, Finance/Admin, Researcher.
         $spent = fn () => [
@@ -238,16 +223,20 @@ class FinanceAndResearcherPagesTest extends TestCase
             $this->actingAs($this->finance)->getJson("/api/projects/{$this->project->id}")->json('kpis.total_spent'), // Reports
         ];
         $this->assertEquals(array_fill(0, 6, 0), $spent());
-        // Waiting for verification: pending, not spent.
-        $this->assertEquals($payroll, $this->actingAs($this->assistant)->getJson($this->url('balancing'))->json('totals.pending_payroll'));
+        // In routing: held from new requests, not spent.
+        $this->assertEquals($payroll, $this->actingAs($this->assistant)->getJson($this->url('balancing'))->json('totals.in_routing'));
 
         $this->actingAs($this->finance)->postJson("/api/expenses/{$expense->id}/verify")->assertOk();
         $this->assertEquals(array_fill(0, 6, 2000), $spent());
 
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertOk();
-        $this->assertSame('verified', $batch->fresh()->workflow_status);
+        $this->actingAs($this->assistant);
+        foreach (['BUDGET', 'ACCOUNTING', 'CASHIER'] as $office) {
+            $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => $office, 'received_at' => now()->toDateString()])->assertOk();
+        }
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-77', 'date_issued' => now()->toDateString()])->assertOk();
+        $this->assertSame('paid', $batch->fresh()->workflow_status);
         $this->assertEquals(array_fill(0, 6, 2000 + $payroll), $spent());
-        $this->assertEquals(0, $this->actingAs($this->assistant)->getJson($this->url('balancing'))->json('totals.pending_payroll'));
+        $this->assertEquals(0, $this->actingAs($this->assistant)->getJson($this->url('balancing'))->json('totals.in_routing'));
 
         // Reports agree: the utilization CSV grand total and the R&D Form B spent.
         $csv = $this->actingAs($this->finance)->get("/api/projects/{$this->project->id}/reports/utilization")->assertOk()->getContent();
@@ -273,9 +262,9 @@ class FinanceAndResearcherPagesTest extends TestCase
         $verifiedNoReceipt = $this->expenseIn('verified', null, false);
         $request = AuditLogger::muted(fn () => PurchaseRequest::create([
             'project_id' => $this->project->id, 'lib_category_id' => $this->lineItem->id, 'requested_by' => $this->assistant->id,
-            'description' => 'GPS units', 'quantity' => 1, 'estimated_amount' => 1000, 'workflow_status' => 'submitted',
+            'description' => 'GPS units', 'quantity' => 1, 'estimated_amount' => 1000, 'workflow_status' => 'draft',
         ]));
-        $batch = $this->submittedBatch();
+        $batch = $this->routedBatch();
         $payrollRow = $batch->rows()->first();
         $document = $expense->documents()->first();
         $file = fn () => UploadedFile::fake()->create('x.pdf', 10, 'application/pdf');
@@ -296,15 +285,15 @@ class FinanceAndResearcherPagesTest extends TestCase
             ['post', "/api/projects/{$p}/payroll", ['month' => '2026-12', 'lib_category_id' => $this->ps->id]],
             ['post', "/api/projects/{$p}/payroll/compute", ['month' => '2026-11']],
             ['patch', "/api/payroll/{$payrollRow->id}", ['lib_category_id' => $this->ps->id]],
-            ['post', "/api/payroll-batches/{$batch->id}/endorse", []],
-            ['post', "/api/payroll-batches/{$batch->id}/return", ['reason' => 'x']],
-            ['post', "/api/payroll-batches/{$batch->id}/verify", []],
-            ['post', "/api/payroll-batches/{$batch->id}/documents", ['document_type' => 'payroll_file', 'file' => $file()]],
+            ['post', "/api/payroll-batches/{$batch->id}/routing-steps", ['office' => 'BUDGET', 'received_at' => '2026-11-30']],
+            ['post', "/api/payroll-batches/{$batch->id}/back-to-draft", ['remarks' => 'x']],
+            ['post', "/api/payroll-batches/{$batch->id}/cancel", ['reason' => 'x']],
+            ['post', "/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'X', 'date_issued' => '2026-11-30']],
             ['post', "/api/program/projects/{$p}/personnel", ['user_id' => $this->assistant->id]],
             ['post', "/api/projects/{$p}/purchase-requests", ['lib_category_id' => $this->lineItem->id, 'description' => 'x', 'quantity' => 1, 'estimated_amount' => 1]],
             ['patch', "/api/purchase-requests/{$request->id}", ['description' => 'x']],
-            ['post', "/api/purchase-requests/{$request->id}/endorse", []],
-            ['post', "/api/purchase-requests/{$request->id}/return", ['reason' => 'x']],
+            ['post', "/api/purchase-requests/{$request->id}/routing-steps", ['office' => 'OP', 'received_at' => '2026-11-30']],
+            ['patch', "/api/purchase-requests/{$request->id}/numbers", ['pr_no' => 'x']],
             ['post', "/api/purchase-requests/{$request->id}/cancel", ['reason' => 'x']],
             ['post', "/api/purchase-requests/{$request->id}/documents", ['document_type' => 'quotation', 'file' => $file()]],
             ['post', "/api/projects/{$p}/budget-requests", ['type' => 'realignment', 'justification' => 'x', 'from_lib_category_id' => $this->lineItem->id, 'to_lib_category_id' => $this->ps->id, 'amount' => 1]],
@@ -344,15 +333,15 @@ class FinanceAndResearcherPagesTest extends TestCase
         $this->setHonorarium($user, $monthly);
     }
 
-    private function submittedBatch(): PayrollBatch
+    /** November prepared by the Research Assistant and taken to OVCRED. */
+    private function routedBatch(): PayrollBatch
     {
         $this->rate($this->researcher, 30000);
         $this->actingAs($this->assistant)
             ->postJson($this->url('payroll'), ['month' => '2026-11', 'lib_category_id' => $this->ps->id])
             ->assertCreated();
         $batch = PayrollBatch::where('project_id', $this->project->id)->firstOrFail();
-        $this->payrollFileFor($batch, $this->assistant);
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
+        $this->startRouting($batch)->assertCreated();
 
         return $batch->fresh();
     }
