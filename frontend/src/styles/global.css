@@ -1894,6 +1894,10 @@ select.signin-input:disabled{
 .program-user-chip[aria-expanded="true"]{border-color:#D9C79A;background:#FDF9F0}
 .program-user-chip b{display:block;font-size:12px;font-weight:650;line-height:1.2;white-space:nowrap;color:var(--pg2-ink)}
 .program-user-chip span:not(.program-avatar){display:block;font-size:11px;color:var(--pg2-muted);margin-top:1px;white-space:nowrap}
+/* A long name is cut with an ellipsis (full name on hover, title on the chip) so the greeting keeps its room. */
+.program-user-chip .program-user-chip-text{min-width:0;max-width:clamp(140px,18vw,260px)}
+.program-user-chip .program-user-chip-text>b,
+.program-user-chip .program-user-chip-text>span{overflow:hidden;text-overflow:ellipsis}
 .program-user-caret{display:inline-flex;margin-left:2px;color:var(--pg2-muted);transition:transform .18s ease}
 .program-user-caret svg{width:14px;height:14px}
 .program-user-chip[aria-expanded="true"] .program-user-caret{transform:rotate(180deg)}
@@ -2099,7 +2103,7 @@ select.signin-input:disabled{
 
 /* KPI cards — big reference numerals */
 .pl-kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-.program-shell .pl-kpi{display:flex;flex-direction:column;gap:7px;min-height:190px;padding:20px 22px}
+.program-shell .pl-kpi{display:flex;flex-direction:column;gap:7px;min-height:190px;padding:20px 22px;min-width:0;container-type:inline-size}
 .pl-kpi-head{display:flex;align-items:center;gap:9px;min-width:0}
 .pl-kpi-ic{
   width:30px;height:30px;flex:0 0 30px;border-radius:9px;
@@ -2112,7 +2116,11 @@ select.signin-input:disabled{
   display:flex;align-items:baseline;gap:8px;
   font-size:clamp(26px,2.3vw,34px);font-weight:700;letter-spacing:-.05em;line-height:1.05;
   font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1,'lnum' 1;
-  color:var(--pg2-ink);white-space:nowrap;
+  color:var(--pg2-ink);white-space:nowrap;min-width:0;
+}
+/* Sized by the card, not the window: "₱12,345,678.90" stays inside a narrow card. */
+@supports (font-size:1cqi){
+  .pl-kpi .pl-kpi-value{font-size:clamp(19px,11.5cqi,34px)}
 }
 .pl-kpi-sub{font-size:12.5px;color:var(--pg2-muted);line-height:1.45}
 .pl-kpi-foot{margin-top:auto;font-size:11.5px;color:var(--pg2-muted)}
@@ -2285,7 +2293,7 @@ select.signin-input:disabled{
 
 /* Wallet / funding sources */
 .pl-wallet-hero{
-  display:flex;flex-direction:column;gap:6px;margin-bottom:8px;
+  display:flex;flex-direction:column;gap:6px;margin-bottom:8px;min-width:0;container-type:inline-size;
   padding:16px 18px;border-radius:16px;
   background:linear-gradient(150deg,#FDF8EC,#F7EFDD);
   border:1px solid #EBD79A;
@@ -2300,7 +2308,12 @@ select.signin-input:disabled{
   font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1;
 }
 .pl-wallet-hero .pl-track{margin-top:4px;background:#EBDFC4}
-.pl-wallet-split{display:flex;justify-content:space-between;gap:12px;margin-top:4px}
+@supports (font-size:1cqi){
+  .pl-wallet-hero>b{font-size:clamp(20px,11cqi,32px)}
+}
+/* Allocated / Released wrap under each other when the card is narrow. */
+.pl-wallet-split{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-top:4px}
+.pl-wallet-split>*{min-width:0}
 .pl-wallet-split span{
   display:block;font-size:9.5px;color:#8A7A55;
   text-transform:uppercase;letter-spacing:.06em;font-weight:700;
@@ -2521,7 +2534,8 @@ button.pp-menu-item{
   .program-shell .program-topbar{padding:10px 14px}
   .program-topbar-date{display:none}
   .program-topbar-title{font-size:14px}
-  .program-user-chip .program-user-chip-text{display:none}
+  /* .program-shell: must beat ".program-user-chip span:not(.program-avatar)" (display:block). */
+  .program-shell .program-user-chip .program-user-chip-text{display:none}
   .program-user-chip{padding:4px}
   .pl-head-actions{width:100%}
   .pl-head-actions .program-field{flex:1;min-width:0}
@@ -4096,6 +4110,8 @@ button.pp-menu-item{
 .form-label-required{color:var(--pg-risk);font-weight:700}
 .form-label-optional{color:var(--pg-muted);font-weight:400}
 .form-hint,.program-shell .form-hint{margin:4px 0 0;font-size:12px;font-weight:400;color:var(--pg-muted);line-height:1.45}
+/* "Fields marked * are required." above a long form (helper text style). */
+.form-hint.form-required-note,.program-shell .form-hint.form-required-note{margin:0 0 12px}
 
 /* Purchase request items (MSU Purchase Request form) */
 .pr-items{margin-top:12px}

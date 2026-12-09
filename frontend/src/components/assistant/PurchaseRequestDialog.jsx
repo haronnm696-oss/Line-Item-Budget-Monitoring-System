@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { nextStep } from '../../lib/submitMessage';
 import FileField from '../FileField';
-import { FieldError, FormLabel } from '../FormField';
+import { FieldError, FormLabel, RequiredNote } from '../FormField';
 import ErrorSummary from '../ErrorSummary';
 import { errorList, invalidProps } from '../../lib/formErrors';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
@@ -220,6 +220,7 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
           </div>
           <button type="button" className="program-icon-btn" onClick={close} aria-label="Close" disabled={busy}>×</button>
         </div>
+        <RequiredNote />
 
         {returned && request.return_reason && (
           <div className="program-banner error ld-return-banner" role="note">

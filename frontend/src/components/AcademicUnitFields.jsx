@@ -46,7 +46,8 @@ export default function AcademicUnitFields({ units, form, onChange, errors = {},
           aria-describedby={described('college')}
           onChange={(event) => onChange(chooseCollege(form, event.target.value))}
         >
-          <option value="">Select a college or unit</option>
+          {/* Required: blank until a college is chosen, never offered in the list. Optional: blank stays choosable. */}
+          {required ? <option value="" disabled hidden></option> : <option value=""></option>}
           {legacyCollege && <option value={legacyCollege}>{legacyCollege} (saved value)</option>}
           {list.units.map((unit) => <option key={unit.name} value={unit.name}>{unit.name}</option>)}
         </select>

@@ -110,7 +110,7 @@ export default function Login() {
       {!error && notice && <AuthAlert tone="success">{notice}</AuthAlert>}
 
       <form className="signin-form" onSubmit={handleLogin} noValidate>
-        <AuthField id="login-email" label="Email address" icon="mail" error={fieldErrors.email}>
+        <AuthField id="login-email" label="Email address" required icon="mail" error={fieldErrors.email}>
           <input
             id="login-email"
             name="email"
@@ -129,6 +129,7 @@ export default function Login() {
         <AuthField
           id="login-password"
           label="Password"
+          required
           icon="lock"
           error={fieldErrors.password}
           hint={capsLockOn ? 'Caps Lock is on.' : ''}
