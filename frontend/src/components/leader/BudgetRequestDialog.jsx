@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import FileField from '../FileField';
-import { FieldError, FormLabel } from '../FormField';
+import { FieldError, FormLabel, RequiredMark, RequiredNote } from '../FormField';
 import ErrorSummary from '../ErrorSummary';
 import { errorList, invalidProps } from '../../lib/formErrors';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
@@ -179,6 +179,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
           </div>
           <button type="button" className="program-icon-btn" onClick={onClose} aria-label="Close" disabled={busy}>×</button>
         </div>
+        <RequiredNote />
 
         {editing && request.review_notes && (
           <div className="program-banner error ld-return-banner" role="note">
@@ -199,7 +200,7 @@ export default function BudgetRequestDialog({ projectId, initial = {}, request =
           </div>
         ) : (
           <fieldset className="ld-type-choice" disabled={busy}>
-            <legend>Type</legend>
+            <legend>Type<RequiredMark /></legend>
             {TYPES.map(([value, label]) => (
               <label key={value} className={type === value ? 'is-on' : ''}>
                 <input type="radio" name="ld-request-type" value={value} checked={type === value} onChange={() => { setForm((current) => ({ ...current, type: value })); problems.reset(); }} />

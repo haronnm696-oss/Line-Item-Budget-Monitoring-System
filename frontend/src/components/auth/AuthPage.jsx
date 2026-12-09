@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import '@fontsource/fraunces/600.css';
+import { RequiredMark } from '../FormField';
 
 const ICONS = {
   user: (
@@ -179,12 +180,13 @@ export function AuthField({
   hint,
   hintId,
   hintLive = false,
+  required = false,
   className = '',
   children,
 }) {
   return (
     <div className={`signin-field${className ? ` ${className}` : ''}`}>
-      <label className="signin-label" htmlFor={id}>{label}</label>
+      <label className="signin-label" htmlFor={id}>{label}{required && <RequiredMark />}</label>
       <div className="signin-control">
         {icon && <AuthIcon name={icon} />}
         {children}

@@ -284,7 +284,7 @@ function BudgetAlerts({ alerts, projectQuery }) {
           <ul className="ld-alert-list">
             {missing.items.map((item) => (
               <li key={item.id}>
-                <span>{item.description}</span>
+                <span title={item.description}>{item.description}</span>
                 <b>{peso(item.amount)}</b>
               </li>
             ))}

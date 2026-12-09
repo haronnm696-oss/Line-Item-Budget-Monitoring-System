@@ -11,6 +11,7 @@ import {
   CheckIcon,
 } from '../components/auth/AuthPage';
 import ErrorSummary from '../components/ErrorSummary';
+import { RequiredMark, RequiredNote } from '../components/FormField';
 import OrbitBackground from '../components/OrbitBackground';
 import ColdStartHint from '../components/auth/ColdStartHint';
 import {
@@ -307,12 +308,14 @@ export default function Register() {
       </AuthHead>
 
       <form className="signin-form signin-form--register" onSubmit={handleRegister} noValidate>
+        <RequiredNote className="signin-hint" />
         <AuthSection title="Personal">
           {/* First · Middle · Last in one row (one per line on mobile). */}
           <div className="signin-grid-3">
             <AuthField
               id="reg-first-name"
               label="First name"
+              required
               icon="user"
               error={errorFor('firstName')}
             >
@@ -359,6 +362,7 @@ export default function Register() {
             <AuthField
               id="reg-last-name"
               label="Last name"
+              required
               icon="user"
               error={errorFor('lastName')}
             >
@@ -384,6 +388,7 @@ export default function Register() {
             <AuthField
               id="reg-email"
               label="Email address"
+              required
               icon="mail"
               error={errorFor('email')}
             >
@@ -406,6 +411,7 @@ export default function Register() {
             <AuthField
               id="reg-contact"
               label="Contact number"
+              required
               icon="phone"
               error={errorFor('contactNumber')}
               hint={contactNumberCounter(formData.contactNumber)}
@@ -427,6 +433,7 @@ export default function Register() {
             <AuthField
               id="reg-position"
               label="Position"
+              required
               icon="briefcase"
               error={errorFor('position')}
             >
@@ -461,6 +468,7 @@ export default function Register() {
             <AuthField
               id="reg-college"
               label="College"
+              required
               icon="building"
               trailingIcon="chevron"
               error={errorFor('college')}
@@ -478,7 +486,8 @@ export default function Register() {
                 aria-describedby={describedBy('college', 'reg-college-error')}
                 required
               >
-                <option value="">{units ? 'Select a college or unit' : 'Loading colleges and units…'}</option>
+                {/* Blank until a college is chosen; never offered in the list (disabled hidden). Still required. */}
+                <option value="" disabled hidden>{units ? '' : 'Loading colleges and units…'}</option>
                 {(units?.units ?? []).map((unit) => (
                   <option key={unit.name} value={unit.name}>{unit.name}</option>
                 ))}
@@ -490,6 +499,7 @@ export default function Register() {
               <AuthField
                 id="reg-department"
                 label="Department"
+                required
                 icon="building"
                 trailingIcon="chevron"
                 error={errorFor('department')}
@@ -517,6 +527,7 @@ export default function Register() {
               <AuthField
                 id="reg-office"
                 label={officeLabel}
+                required
                 icon="building"
                 error={errorFor('officeName')}
               >
@@ -543,6 +554,7 @@ export default function Register() {
             <AuthField
               id="reg-password"
               label="Password"
+              required
               icon="lock"
               error={errorFor('password')}
             >
@@ -578,6 +590,7 @@ export default function Register() {
             <AuthField
               id="reg-confirm-password"
               label="Confirm password"
+              required
               icon="lock"
               error={errorFor('confirmPassword')}
             >
@@ -623,6 +636,7 @@ export default function Register() {
               <Link to="/terms" className="signin-text-link">Terms of Service</Link> and{' '}
               <Link to="/privacy" className="signin-text-link">Privacy Policy</Link>{' '}
               (Data Privacy Act of 2012).
+              <RequiredMark />
             </span>
           </label>
           <FieldError id="reg-agree-error" message={agreeError} />

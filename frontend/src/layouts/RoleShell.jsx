@@ -411,6 +411,7 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
             <button
               type="button"
               className="program-user-chip"
+              title={user?.name ?? fallbackName}
               aria-haspopup="menu"
               aria-expanded={profileOpen}
               onClick={() => setProfileOpen((open) => !open)}

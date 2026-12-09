@@ -247,7 +247,8 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
                 return (
                   <li key={row.key} className={`rr-row${rowError ? ' has-error' : ''}`}>
                     <div className="program-field">
-                      <label htmlFor={`rr-project-${row.key}`}>Project {index + 1}</label>
+                      {/* Required unless one project is allowed ("No project yet"). */}
+                      <FormLabel htmlFor={`rr-project-${row.key}`} required={!singleProject}>Project {index + 1}</FormLabel>
                       <select
                         id={`rr-project-${row.key}`}
                         className="program-select"
