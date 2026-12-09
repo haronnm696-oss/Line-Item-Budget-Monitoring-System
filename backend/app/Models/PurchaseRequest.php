@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Contracts\HasDocuments;
+use App\Support\SequentialReference;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -68,6 +69,22 @@ class PurchaseRequest extends Model implements HasDocuments
         'date_issued' => 'date:Y-m-d',
         'issued_at' => 'datetime',
     ];
+
+    protected static function booted(): void
+    {
+        // PR-2026-001 …: numbered per project and year, under a project lock.
+        static::creating(fn (self $request) => SequentialReference::assign($request, SequentialReference::PURCHASE_REQUEST));
+    }
+
+    /**
+     * The system reference users see (PR-2026-001), never the database id.
+     * "PR-{id}" only for a record the migration has not numbered yet. The
+     * office's own PR No. (pr_no) is a separate field.
+     */
+    public function reference(): string
+    {
+        return $this->reference_no ?: 'PR-' . $this->id;
+    }
 
     /** Every routing step of every round (oldest first). */
     public function routingSteps(): MorphMany

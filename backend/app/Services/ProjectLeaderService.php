@@ -310,7 +310,7 @@ class ProjectLeaderService
             'purchase_request' => $expense->purchaseRequest ? [
                 'id' => $expense->purchaseRequest->id,
                 'pr_no' => $expense->purchaseRequest->pr_no,
-                'reference' => $expense->purchaseRequest->pr_no ?: 'PR-' . $expense->purchaseRequest->id,
+                'reference' => $expense->purchaseRequest->pr_no ?: $expense->purchaseRequest->reference(),
                 'purpose' => $expense->purchaseRequest->description,
             ] : null,
             'submitted_at' => $expense->submitted_at?->toIso8601String(),

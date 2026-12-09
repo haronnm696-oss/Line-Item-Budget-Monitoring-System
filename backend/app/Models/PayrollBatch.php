@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Contracts\HasDocuments;
+use App\Support\SequentialReference;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -175,10 +176,21 @@ class PayrollBatch extends Model implements HasDocuments
         return self::periodLabel($this->periodStart(), $this->periodEnd());
     }
 
-    /** "PAY-2026-11", or "PAY-2025-10-TO-2025-12" for a longer period. */
+    /**
+     * The reference users see: PAY-2026-001, numbered per project and year of
+     * creation (SequentialReference). The pay period has its own label
+     * (monthLabel). A batch not numbered yet falls back to its period:
+     * "PAY-2026-11", or "PAY-2025-10-TO-2025-12" for a longer period.
+     */
     public function reference(): string
     {
-        return 'PAY-' . $this->monthKey() . ($this->monthCount() > 1 ? '-TO-' . $this->periodEnd()->format('Y-m') : '');
+        return $this->reference_no
+            ?: 'PAY-' . $this->monthKey() . ($this->monthCount() > 1 ? '-TO-' . $this->periodEnd()->format('Y-m') : '');
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(fn (self $batch) => SequentialReference::assign($batch, SequentialReference::PAYROLL));
     }
 
     public static function periodLabel(Carbon $from, Carbon $to): string

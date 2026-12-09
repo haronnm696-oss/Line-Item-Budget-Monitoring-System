@@ -49,6 +49,7 @@ export default function PurchaseRequestsSection({ projectId, onCount = null }) {
                 <div className="pl-head">
                   <div>
                     <b>{row.purpose ?? row.description}</b>
+                    {row.reference && <div className="project-code">{row.reference}</div>}
                     <div className="ld-muted">
                       {count} {count === 1 ? 'item' : 'items'} · {row.line_item}{row.requested_by?.name ? ` · by ${row.requested_by.name}` : ''}
                       {numbers.length > 0 ? ` · ${numbers.join(' · ')}` : ''}
@@ -60,7 +61,7 @@ export default function PurchaseRequestsSection({ projectId, onCount = null }) {
                     <button type="button" className="program-btn" aria-expanded={open.has(row.id)} onClick={() => toggle(row.id)}>
                       {open.has(row.id) ? 'Hide items' : 'Show items'}
                     </button>
-                    <PurchaseRequestDownload requestId={row.id} reference={row.pr_no || row.purpose || row.description} />
+                    <PurchaseRequestDownload requestId={row.id} reference={row.pr_no || row.reference || row.purpose || row.description} />
                   </div>
                 </div>
                 {open.has(row.id) && (

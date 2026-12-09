@@ -61,7 +61,9 @@ class PurchaseRequestFormTest extends TestCase
         $this->assertSame('Department of Chemistry, College of Natural Sciences and Mathematics', $doc['department']);
         $this->assertStringNotContainsString('Biology', $doc['department']);
         $this->assertNotSame('', $doc['office_unit']);
-        $this->assertSame("PR - WF-001 - {$request->id}", $doc['title']);
+        // No PR No. yet: the sequential reference, never the database id.
+        $this->assertSame('PR - WF-001 - ' . $request->fresh()->reference_no, $doc['title']);
+        $this->assertMatchesRegularExpression('/^PR-\d{4}-\d{3}$/', $doc['reference']);
         // PR / SAI / ALOBS not set yet: blank lines.
         $this->assertSame([null, null, null], array_column($doc['numbers'], 'value'));
         $this->assertSame([null, null, null], array_column($doc['numbers'], 'date'));

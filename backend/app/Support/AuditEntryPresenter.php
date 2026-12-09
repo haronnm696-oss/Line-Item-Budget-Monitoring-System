@@ -633,7 +633,7 @@ class AuditEntryPresenter
                 $batch = $this->records['PayrollBatch'][$id] ?? null;
 
                 return [
-                    'label' => $batch ? $batch->monthLabel() . ' payroll' : 'Payroll',
+                    'label' => $batch ? $batch->reference() . ' · ' . $batch->monthLabel() . ' payroll' : 'Payroll',
                     'type' => 'Payroll' . ($batch ? ' · ' . self::humanize(PayrollService::LABELS[$batch->workflow_status] ?? $batch->workflow_status) : ''),
                     'link' => $projectLink,
                 ];
@@ -643,7 +643,10 @@ class AuditEntryPresenter
                 $lineItem = $this->lineItems[$request?->lib_category_id ?? $pick('lib_category_id')] ?? null;
 
                 return [
-                    'label' => $request?->description ?? $pick('description') ?? 'Deleted purchase request',
+                    // "PR-2026-001 · Reagents"
+                    'label' => $request
+                        ? $request->reference() . ' · ' . $request->description
+                        : ($pick('description') ?? 'Deleted purchase request'),
                     'type' => 'Purchase request' . ($lineItem ? ' · ' . $lineItem->line_item_name : ''),
                     'link' => $projectLink,
                 ];

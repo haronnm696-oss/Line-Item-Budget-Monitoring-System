@@ -94,7 +94,7 @@ class DisbursementListService
                     'prepared_by' => $preparedBy,
                     'purchase_request_id' => $request?->id,
                     'payroll_batch_id' => $batch?->id,
-                    'reference' => $request ? ($request->pr_no ?: 'PR-' . $request->id) : ($batch ? $batch->reference() : $expense->reference_no),
+                    'reference' => $request ? ($request->pr_no ?: $request->reference()) : ($batch ? $batch->reference() : $expense->reference_no),
                     'sort_key' => 'e' . str_pad((string) $expense->id, 10, '0', STR_PAD_LEFT),
                 ];
             });

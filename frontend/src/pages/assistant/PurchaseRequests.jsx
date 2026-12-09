@@ -16,7 +16,7 @@ import { useRecordActions } from '../../components/assistant/useRecordActions';
 import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 import { purchaseRequestLineItems } from '../../lib/purchaseRequestItems';
-import { forNewRequest } from '../../lib/routing';
+import { forNewRequest, newRequestCardLabel } from '../../lib/routing';
 import { peso } from '../../components/money';
 
 // The purchase request's own names for the shared tabs.
@@ -33,8 +33,9 @@ const DEFAULTS = { status: 'all' };
  * (Office of the President, OVCRED, Budget, Accounting, Cashier), enter the
  * Cashier's check (creates the verified expenses), send back to draft when
  * an office returns it, cancel (the maker, with a reason). Above the list,
- * what a new request can still use on each line item and what is in
- * routing. ?open= (also from a notification) shows the side panel.
+ * a collapsed card: what a new request can still use on each line item and
+ * what is in routing (opens on click). ?open= (also from a notification)
+ * shows the side panel.
  */
 export default function PurchaseRequests() {
   const picker = useAssignedProject({ role: 'research-assistant' });
@@ -44,6 +45,8 @@ export default function PurchaseRequests() {
   const open = parseOpen(get('open')) ?? (get('request') ? { type: 'purchase_request', id: Number(get('request')) } : null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [creating, setCreating] = useState(false);
+  // "What a new purchase request can use": collapsed until opened.
+  const [roomOpen, setRoomOpen] = useState(false);
 
   const projectId = picker.projectId;
   const list = useApiData(projectId ? `${ENDPOINTS.mySubmissions(projectId)}?tab=${status}&type=purchase_request` : null);
@@ -87,29 +90,41 @@ export default function PurchaseRequests() {
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
         {lines.length > 0 && (
-          <section className="program-card">
-            <div className="program-card-head">
-              <div>
-                <div className="program-card-title">What a new purchase request can use</div>
-                <div className="program-card-sub">Available less what is already in routing. Checked again when routing starts and at the Cashier.</div>
-              </div>
+          <section className="program-card pr-room-card">
+            {/* Collapsed by default: one line; the list opens on click. The PR dialog keeps its own hint per line item. */}
+            <h2 className="pr-room-heading">
+              <button
+                type="button"
+                className="pr-room-toggle"
+                aria-expanded={roomOpen}
+                aria-controls="ra-pr-room-list"
+                onClick={() => setRoomOpen((value) => !value)}
+              >
+                <svg className="pr-room-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                  <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span>{newRequestCardLabel(lines.length)}</span>
+              </button>
+            </h2>
+            <div id="ra-pr-room-list" className="pr-room-body" hidden={!roomOpen}>
+              <p className="program-card-sub">Available less what is already in routing. Checked again when routing starts and at the Cashier.</p>
+              <ul className="ld-mini-list">
+                {lines.map((line) => {
+                  const room = forNewRequest(line, null);
+                  return (
+                    <li key={line.id}>
+                      <div>
+                        <b>{line.name}</b>
+                        <span>{line.type}{room.inRouting > 0 ? ` · ${peso(room.inRouting)} in routing` : ''}</span>
+                      </div>
+                      <div className="ld-mini-side">
+                        <b className={room.available < 0 ? 'is-risk' : ''}>{room.available < 0 ? '⚠ ' : ''}{peso(room.available)}</b>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
-            <ul className="ld-mini-list">
-              {lines.map((line) => {
-                const room = forNewRequest(line, null);
-                return (
-                  <li key={line.id}>
-                    <div>
-                      <b>{line.name}</b>
-                      <span>{line.type}{room.inRouting > 0 ? ` · ${peso(room.inRouting)} in routing` : ''}</span>
-                    </div>
-                    <div className="ld-mini-side">
-                      <b className={room.available < 0 ? 'is-risk' : ''}>{room.available < 0 ? '⚠ ' : ''}{peso(room.available)}</b>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
           </section>
         )}
         <LoadState

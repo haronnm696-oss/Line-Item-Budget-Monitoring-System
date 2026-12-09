@@ -152,7 +152,7 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
     try {
       if (!step) {
         const data = await apiWrite('post', ENDPOINTS.purchaseRequests(projectId), payload(form));
-        step = { id: data.purchase_request.id, patched: true, removed: [], uploaded: false };
+        step = { id: data.purchase_request.id, reference: data.purchase_request.reference, patched: true, removed: [], uploaded: false };
         setSaved(step);
       }
       if (editing && !step.patched) {
@@ -172,7 +172,9 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
         setSaved(step);
       }
       const count = form.items.length;
-      const what = `“${form.purpose.trim()}” (${count} ${count === 1 ? 'item' : 'items'}, ${peso(total)})`;
+      // "PR-2026-004 “Reagents” (2 items, ₱1,500.00)": the reference the server gave it.
+      const reference = step.reference ?? request?.reference ?? null;
+      const what = `${reference ? `${reference} ` : ''}“${form.purpose.trim()}” (${count} ${count === 1 ? 'item' : 'items'}, ${peso(total)})`;
       if (!submitting) {
         onDone?.(editing ? `Saved your changes to ${what}.` : `Saved ${what} as a draft.`);
         return;
@@ -220,7 +222,7 @@ export default function PurchaseRequestDialog({ projectId, request = null, onClo
       >
         <div className="program-modal-head">
           <div>
-            <div className="program-modal-title" id="ra-pr-title">{editing ? 'Edit purchase request' : 'New purchase request'}</div>
+            <div className="program-modal-title" id="ra-pr-title">{editing ? `Edit purchase request${request.reference ? ` ${request.reference}` : ''}` : 'New purchase request'}</div>
             <div className="program-card-sub">Print it and route it: Office of the President, OVCRED, Budget, Accounting, then the Cashier.</div>
           </div>
           <button type="button" className="program-icon-btn" onClick={close} aria-label="Close" disabled={busy}>×</button>
