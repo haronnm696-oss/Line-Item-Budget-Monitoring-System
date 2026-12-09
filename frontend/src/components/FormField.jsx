@@ -12,12 +12,30 @@ import { Children, cloneElement, isValidElement } from 'react';
  * what is sent.
  */
 
+/**
+ * The red " *" after a required field's label, with "(required)" for screen
+ * readers. The one marker for every label (FormLabel, the sign-in pages'
+ * AuthField, legends), so it always looks the same.
+ */
+export function RequiredMark() {
+  return <><span className="form-label-required" aria-hidden="true"> *</span><span className="pa-sr-only"> (required)</span></>;
+}
+
+/** "Fields marked * are required." above a long form, in the helper text style. */
+export function RequiredNote({ className = 'form-hint' }) {
+  return (
+    <p className={`${className} form-required-note`}>
+      Fields marked <span className="form-label-required" aria-hidden="true">*</span><span className="pa-sr-only">with an asterisk</span> are required.
+    </p>
+  );
+}
+
 /** The label alone, for fields whose layout is built by hand. */
 export function FormLabel({ htmlFor, required = false, optional = false, as: Tag = 'label', className = '', id, children }) {
   return (
     <Tag htmlFor={Tag === 'label' ? htmlFor : undefined} id={id} className={`form-label${className ? ` ${className}` : ''}`}>
       {children}
-      {required && <><span className="form-label-required" aria-hidden="true"> *</span><span className="pa-sr-only"> (required)</span></>}
+      {required && <RequiredMark />}
       {optional && <span className="form-label-optional"> (optional)</span>}
     </Tag>
   );

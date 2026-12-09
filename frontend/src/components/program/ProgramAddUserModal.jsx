@@ -11,7 +11,7 @@ import {
 import ContactNumberInput from '../ContactNumberInput';
 import AcademicUnitFields from '../AcademicUnitFields';
 import ErrorSummary from '../ErrorSummary';
-import { FieldError, FormLabel } from '../FormField';
+import { FieldError, FormLabel, RequiredNote } from '../FormField';
 import { academicUnitErrors, academicUnitPayload } from '../../lib/academicUnits';
 import { errorList } from '../../lib/formErrors';
 import { useAcademicUnits } from '../../lib/useAcademicUnits';
@@ -124,6 +124,7 @@ export default function ProgramAddUserModal({ open, busy = false, onSave, onClos
         </div>
 
         <form onSubmit={handleSubmit} noValidate>
+          <RequiredNote />
           <div className="program-form-grid">
             <div className="program-name-row full">
               <div className="program-field">

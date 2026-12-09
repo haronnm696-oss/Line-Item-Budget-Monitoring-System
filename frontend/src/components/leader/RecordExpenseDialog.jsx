@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import FileField from '../FileField';
-import { FieldError, FormHint, FormLabel } from '../FormField';
+import { FieldError, FormHint, FormLabel, RequiredMark, RequiredNote } from '../FormField';
 import ErrorSummary from '../ErrorSummary';
 import { errorList, invalidProps } from '../../lib/formErrors';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
@@ -353,6 +353,7 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
           </div>
           <button type="button" className="program-icon-btn" onClick={close} aria-label={discardable && !assistant ? 'Discard draft and close' : 'Close'} disabled={busy}>×</button>
         </div>
+        <RequiredNote />
 
         {editing && expense.return_reason && (
           <div className="program-banner error ld-return-banner" role="note">
@@ -393,7 +394,7 @@ export default function RecordExpenseDialog({ projectId, expense = null, assista
           )}
           {assistant && chosenRequest && !alreadyLinked && (
             <fieldset className="program-field full pr-tick-list">
-              <legend className="program-label">Items this expense pays</legend>
+              <legend className="program-label">Items this expense pays<RequiredMark /></legend>
               <div className="ld-hint">Tick items on one line item. Items on other line items need their own expense.</div>
               <ul>
                 {itemRows.map((row, index) => {

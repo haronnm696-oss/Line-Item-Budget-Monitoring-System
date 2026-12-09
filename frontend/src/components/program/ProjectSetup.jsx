@@ -19,7 +19,7 @@ import { amountFromPercent, percentError, percentFromAmount } from '../../lib/re
 import { moneyError, moneyNumber, moneyText } from '../../lib/moneyInput';
 import { DATE_BOUNDS, dateRangeError } from '../../lib/dateRange';
 import MoneyInput from '../MoneyInput';
-import FormField from '../FormField';
+import FormField, { RequiredMark, RequiredNote } from '../FormField';
 import ErrorSummary from '../ErrorSummary';
 import { errorList, fieldRows, generalMessage, invalidProps } from '../../lib/formErrors';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
@@ -338,6 +338,7 @@ export function ProjectFormDialog({ mode, projectId = null, project = null, setu
   return (
     <Dialog title={creating ? 'New project' : 'Edit project details'} subtitle={projectLine} labelId="ps-project-title" busy={busy} onClose={onClose}>
       <form className="pu-form" onSubmit={submit} noValidate>
+        <RequiredNote />
         {options.status === 'error' && <div className="program-banner error" role="alert">Could not load funders and Project Leaders. Close and try again.</div>}
         <section className="ps-section" aria-labelledby="ps-sec-project">
           <SectionHead id="ps-sec-project" step={1}>Project</SectionHead>
@@ -657,6 +658,7 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
   return (
     <Dialog title={editing ? 'Edit line item' : 'Add line item'} labelId="ps-line-title" busy={busy} onClose={onClose} className="li-dialog">
       <form className="pu-form li-form" onSubmit={submit} onKeyDown={keyDown} noValidate>
+        <RequiredNote />
         {canAddAnother && (
           <div aria-live="polite">{flash && <div className="program-banner ok li-saved">{flash}</div>}</div>
         )}
@@ -668,7 +670,7 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
           </h3>
           <div className="li-grid">
             <fieldset className="li-seg li-span-all" disabled={busy || used} aria-describedby={errors.category_type ? 'ps-li-category-error' : (used ? 'ps-li-category-hint' : undefined)}>
-              <legend className="program-label">Category</legend>
+              <legend className="program-label">Category<RequiredMark /></legend>
               <div className="li-seg-options">
                 {CATEGORY_OPTIONS.map((option) => (
                   <label key={option.value} className={`li-seg-option${form.category_type === option.value ? ' is-on' : ''}`}>

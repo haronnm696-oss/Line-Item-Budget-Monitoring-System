@@ -29,6 +29,7 @@ import {
 } from '../components/auth/AuthPage';
 import CodeInput from '../components/auth/CodeInput';
 import ErrorSummary from '../components/ErrorSummary';
+import { RequiredMark } from '../components/FormField';
 import OrbitBackground from '../components/OrbitBackground';
 import ColdStartHint from '../components/auth/ColdStartHint';
 import { errorList } from '../lib/formErrors';
@@ -266,7 +267,7 @@ export default function ForgotPassword() {
           }}
         >
           <div className="signin-field">
-            <label className="signin-label" id="reset-code-label" htmlFor="reset-code">Enter code</label>
+            <label className="signin-label" id="reset-code-label" htmlFor="reset-code">Enter code<RequiredMark /></label>
             <CodeInput
               id="reset-code"
               digits={digits}
@@ -324,7 +325,7 @@ export default function ForgotPassword() {
         </AuthHead>
 
         <form className="signin-form" onSubmit={handlePasswordSubmit} noValidate>
-          <AuthField id="reset-password" label="New password" icon="lock" error={passwordError}>
+          <AuthField id="reset-password" label="New password" required icon="lock" error={passwordError}>
             <input
               id="reset-password"
               className={`signin-input signin-input--password${passwordError ? ' is-invalid' : ''}`}
@@ -358,7 +359,7 @@ export default function ForgotPassword() {
 
           <AuthPasswordFeedback rules={rules} id="reset-password-rules" variant="checklist" />
 
-          <AuthField id="reset-confirm-password" label="Confirm new password" icon="lock" error={confirmError}>
+          <AuthField id="reset-confirm-password" label="Confirm new password" required icon="lock" error={confirmError}>
             <input
               id="reset-confirm-password"
               className={`signin-input${confirmError ? ' is-invalid' : ''}`}
@@ -407,7 +408,7 @@ export default function ForgotPassword() {
       </AuthHead>
 
       <form className="signin-form" onSubmit={handleEmailSubmit} noValidate>
-        <AuthField id="forgot-email" label="Email address" icon="mail" error={emailError}>
+        <AuthField id="forgot-email" label="Email address" required icon="mail" error={emailError}>
           <input
             id="forgot-email"
             className={`signin-input${emailError ? ' is-invalid' : ''}`}
