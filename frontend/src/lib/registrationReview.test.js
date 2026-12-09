@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
-  CHOSEN_ROLE_HELP,
   REQUEST_GONE,
   canApprove,
   emailVerified,
@@ -90,7 +89,6 @@ test('the role the applicant chose is read from requested_role; older requests h
   assert.equal(requestedRole(null), null);
   // Never a role that approval cannot give.
   assert.equal(requestedRole({ requested_role: { slug: 'program-leader', label: 'Program Leader' } }), null);
-  assert.equal(CHOSEN_ROLE_HELP, 'If this is wrong, reject it, or change the role later from Manage.');
 });
 
 test('a chosen role is shown read-only (no select) and approval sends no role', () => {
@@ -98,7 +96,8 @@ test('a chosen role is shown read-only (no select) and approval sends no role', 
   const chosenBranch = panel.slice(start, panel.indexOf(') : (', start));
   assert.match(chosenBranch, /Role \(chosen by the applicant\)/);
   assert.match(chosenBranch, /<span className="rr-chosen-role" id="rr-role"[^>]*>\{chosen\.label\}<\/span>/);
-  assert.match(chosenBranch, /\{CHOSEN_ROLE_HELP\}/);
+  // No helper text under the pill.
+  assert.doesNotMatch(chosenBranch, /FormHint|rr-role-help|If this is wrong/);
   assert.doesNotMatch(chosenBranch, /<select|Choose a role/);
   // Approve is enabled at once: the role starts as the chosen one.
   assert.match(panel, /const \[role, setRole\] = useState\(chosen\?\.slug \?\? ''\);/);

@@ -56,8 +56,6 @@ export function canApprove(role, busy = false) {
   return !busy && ASSIGNABLE.has(role);
 }
 
-export const CHOSEN_ROLE_HELP = 'If this is wrong, reject it, or change the role later from Manage.';
-
 /**
  * The role the applicant chose on Create account, as { slug, label }, or
  * null for older requests (the Program Leader then chooses one). A slug

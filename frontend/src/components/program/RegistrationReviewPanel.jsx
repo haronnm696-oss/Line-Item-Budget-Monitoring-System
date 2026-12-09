@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { decideRegistration } from '../../api/program';
 import DetailModal from '../DetailModal';
 import ErrorSummary from '../ErrorSummary';
-import { FieldError, FormHint, FormLabel } from '../FormField';
+import { FieldError, FormLabel } from '../FormField';
 import ProgramPill from './ProgramPill';
 import { errorList, invalidProps } from '../../lib/formErrors';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
@@ -15,7 +15,6 @@ import {
   singleProjectRole,
 } from '../../lib/registrationAssignments';
 import {
-  CHOSEN_ROLE_HELP,
   REQUEST_GONE,
   canApprove,
   emailVerified,
@@ -228,10 +227,9 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
           <div className="rr-divider" role="presentation"><span>Approve as</span></div>
           {chosen ? (
             // Read-only: approval uses this role. tabIndex lets the error summary focus it.
-            <div className="program-field" role="group" aria-labelledby="rr-role-label" aria-describedby="rr-role-help">
+            <div className="program-field" role="group" aria-labelledby="rr-role-label">
               <FormLabel as="span" id="rr-role-label">Role (chosen by the applicant)</FormLabel>
               <span className="rr-chosen-role" id="rr-role" tabIndex={-1}>{chosen.label}</span>
-              <FormHint id="rr-role-help">{CHOSEN_ROLE_HELP}</FormHint>
               <FieldError id="rr-role" message={fieldErrors.role} />
             </div>
           ) : (
