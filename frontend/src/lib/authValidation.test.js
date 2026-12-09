@@ -91,7 +91,9 @@ test('Create account asks for the role on the project instead of a position', ()
   assert.match(register, /id="reg-role"\s+label="Role on the project"\s+required/);
   assert.match(register, /<option value="">Choose your role<\/option>\s*\{REGISTER_ROLE_OPTIONS\.map/);
   assert.match(register, /import \{ REGISTER_ROLE_OPTIONS \} from '\.\.\/lib\/roles';/);
-  assert.match(register, /'Your role on the research project\. The Program Leader confirms it when approving\.'/);
+  // No helper text under the role field; only the error describes it.
+  assert.doesNotMatch(register, /ROLE_HELP|reg-role-hint|Your role on the research project/);
+  assert.match(register, /aria-describedby=\{describedBy\('role', 'reg-role-error'\)\}/);
   // The placeholder is not an answer.
   assert.match(register, /case 'role':[^\n]*\n[^\n]*\n\s*return ROLE_SLUGS\.has\(value\) \? '' : CHOOSE_ROLE;/);
   assert.match(register, /const CHOOSE_ROLE = 'Choose your role\.';/);

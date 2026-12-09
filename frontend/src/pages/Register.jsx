@@ -94,7 +94,6 @@ const SERVER_FIELD_MAP = {
 // confirms it when approving. Never Program Leader (lib/roles).
 const ROLE_SLUGS = new Set(REGISTER_ROLE_OPTIONS.map((option) => option.slug));
 const CHOOSE_ROLE = 'Choose your role.';
-const ROLE_HELP = 'Your role on the research project. The Program Leader confirms it when approving.';
 
 // College / department / office name: the shared rule (lib/academicUnits).
 const UNIT_ERROR_KEY = { college: 'college', department: 'department', officeName: 'office_name' };
@@ -443,8 +442,6 @@ export default function Register() {
               icon="briefcase"
               trailingIcon="chevron"
               error={errorFor('role')}
-              hint={ROLE_HELP}
-              hintId="reg-role-hint"
             >
               <select
                 id="reg-role"
@@ -454,7 +451,7 @@ export default function Register() {
                 onChange={handleChange}
                 onBlur={handleBlur}
                 aria-invalid={Boolean(errorFor('role'))}
-                aria-describedby={describedBy('role', 'reg-role-error', ['reg-role-hint'])}
+                aria-describedby={describedBy('role', 'reg-role-error')}
                 required
               >
                 <option value="">Choose your role</option>
