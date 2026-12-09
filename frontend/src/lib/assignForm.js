@@ -133,7 +133,13 @@ export function assignSubmission(state, users = [], projects = null) {
 
 /** "Already on: RP-2026-101 as Project Leader · RP-2026-104 as Researcher", or '' when on none. */
 export function alreadyOnText(user) {
-  const rows = (user?.assignments ?? []).filter((row) => row.project_code || row.project);
-  if (!rows.length) return '';
-  return `Already on: ${rows.map((row) => `${row.project_code || row.project} as ${row.role_label ?? 'No role'}`).join(' · ')}`;
+  const parts = alreadyOnParts(user);
+  return parts.length ? `Already on: ${parts.join(' · ')}` : '';
+}
+
+/** Each "<CODE> as <Role>" on its own, so the modal keeps each one on one line. */
+export function alreadyOnParts(user) {
+  return (user?.assignments ?? [])
+    .filter((row) => row.project_code || row.project)
+    .map((row) => `${row.project_code || row.project} as ${row.role_label ?? 'No role'}`);
 }

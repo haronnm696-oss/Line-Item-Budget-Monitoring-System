@@ -9,6 +9,11 @@ const Chevron = (
   </svg>
 );
 
+/** "Working on RP-2026-101 as Project Leader". */
+function workingOn(workspace) {
+  return `Working on ${workspace.code} as ${workspace.role_label}`;
+}
+
 /** One menu row: code (bold), title (ellipsis) and the role pill on the right. */
 function WorkspaceOption({ workspace }) {
   return (
@@ -22,7 +27,8 @@ function WorkspaceOption({ workspace }) {
 }
 
 /**
- * "Working on: <CODE> · <Role>" in the top bar, left of the bell: one
+ * "<CODE> · <Role>" in the top bar, left of the bell (aria-label and hover
+ * text "Working on <CODE> as <Role>"; on a phone the code only): one
  * account, many projects, a role per project (lib/workspaces.js). Choosing a
  * workspace opens its role's home with ?project= and remembers it; the
  * sidebar, badges and pages follow. Only projects already assigned are
@@ -42,8 +48,9 @@ export default function WorkspaceSwitcher() {
   if (workspaces.length === 1 && workspace) {
     const only = workspaces[0];
     return (
-      <span className="ws-switch-static" title={`${only.code} · ${only.title} · ${only.role_label}`}>
-        <b>{only.code}</b>
+      <span className="ws-switch-static" title={workingOn(only)}>
+        <span className="pa-sr-only">Working on </span>
+        <b className="ws-switch-code">{only.code}</b>
         <span className="ws-switch-role"> · {only.role_label}</span>
       </span>
     );
@@ -62,18 +69,19 @@ export default function WorkspaceSwitcher() {
     <ActionMenu
       fixed
       buttonClassName="ws-switch-btn"
+      // "Working on <CODE> as <Role>": read out and shown on hover; the button shows "<CODE> · <Role>".
+      buttonLabel={workspace ? workingOn(workspace) : `Working as ${roleInfo?.label ?? 'your account role'}. Choose a project`}
       buttonContent={(
         <>
           <span className="ws-switch-text">
-            <span className="ws-switch-label">Working on: </span>
             {workspace ? (
               <>
-                <b>{workspace.code}</b>
+                <b className="ws-switch-code">{workspace.code}</b>
                 <span className="ws-switch-role"> · {workspace.role_label}</span>
               </>
             ) : (
               // The account role, no project in it yet.
-              <b>{roleInfo?.label ?? 'Choose a project'}</b>
+              <b className="ws-switch-code">{roleInfo?.label ?? 'Choose a project'}</b>
             )}
           </span>
           {Chevron}

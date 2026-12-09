@@ -217,6 +217,26 @@ function useGreeting(name) {
   return greetingText(name, now);
 }
 
+/**
+ * False while the element's text does not fit on one line (it would be cut
+ * with "…"). The element keeps its box (visibility only), so it is measured
+ * again whenever the bar is resized.
+ */
+function useFitsWhole(ref, text) {
+  const [fits, setFits] = useState(true);
+
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === 'undefined') return undefined;
+    const measure = () => setFits(element.clientWidth > 0 && element.scrollWidth <= element.clientWidth + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, text]);
+
+  return fits;
+}
+
 function todayLabel() {
   return formatInManila(new Date(), { weekday: 'long', day: 'numeric', month: 'long' });
 }
@@ -244,6 +264,8 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const profileRef = useRef(null);
   const greeting = useGreeting(user?.name);
+  const greetingRef = useRef(null);
+  const greetingFits = useFitsWhole(greetingRef, greeting);
   const pageName = currentNavItem(navGroups, location.pathname)?.label ?? PAGE_NAMES[location.pathname] ?? null;
   // Header Back (lib/backNav.js): the history entry the shell opened on is where in-app history starts.
   const [entryIndex] = useState(() => historyIndex(window.history.state));
@@ -398,7 +420,8 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
             </>
           )}
 
-          <span className="program-topbar-title" title={greeting}>{greeting}</span>
+          {/* Shown whole or not at all: when the bar is short of room it goes first, before the workspace's role. */}
+          <span ref={greetingRef} className={`program-topbar-title${greetingFits ? '' : ' is-clipped'}`} title={greeting}>{greeting}</span>
           <span className="spacer" />
 
           <span className="program-topbar-date">

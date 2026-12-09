@@ -11,6 +11,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
  * list (menuitemradio, aria-checked) and the checked one shows a ✓. `title`
  * is the hover text (e.g. a full name shown truncated). An option
  * `{ key, heading }` is a group heading: plain text, skipped by the keys.
+ * `buttonLabel` (optional) is the button's aria-label and hover text.
  *
  * `fixed` places the menu with position: fixed under the button, so it is
  * not clipped by a scrolling table (.program-scroll); it flips above the
@@ -26,6 +27,7 @@ export default function ActionMenu({
   menuClassName = '',
   align = 'end',
   fixed = false,
+  buttonLabel,
 }) {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState(null);
@@ -122,6 +124,8 @@ export default function ActionMenu({
         aria-expanded={isOpen}
         aria-controls={isOpen ? menuId : undefined}
         aria-describedby={describedBy}
+        aria-label={buttonLabel}
+        title={buttonLabel}
         disabled={disabled}
         onClick={toggle}
       >

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  ASSIGN_REQUIRED, ASSIGN_ROLE_OPTIONS, ASSIGN_ROLE_REQUIRED, NO_PROJECTS_LEFT, alreadyOnText, assignFormReducer, assignRole, assignSubmission,
+  ASSIGN_REQUIRED, ASSIGN_ROLE_OPTIONS, ASSIGN_ROLE_REQUIRED, NO_PROJECTS_LEFT, alreadyOnParts, alreadyOnText, assignFormReducer, assignRole, assignSubmission,
   canAssignTo, initialAssignForm, projectChoices,
 } from './assignForm.js';
 
@@ -62,6 +62,9 @@ test('"Already on" names each project and the role there', () => {
     { project_id: 4, project_code: 'RP-2026-104', role_label: 'Researcher' },
   ] };
   assert.equal(alreadyOnText(person), 'Already on: RP-2026-101 as Project Leader · RP-2026-104 as Researcher');
+  // The modal puts each part in its own no-wrap span.
+  assert.deepEqual(alreadyOnParts(person), ['RP-2026-101 as Project Leader', 'RP-2026-104 as Researcher']);
+  assert.deepEqual(alreadyOnParts(null), []);
   assert.equal(alreadyOnText({ assignments: [] }), '');
   assert.equal(alreadyOnText(null), '');
 });

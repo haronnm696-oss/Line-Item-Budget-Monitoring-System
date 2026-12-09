@@ -70,10 +70,13 @@ test('the project line keeps title, code and status, with no "Switch project" me
   assert.doesNotMatch(source('styles/global.css'), /project-switch/);
 });
 
-test('the workspace switcher: "Working on: <CODE> · <Role>", one ActionMenu, headings, role pills', () => {
+test('the workspace switcher: "<CODE> · <Role>", labelled "Working on <CODE> as <Role>", one ActionMenu, headings, role pills', () => {
   const switcher = source('components/WorkspaceSwitcher.jsx');
-  assert.match(switcher, /<span className="ws-switch-label">Working on: <\/span>/);
-  assert.match(switcher, /<b>\{workspace\.code\}<\/b>\s*<span className="ws-switch-role"> · \{workspace\.role_label\}<\/span>/);
+  // No visible "Working on:"; it is the aria-label and hover text.
+  assert.doesNotMatch(switcher, /Working on: /);
+  assert.match(switcher, /return `Working on \$\{workspace\.code\} as \$\{workspace\.role_label\}`;/);
+  assert.match(switcher, /buttonLabel=\{workspace \? workingOn\(workspace\)/);
+  assert.match(switcher, /<b className="ws-switch-code">\{workspace\.code\}<\/b>\s*<span className="ws-switch-role"> · \{workspace\.role_label\}<\/span>/);
   assert.match(switcher, /<ActionMenu/);
   assert.match(switcher, /heading: 'Your projects'/);
   assert.match(switcher, /heading: 'Past projects'/);
@@ -87,9 +90,15 @@ test('the workspace switcher: "Working on: <CODE> · <Role>", one ActionMenu, he
   assert.doesNotMatch(switcher, /Add project|Change role|api\/program|assignToProject|updateProgramUserRole/);
   const css = source('styles/global.css');
   assert.match(css, /\.ws-option-text\{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/);
-  // Mobile: the code only on the button.
-  assert.match(css, /\.ws-switch-label,\.ws-switch-role\{display:none\}/);
+  // The button never truncates; the greeting gives way instead (shown whole or hidden).
+  assert.doesNotMatch(css, /\.ws-switch-btn,\.ws-switch-static\{[^}]*max-width/);
+  assert.match(css, /\.program-topbar-title\.is-clipped\{visibility:hidden\}/);
+  assert.match(source('layouts/RoleShell.jsx'), /className=\{`program-topbar-title\$\{greetingFits \? '' : ' is-clipped'\}`\}/);
+  // Mobile: the whole code in a smaller font, the role hidden on the button only.
+  assert.match(css, /\.ws-switch-role\{display:none\}/);
+  assert.match(css, /\.ws-switch-btn,\.ws-switch-static\{gap:4px;padding:0 8px;font-size:12px\}/);
   const menu = source('components/ActionMenu.jsx');
+  assert.match(menu, /aria-label=\{buttonLabel\}/);
   assert.match(menu, /role=\{radio \? 'menuitemradio' : 'menuitem'\}/);
   assert.match(menu, /aria-checked=\{radio \? Boolean\(option\.checked\) : undefined\}/);
   assert.match(menu, /className="pu-menu-heading"/);

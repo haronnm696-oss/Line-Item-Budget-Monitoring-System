@@ -3603,26 +3603,38 @@ button.pp-menu-item{
 /* Group headings inside an ActionMenu ({ heading }): "Your projects", "Past projects". */
 .pu-menu-heading{padding:8px 12px 4px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6B6060}
 /* Workspace switcher in the top bar (components/WorkspaceSwitcher.jsx): project + role. */
+/* "<CODE> · <Role>", always whole: the greeting gives way first (RoleShell). */
 .ws-switch-btn,.ws-switch-static{
-  display:inline-flex;align-items:center;gap:6px;min-height:44px;max-width:min(320px,30vw);padding:0 12px;
+  display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;
   border:1px solid var(--pg2-border,#E1D9CD);border-radius:11px;background:#fff;
   font:inherit;font-size:13px;color:#2B2023;white-space:nowrap;
 }
 .ws-switch-btn{cursor:pointer}
 .ws-switch-btn:hover{background:#FAF7F2;border-color:#DCD3C4}
 .ws-switch-btn:focus-visible{outline:3px solid rgba(111,29,42,.4);outline-offset:2px}
-.ws-switch-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.ws-switch-label{color:#6B6060}
+.ws-switch-text{white-space:nowrap}
+.ws-switch-role{color:#4A4040}
 .ws-switch-caret{flex:0 0 16px;width:16px;height:16px}
+/* The greeting is shown whole or not at all (RoleShell useFitsWhole). */
+.program-topbar-title.is-clipped{visibility:hidden}
 .ws-switch-menu{width:min(380px, calc(100vw - 16px))}
 .ws-option{display:flex;align-items:center;gap:10px;min-width:0}
 .ws-option-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Assign modal, "Already on": each "<CODE> as <Role>" stays on one line. */
+.assign-already-on{white-space:nowrap}
 .ws-option-title{color:#4A4040}
 .ws-option .pu-role{flex:0 0 auto}
+/* Laptops: the date gives the switcher room (the greeting already gives way). */
+@media (max-width: 1180px){
+  .program-shell .program-topbar .program-topbar-date{display:none}
+}
 @media (max-width: 640px){
-  /* Mobile (390px): the code only on the button; the menu stays whole. */
-  .ws-switch-label,.ws-switch-role{display:none}
-  .ws-switch-btn,.ws-switch-static{max-width:120px;padding:0 10px}
+  /* Mobile (390px): the whole code in a smaller font, no role (the menu keeps it); tighter bar. */
+  .ws-switch-role{display:none}
+  .ws-switch-btn,.ws-switch-static{gap:4px;padding:0 8px;font-size:12px}
+  .ws-switch-caret{flex-basis:14px;width:14px;height:14px}
+  .program-shell .program-topbar{gap:6px}
+  .program-shell .program-topbar,.program-shell .program-main{min-width:0}
 }
 /* Row "⋯" actions menu (components/ActionMenu.jsx RowMenu). */
 .program-btn.sm.pd-row-menu,.program-shell .program-btn.sm.pd-row-menu{min-height:44px;min-width:44px;padding:0 10px;font-size:18px;line-height:1}

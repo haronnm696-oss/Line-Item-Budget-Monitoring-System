@@ -3,7 +3,7 @@ import { FieldError, FormLabel } from '../FormField';
 import ErrorSummary from '../ErrorSummary';
 import { errorList, invalidProps } from '../../lib/formErrors';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
-import { ASSIGN_ROLE_OPTIONS, ASSIGN_ROLE_REQUIRED, NO_PROJECTS_LEFT, alreadyOnText, assignFormReducer, assignRole, assignSubmission, initialAssignForm, projectChoices } from '../../lib/assignForm';
+import { ASSIGN_ROLE_OPTIONS, ASSIGN_ROLE_REQUIRED, NO_PROJECTS_LEFT, alreadyOnParts, assignFormReducer, assignRole, assignSubmission, initialAssignForm, projectChoices } from '../../lib/assignForm';
 
 /**
  * Assign to project: user, project and the role on that project (default:
@@ -25,7 +25,7 @@ export default function ProgramAssignUserModal({ users = [], projects = [], busy
   const choices = projectChoices(projects, selectedUser, role);
   const disabledChoices = choices.filter((project) => project.disabled);
   const projectValue = choices.some((project) => !project.disabled && String(project.id) === form.projectId) ? form.projectId : '';
-  const alreadyOn = alreadyOnText(selectedUser);
+  const alreadyOn = alreadyOnParts(selectedUser);
   const result = assignSubmission(form, activeUsers, projects);
   // The one message of a refused submit, on each field it is about.
   const roleMissing = result.error === ASSIGN_ROLE_REQUIRED;
@@ -73,6 +73,41 @@ export default function ProgramAssignUserModal({ users = [], projects = [], busy
             <div className="program-muted">Program Leaders oversee every project and are not assigned to one.</div>
           </div>
 
+          {/* Role before Project: the project list and its leader checks follow the role. */}
+          <div className="program-field" style={{ marginTop: 14 }}>
+            <FormLabel htmlFor="assign-role" required>Role on this project</FormLabel>
+            <select
+              id="assign-role"
+              name="role"
+              className="program-select"
+              value={role}
+              disabled={busy || !selectedUser}
+              {...invalidProps('assign-role', errors.role)}
+              onChange={change('role')}
+            >
+              {!role && <option value="">Choose a user first</option>}
+              {ASSIGN_ROLE_OPTIONS.map((option) => (
+                <option key={option.slug} value={option.slug}>{option.label}</option>
+              ))}
+            </select>
+            <FieldError id="assign-role" message={errors.role} />
+            {selectedUser?.role_label && (
+              <div className="program-muted">Their account role is {selectedUser.role_label}.</div>
+            )}
+            {alreadyOn.length > 0 && (
+              // Lines break only between projects, never inside "<CODE> as <Role>".
+              <p className="program-muted" role="note" aria-live="polite">
+                Already on:{' '}
+                {alreadyOn.map((part, index) => (
+                  <span key={part}>
+                    {index > 0 && ' · '}
+                    <span className="assign-already-on">{part}</span>
+                  </span>
+                ))}
+              </p>
+            )}
+          </div>
+
           <div className="program-field" style={{ marginTop: 14 }}>
             <FormLabel htmlFor="assign-project" required>Project</FormLabel>
             {choices.length === 0 ? (
@@ -110,38 +145,12 @@ export default function ProgramAssignUserModal({ users = [], projects = [], busy
             )}
           </div>
 
-          <div className="program-field" style={{ marginTop: 14 }}>
-            <FormLabel htmlFor="assign-role" required>Role on this project</FormLabel>
-            <select
-              id="assign-role"
-              name="role"
-              className="program-select"
-              value={role}
-              disabled={busy || !selectedUser}
-              {...invalidProps('assign-role', errors.role)}
-              onChange={change('role')}
-            >
-              {!role && <option value="">Choose a user first</option>}
-              {ASSIGN_ROLE_OPTIONS.map((option) => (
-                <option key={option.slug} value={option.slug}>{option.label}</option>
-              ))}
-            </select>
-            <FieldError id="assign-role" message={errors.role} />
-            {selectedUser?.role_label && (
-              <div className="program-muted">Their account role is {selectedUser.role_label}.</div>
-            )}
-          </div>
-
-          {alreadyOn && (
-            <p className="program-muted" role="note" aria-live="polite">{alreadyOn}</p>
-          )}
-
           {/* With no project to choose there is no list to link to: its message is a plain line. */}
           <ErrorSummary
             errors={errorList([
               ['user_id', 'assign-user', 'User'],
-              ...(choices.length ? [['project_id', 'assign-project', 'Project']] : []),
               ['role', 'assign-role', 'Role on this project'],
+              ...(choices.length ? [['project_id', 'assign-project', 'Project']] : []),
             ], errors)}
             message={problems.message}
             attempt={problems.attempt}
