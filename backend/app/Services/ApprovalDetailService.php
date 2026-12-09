@@ -108,6 +108,10 @@ class ApprovalDetailService
         if (PayrollService::isEscalation($approval)) {
             return [false, ProgramDashboardService::PAYROLL_CLOSED];
         }
+        // Expenses are no longer verified: the check counts them as spent.
+        if (ExpenseWorkflowService::isEscalation($approval)) {
+            return [false, ProgramDashboardService::EXPENSE_CLOSED];
+        }
 
         return [true, null];
     }

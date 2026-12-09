@@ -104,6 +104,21 @@ const ICONS = {
       <path d="M5.5 6.5 4 13v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5l-1.5-6.5A2 2 0 0 0 16.6 5H7.4a2 2 0 0 0-1.9 1.5z" />
     </svg>
   ),
+  // List of disbursements: a check.
+  disbursements: (
+    <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+      <rect x="2.5" y="6" width="19" height="12" rx="2" />
+      <path d="M6 14.5h6M15.5 14.5h2.5M6 10h4" />
+    </svg>
+  ),
+  // Tracking: a route with stops.
+  tracking: (
+    <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
+      <circle cx="6" cy="6" r="2" />
+      <circle cx="18" cy="18" r="2" />
+      <path d="M8 6h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h7" />
+    </svg>
+  ),
   balance: (
     <svg viewBox="0 0 24 24" aria-hidden="true" {...stroke}>
       <path d="M12 4v16M7 20h10M5 7h14" />

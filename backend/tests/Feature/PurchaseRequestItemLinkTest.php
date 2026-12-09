@@ -8,6 +8,7 @@ use App\Models\LibCategory;
 use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestItem;
 use App\Services\AuditLogger;
+use App\Services\RoutingConversionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
@@ -15,11 +16,11 @@ use Tests\Feature\Concerns\BuildsExpenseWorkflow;
 use Tests\TestCase;
 
 /**
- * An expense pays ticked items of an approved purchase request (all on one
- * line item). Items are Open, Linked (pending) or Paid; the request is
- * Partly fulfilled, then Fulfilled. A linked item's money moves to the
- * expense (a lower amount releases the difference); cancelling releases
- * only open items; deleting a linked draft frees its items.
+ * Older expenses recorded by hand paid ticked items of an approved purchase
+ * request. Expenses are no longer recorded that way, but those links stay:
+ * items are Open, Linked (pending) or Paid; the request is Partly fulfilled,
+ * then Fulfilled. A linked item's money moves to the expense (a lower amount
+ * releases the difference). Archiving a linked draft frees its items.
  */
 class PurchaseRequestItemLinkTest extends TestCase
 {
@@ -38,7 +39,7 @@ class PurchaseRequestItemLinkTest extends TestCase
         config(['documents.disk' => 'local']);
         Storage::fake('local');
         $this->buildWorkflowFixtures();
-        $this->releaseFunds(); // funder spending starts after a release
+        $this->releaseFunds();
         AuditLogger::muted(function () {
             $this->equipment = LibCategory::create(['project_id' => $this->project->id, 'category_type' => 'MOOE', 'line_item_name' => 'Laboratory equipment', 'allocated_amount' => 200000]);
             $this->travel = LibCategory::create(['project_id' => $this->project->id, 'category_type' => 'MOOE', 'line_item_name' => 'Travel', 'allocated_amount' => 50000]);
@@ -54,12 +55,7 @@ class PurchaseRequestItemLinkTest extends TestCase
             ],
         ])->assertCreated()->json('purchase_request.id');
         $this->request = PurchaseRequest::findOrFail($id);
-        AuditLogger::muted(fn () => $this->request->documents()->create([
-            'uploaded_by' => $this->assistant->id, 'document_type' => 'quotation', 'file_name' => 'q.pdf',
-            'file_path' => 'documents/purchase-requests/q.pdf', 'disk' => 'local', 'uploaded_at' => now(),
-        ]));
-        // An older request approved before document routing: its open items can
-        // still be paid by an expense recorded by hand (until manual expenses go).
+        // An older request approved before document routing.
         AuditLogger::muted(fn () => $this->request->update([
             'workflow_status' => 'endorsed', 'submitted_at' => now(), 'pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now(),
         ]));
@@ -70,8 +66,7 @@ class PurchaseRequestItemLinkTest extends TestCase
     {
         [$microscope, $centrifuge, $containers, $transport] = $this->items->all();
 
-        $first = $this->record($this->equipment, 80000, [$microscope->id], ['reference_no' => 'OR-2001'])
-            ->assertCreated()->assertJsonPath('expense.purchase_request_item_ids', [$microscope->id])->json('expense.id');
+        $first = $this->linked('endorsed', $this->equipment, 80000, [$microscope], ['reference_no' => 'OR-2001']);
         $row = $this->requestRow();
         $this->assertSame('endorsed', $row['workflow_status']);
         $this->assertSame('Partly fulfilled', $row['workflow_label']);
@@ -79,19 +74,17 @@ class PurchaseRequestItemLinkTest extends TestCase
         $this->assertSame(['linked', 'open', 'open', 'open'], array_column($row['items'], 'status'));
         $this->assertSame(['Linked (pending)', 'Open'], [$row['items'][0]['status_label'], $row['items'][1]['status_label']]);
         $this->assertSame('OR-2001', $row['items'][0]['expense_reference']);
-        $this->assertSame('linked', AuditTrail::latest('id')->value('action'));
 
-        $this->record($this->equipment, 20000, [$centrifuge->id])->assertCreated();
-        $this->record($this->lineItem, 12000, [$containers->id])->assertCreated();
-        $this->record($this->travel, 13500, [$transport->id])->assertCreated();
+        $this->linked('endorsed', $this->equipment, 20000, [$centrifuge]);
+        $this->linked('endorsed', $this->lineItem, 12000, [$containers]);
+        $this->linked('endorsed', $this->travel, 13500, [$transport]);
+        AuditLogger::muted(fn () => $this->request->update(['workflow_status' => 'fulfilled']));
 
-        // Every item has an expense: nothing left to link, not yet all paid.
-        $row = $this->requestRow();
-        $this->assertSame('fulfilled', $row['workflow_status']);
-        $this->assertSame('Partly fulfilled', $row['workflow_label']);
+        // Every item has an expense: not yet all paid.
+        $this->assertSame('Partly fulfilled', $this->requestRow()['workflow_label']);
 
-        // Paid once each expense is verified.
-        AuditLogger::muted(fn () => Expense::whereKey($first)->update(['workflow_status' => 'verified', 'status' => 'verified']));
+        // Paid once the check of each expense is entered.
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$first->id}/enter-check", ['check_no' => 'C-1', 'date_issued' => '2026-11-20'])->assertOk();
         $row = $this->requestRow();
         $this->assertSame(['paid', 'linked', 'linked', 'linked'], array_column($row['items'], 'status'));
         $this->assertSame('Paid', $row['items'][0]['status_label']);
@@ -103,40 +96,15 @@ class PurchaseRequestItemLinkTest extends TestCase
         $this->assertSame('full', $row['fulfilment']);
     }
 
-    public function test_items_on_different_line_items_are_refused_in_one_expense(): void
-    {
-        [$microscope, , $containers] = $this->items->all();
-
-        $this->record($this->equipment, 1000, [$microscope->id, $containers->id])
-            ->assertStatus(422)
-            ->assertJsonPath('errors.purchase_request_item_ids.0', 'All ticked items must be on one line item. Record a separate expense for Supplies.');
-        // Ticked Supplies items on an Equipment expense.
-        $this->record($this->equipment, 1000, [$containers->id])
-            ->assertStatus(422)->assertJsonValidationErrors(['lib_category_id']);
-        // Items of another request, or none of this one.
-        $this->record($this->equipment, 1000, [999999])->assertStatus(422)->assertJsonValidationErrors(['purchase_request_item_ids']);
-        $this->assertSame(0, Expense::count());
-        $this->assertSame(0, PurchaseRequestItem::whereNotNull('expense_id')->count());
-
-        // An item already linked cannot be ticked again.
-        $this->record($this->equipment, 80000, [$microscope->id])->assertCreated();
-        $this->record($this->equipment, 1000, [$microscope->id])
-            ->assertStatus(422)->assertJsonPath('errors.purchase_request_item_ids.0', '“Digital microscope” is already linked to an expense.');
-    }
-
-    public function test_the_amount_may_not_exceed_the_ticked_items_and_a_lower_amount_releases_the_difference(): void
+    public function test_a_lower_amount_releases_the_difference(): void
     {
         [$microscope] = $this->items->all();
         $before = $this->balancing();
         $this->assertEquals(100000, $before['lines'][$this->equipment->id]['pending']);
         $this->assertEquals(125500, $before['totals']['pending']);
 
-        $this->record($this->equipment, 80000.01, [$microscope->id])
-            ->assertStatus(422)->assertJsonValidationErrors(['amount']);
-        $this->assertSame(0, Expense::count());
-
         // The receipt came to 75,000 for an 80,000 item: 5,000 is released.
-        $id = $this->record($this->equipment, '75,000.00', [$microscope->id])->assertCreated()->json('expense.id');
+        $this->linked('submitted', $this->equipment, 75000, [$microscope]);
         $after = $this->balancing();
         $equipment = $after['lines'][$this->equipment->id];
         $this->assertEquals(75000, $equipment['pending_expenses']);
@@ -145,51 +113,30 @@ class PurchaseRequestItemLinkTest extends TestCase
         $this->assertEquals(105000, $equipment['available']);
         // No double counting: 75,000 + 20,000 + 12,000 + 13,500.
         $this->assertEquals(120500, $after['totals']['pending']);
-
-        // Editing the linked draft cannot go above the items either.
-        $this->actingAs($this->assistant)->patchJson("/api/expenses/{$id}", ['amount' => 81000])
-            ->assertStatus(422)->assertJsonValidationErrors(['amount']);
-        $this->patchJson("/api/expenses/{$id}", ['amount' => 79000])->assertOk();
-        $this->assertEquals(99000, $this->balancing()['lines'][$this->equipment->id]['pending']);
     }
 
-    public function test_without_ticked_items_every_open_item_on_the_line_is_taken(): void
-    {
-        $this->record($this->equipment, 100000, null)->assertCreated();
-        $row = $this->requestRow();
-        $this->assertSame(['linked', 'linked', 'open', 'open'], array_column($row['items'], 'status'));
-    }
-
-    public function test_the_project_leaders_review_panel_is_view_only(): void
-    {
-        $item = $this->actingAs($this->projectLeader)
-            ->getJson("/api/projects/{$this->project->id}/review-queue/purchase_request/{$this->request->id}")
-            ->assertOk()->json('item');
-        $this->assertFalse($item['can_cancel']);
-        $this->assertFalse($item['can_review']);
-    }
-
-    public function test_a_returned_expense_keeps_its_items_and_deleting_the_draft_frees_them(): void
+    public function test_archiving_a_linked_draft_frees_its_items(): void
     {
         [$microscope, $centrifuge] = $this->items->all();
-        $id = $this->record($this->equipment, 100000, [$microscope->id, $centrifuge->id])->assertCreated()->json('expense.id');
-        $this->assertSame('endorsed', $this->request->fresh()->workflow_status); // Supplies and Travel items are still open
+        $expense = $this->linked('returned', $this->equipment, 100000, [$microscope, $centrifuge]);
 
-        // Returned (by the Project Leader, or rejected by Finance/Admin): items stay linked.
-        AuditLogger::muted(fn () => Expense::whereKey($id)->update(['workflow_status' => 'returned', 'status' => 'rejected']));
+        // Returned: items stay linked and count as pending on the expense.
         $this->assertSame(['linked', 'linked', 'open', 'open'], array_column($this->requestRow()['items'], 'status'));
         $this->assertEquals(100000, $this->balancing()['lines'][$this->equipment->id]['pending_expenses']);
 
-        $this->actingAs($this->assistant)->deleteJson("/api/expenses/{$id}")->assertOk();
+        $counts = app(RoutingConversionService::class)->convert()['counts'];
+        $this->assertSame(1, $counts['expenses_archived']);
+        $this->assertSame(2, $counts['purchase_request_items_released']);
+
+        $this->assertSame('archived', $expense->fresh()->workflow_status);
         $this->assertSame(['open', 'open', 'open', 'open'], array_column($this->requestRow()['items'], 'status'));
-        $this->assertSame('unlinked', AuditTrail::latest('id')->value('action'));
+        $this->assertTrue(AuditTrail::where('action', 'unlinked')->exists());
+        // The older approved request goes to routing with all its items: its check pays them.
+        $this->assertSame('routing', $this->request->fresh()->workflow_status);
         $lines = $this->balancing()['lines'];
         $this->assertEquals(0, $lines[$this->equipment->id]['pending_expenses']);
-        $this->assertEquals(100000, $lines[$this->equipment->id]['pending_purchase_requests']);
-        $this->assertSame('Approved by Project Leader', $this->requestRow()['workflow_label']);
-
-        // The freed items can be linked again (at most the centrifuge's 20,000).
-        $this->record($this->equipment, 20000, [$centrifuge->id])->assertCreated();
+        $this->assertEquals(0, $lines[$this->equipment->id]['pending_purchase_requests']);
+        $this->assertEquals(100000, $lines[$this->equipment->id]['in_routing']);
     }
 
     public function test_the_migration_links_items_of_expenses_linked_before(): void
@@ -212,22 +159,15 @@ class PurchaseRequestItemLinkTest extends TestCase
 
     // ------------------------------------------------------------ helpers
 
-    /** @param array<int, int>|null $itemIds */
-    private function record(LibCategory $line, $amount, ?array $itemIds, array $extra = [])
+    /** An older expense in $state that paid the given items (built without the API). */
+    private function linked(string $state, LibCategory $line, float $amount, array $items, array $extra = []): Expense
     {
-        return $this->actingAs($this->assistant)->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(array_merge([
+        $expense = $this->expenseIn($state, null, true, array_merge([
             'lib_category_id' => $line->id, 'amount' => $amount, 'purchase_request_id' => $this->request->id,
-        ], $itemIds === null ? [] : ['purchase_request_item_ids' => $itemIds], $extra)));
-    }
+        ], $extra));
+        AuditLogger::muted(fn () => PurchaseRequestItem::whereIn('id', collect($items)->pluck('id'))->update(['expense_id' => $expense->id]));
 
-    /** A one-item approved request on Supplies (1,000). */
-    private function approvedSingle(): PurchaseRequest
-    {
-        return AuditLogger::muted(fn () => PurchaseRequest::create([
-            'project_id' => $this->project->id, 'lib_category_id' => $this->lineItem->id, 'requested_by' => $this->assistant->id,
-            'description' => 'Pipettes', 'quantity' => 1, 'estimated_amount' => 1000, 'workflow_status' => 'endorsed',
-            'pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now(),
-        ]));
+        return $expense;
     }
 
     private function requestRow(): array

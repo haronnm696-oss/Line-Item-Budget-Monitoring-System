@@ -10,6 +10,8 @@ export const DETAIL_TABS = [
   { key: 'releases', label: 'Releases' },
   { key: 'team', label: 'Team' },
   { key: 'spending', label: 'Spending' },
+  // The List of disbursements of the project (read only) and what is in routing.
+  { key: 'disbursements', label: 'Disbursements' },
   { key: 'documents', label: 'Documents' },
   { key: 'activity', label: 'Activity' },
 ];
@@ -47,6 +49,7 @@ const HASH_TABS = {
   'purchase-requests': { tab: 'spending', sub: 'requests' },
   expenses: { tab: 'spending', sub: 'expenses' },
   activity: { tab: 'activity' },
+  disbursements: { tab: 'disbursements' },
 };
 
 const isTab = (key) => DETAIL_TABS.some((tab) => tab.key === key);
@@ -94,7 +97,7 @@ const sum = (...values) => (values.every((value) => value != null) ? values.redu
 /**
  * Badge numbers per tab and sub-tab. A count that has not loaded yet is
  * null (no badge); a tab that adds two counts waits for both.
- * Activity has no badge.
+ * Disbursements and Activity have no badge.
  */
 export function detailTabCounts({ releases, members, personnel, expenses, requests, documents }) {
   const r = known(releases);
@@ -108,6 +111,7 @@ export function detailTabCounts({ releases, members, personnel, expenses, reques
     releases: r,
     team: sum(m, p),
     spending: sum(e, q),
+    disbursements: null,
     documents: d,
     activity: null,
     members: m,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
@@ -22,7 +22,6 @@ const pages = {
   financeOverview: source('./dashboards/FinanceDashboard.jsx'),
 };
 const prDialog = source('../components/assistant/PurchaseRequestDialog.jsx');
-const expenseDialog = source('../components/leader/RecordExpenseDialog.jsx');
 const panel = source('../components/assistant/AssistantRecordPanel.jsx');
 
 const NONE = { released: 0, spent_pending: 0, left: 0, has_release: false };
@@ -100,41 +99,16 @@ test('every overview and spending page shows the released line', () => {
   }
 });
 
-test('Record expense follows recordBlocked (counterpart line items keep it enabled)', () => {
-  const all = pages.raExpenses.match(/>Record expense<\/button>/g) ?? [];
-  const blocked = pages.raExpenses.match(/disabled=\{funds\.recordBlocked\} onClick=\{\(\) => \{ actions\.setFeedback\(null\); setRecording\(true\); \}\}>Record expense<\/button>\s*<NoReleaseHint show=\{funds\.recordBlocked\} \/>/g) ?? [];
-  assert.equal(all.length, 1); // header only
-  assert.equal(blocked.length, 1);
-  assert.doesNotMatch(pages.raExpenses, /funds\.blocked/);
+test('expenses are no longer recorded by hand: no Record expense, Record transaction or expense dialog', () => {
+  assert.doesNotMatch(pages.raExpenses, />Record expense<|RecordExpenseDialog|NoReleaseHint/);
+  assert.doesNotMatch(pages.plTransactions, /Record transaction|RecordExpenseDialog|NoReleaseHint/);
+  assert.equal(existsSync(new URL('../components/leader/RecordExpenseDialog.jsx', import.meta.url)), false);
 });
 
-test('Record transaction follows recordBlocked (counterpart line items keep it enabled)', () => {
-  const all = pages.plTransactions.match(/>\s*Record transaction\s*<\/button>/g) ?? [];
-  const blocked = pages.plTransactions.match(/disabled=\{funds\.recordBlocked\} onClick=\{\(\) => \{ setFeedback\(null\); setRecording\(true\); \}\}>\s*Record transaction\s*<\/button>\s*<NoReleaseHint show=\{funds\.recordBlocked\} \/>/g) ?? [];
-  assert.equal(all.length, 1); // header only
-  assert.equal(blocked.length, 1);
-  assert.match(pages.plTransactions, /useReleases\(isLeader \? picker\.projectId : null\)/);
-  assert.doesNotMatch(pages.plTransactions, /funds\.blocked/);
-});
-
-test('before a release the expense dialog lists only counterpart line items and preselects the counterpart', () => {
-  assert.match(expenseDialog, /const counterpartOnly = noFundsReleased\(balancing\.data\?\.releases\);/);
-  assert.match(expenseDialog, /const lineItems = counterpartOnly \? counterpartLineItems\(allLineItems\) : expenseLineItems\(allLineItems\);/);
-  assert.match(expenseDialog, /if \(counterpartOnly && !counterpartPicked\) \{\s*setCounterpartPicked\(true\);\s*next = \{ \.\.\.next, funding_source: COUNTERPART \};/);
-  // An info note above the first field.
-  const note = '<div className="program-banner info counterpart-only-hint" role="note"><span aria-hidden="true">ⓘ</span> {counterpartOnlyHint(labels)}</div>';
-  assert.ok(expenseDialog.includes(note));
-  assert.ok(expenseDialog.indexOf(note) < expenseDialog.indexOf('className="program-form-grid"'), 'above the first field');
-  // The funder choice is off until a release.
-  assert.match(expenseDialog, /disabled=\{locked \|\| alreadyLinked \|\| Boolean\(linkedRequest\) \|\| \(counterpartOnly && value === FUNDER\)\}/);
-});
-
-test('the side panel holds back a funder draft with the same hint', () => {
-  assert.match(panel, /const funds = useReleases\(target \? projectId : null\);/);
-  assert.match(panel, /const submitHeld = item \? submitBlockReason\(item, funds\.releases\) : null;/);
-  assert.match(panel, /disabled=\{busy \|\| Boolean\(submitHeld\)\} onClick=\{\(\) => actions\.submit\(item\)\}>[\s\S]*?<\/button>\s*\{submitHeld && <p className="program-help no-release-hint">\{submitHeld\}<\/p>\}/);
-  // The hook comes before the early return (rules of hooks).
-  assert.ok(panel.indexOf('useReleases(') < panel.indexOf('if (!target) return null;'));
+test('the side panel has no Submit: an older expense waiting for its check gets "Enter check"', () => {
+  assert.doesNotMatch(panel, /actions\.submit\(|submitBlockReason|submitHeld/);
+  assert.match(panel, /item\.can_enter_check/);
+  assert.match(panel, /actions\.enterExpenseCheck\(item\)/);
 });
 
 test('Prepare payroll stays disabled with the hint while nothing is released', () => {

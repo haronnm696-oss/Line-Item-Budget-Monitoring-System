@@ -9,10 +9,10 @@ const modal = source('./DetailModal.jsx');
 const PANELS = [
   './program/ApprovalPanel.jsx',
   './program/RegistrationReviewPanel.jsx',
-  './leader/RecordPanel.jsx',
-  './finance/FinanceRecordPanel.jsx',
   './assistant/AssistantRecordPanel.jsx',
   '../pages/leader/Transactions.jsx',
+  '../pages/finance/FinancePayroll.jsx',
+  '../pages/dashboards/FinanceDashboard.jsx',
 ];
 
 test('every detail view uses the shared centered modal, not a right-side drawer', () => {

@@ -83,12 +83,9 @@ class MoneyAndDateInputTest extends TestCase
     {
         $this->releaseFunds(); // funder spending starts after a release
         $this->actingAs($this->assistant);
-        $id = $this->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['amount' => '₱ 12,500.50']))
-            ->assertCreated()->json('expense.id');
-        $this->assertSame('12500.50', (string) Expense::findOrFail($id)->amount);
-
-        $this->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['amount' => '12,500.505']))
-            ->assertStatus(422)->assertJsonPath('errors.amount.0', 'Enter a number with at most two decimals.');
+        $this->postJson("/api/projects/{$this->project->id}/purchase-requests", [
+            'lib_category_id' => $this->lineItem->id, 'description' => 'Reagents', 'quantity' => 1, 'estimated_amount' => '₱ 12,500.505',
+        ])->assertStatus(422)->assertJsonPath('errors.estimated_amount.0', 'Enter a number with at most two decimals.');
 
         $this->postJson("/api/projects/{$this->project->id}/purchase-requests", [
             'lib_category_id' => $this->lineItem->id, 'description' => 'Reagents', 'quantity' => 1, 'estimated_amount' => '3,500.00',
@@ -121,8 +118,9 @@ class MoneyAndDateInputTest extends TestCase
         $this->patchJson($project, ['start_date' => '2000-01-01', 'end_date' => '2100-12-31'])->assertOk();
         $this->patchJson($project, ['start_date' => '2026-06-01', 'end_date' => '2026-01-01'])->assertStatus(422)->assertJsonValidationErrors(['end_date']);
 
-        $this->actingAs($this->assistant)->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['expense_date' => '222222-12-15']))
-            ->assertStatus(422)->assertJsonPath('errors.expense_date', [DateInRange::MESSAGE]);
+        $waiting = $this->expenseIn('submitted');
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$waiting->id}/enter-check", ['check_no' => '12', 'date_issued' => '222222-12-15'])
+            ->assertStatus(422)->assertJsonPath('errors.date_issued', [DateInRange::MESSAGE]);
 
         $this->actingAs($this->programLeader)->getJson('/api/program/audit?from=222222-01-01')->assertStatus(422)
             ->assertJsonPath('errors.from', [DateInRange::MESSAGE]);

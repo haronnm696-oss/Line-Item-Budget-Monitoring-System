@@ -7,12 +7,11 @@ use App\Models\Project;
 use App\Services\FinanceService;
 use App\Services\ProjectSummaryService;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 /**
- * Finance/Admin pages and the read-only budget summary. Verify / reject use
- * the existing expense and payroll-batch routes. The only write here is
- * "request receipt" (Notify RA), which changes no record.
+ * Finance/Admin pages (read only: the check counts a record as spent, nothing
+ * is verified by hand) and the read-only budget summary. The only write here
+ * is "request receipt" (Notify RA), which changes no record.
  */
 class FinanceController extends Controller
 {
@@ -26,35 +25,6 @@ class FinanceController extends Controller
         $this->finance->requireFinance($project, $request->user());
 
         return response()->json($this->finance->overview($project, $request->user()));
-    }
-
-    /** GET /api/projects/{project}/finance-badges -> { verification } (= To verify) */
-    public function badges(Request $request, Project $project)
-    {
-        $this->finance->requireFinance($project, $request->user());
-
-        return response()->json($this->finance->badges($project, $request->user()));
-    }
-
-    /** GET /api/projects/{project}/verification-queue?tab=waiting|verified|rejected&type=expense|payroll */
-    public function queue(Request $request, Project $project)
-    {
-        $this->finance->requireFinance($project, $request->user());
-        $data = $request->validate([
-            'tab' => ['nullable', Rule::in(FinanceService::TABS)],
-            'type' => ['nullable', Rule::in(FinanceService::TYPES)],
-        ]);
-
-        return response()->json($this->finance->queue($project, $request->user(), $data['tab'] ?? 'waiting', $data['type'] ?? null));
-    }
-
-    /** GET /api/projects/{project}/verification-queue/{type}/{id} — one record, any stage. */
-    public function show(Request $request, Project $project, string $type, int $id)
-    {
-        $this->finance->requireFinance($project, $request->user());
-        abort_unless(in_array($type, FinanceService::TYPES, true), 404);
-
-        return response()->json(['item' => $this->finance->show($project, $request->user(), $type, $id)]);
     }
 
     /** GET /api/projects/{project}/payroll-batches — every payroll period's batch with its next step. */

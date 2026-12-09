@@ -2,14 +2,12 @@
 
 namespace Tests\Feature;
 
-use App\Models\ApprovalRequest;
 use App\Models\Expense;
 use App\Models\LibCategory;
 use App\Models\Payroll;
 use App\Models\PayrollBatch;
 use App\Models\PurchaseRequest;
 use App\Services\AuditLogger;
-use App\Services\ExpenseWorkflowService;
 use App\Services\PayrollService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -23,7 +21,7 @@ use Tests\TestCase;
  * recomputed before it is routed.
  *
  * Part B: once a project is terminated, spending submitted before may still
- * be approved / verified (expenses) or paid by check (payroll) when it is
+ * be paid by check (older expenses, payroll) when it is
  * dated up to the termination; returning or sending back is always allowed.
  * Nothing starts routing once the project is For closeout or Terminated.
  */
@@ -134,61 +132,21 @@ class PayrollRateAndTerminatedApprovalsTest extends TestCase
 
     // ------------------------------------------------------------ Part B: expenses after termination
 
-    public function test_expenses_dated_up_to_the_termination_can_be_approved_and_verified(): void
+    public function test_an_older_expense_dated_up_to_the_termination_can_still_get_its_check(): void
     {
         $onTime = $this->expenseIn('submitted', null, true, ['expense_date' => self::TERMINATED_ON]);
-        $late = $this->expenseIn('submitted', null, true, ['expense_date' => '2026-11-16']);
+        $late = $this->expenseIn('endorsed', null, true, ['expense_date' => '2026-11-16']);
         $this->terminate();
+        $this->actingAs($this->assistant);
+        $check = fn (Expense $expense, string $date) => $this->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => 'CHK-' . $expense->id, 'date_issued' => $date]);
 
-        // Project Leader: approve on time, refuse late, return late.
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$onTime->id}/endorse")->assertOk();
-        $this->postJson("/api/expenses/{$late->id}/endorse")
-            ->assertStatus(422)->assertJsonPath('errors.expense_date.0', self::AFTER_TERMINATION);
-        $this->assertSame('submitted', $late->fresh()->workflow_status);
-        $this->postJson("/api/expenses/{$late->id}/return", ['reason' => 'Dated after the termination.'])->assertOk();
-        $this->assertSame('returned', $late->fresh()->workflow_status);
+        // Spending dated after the termination, or a check dated after it, is refused.
+        $check($late, self::TERMINATED_ON)->assertStatus(422)->assertJsonPath('errors.expense_date.0', self::AFTER_TERMINATION);
+        $check($onTime, '2026-11-16')->assertStatus(422)->assertJsonPath('errors.date_issued.0', self::AFTER_TERMINATION);
+        $this->assertSame(['submitted', 'endorsed'], [$onTime->fresh()->workflow_status, $late->fresh()->workflow_status]);
 
-        // Finance/Admin: verify on time, refuse late, reject late.
-        $this->actingAs($this->finance)->postJson("/api/expenses/{$onTime->id}/verify")->assertOk();
+        $check($onTime, self::TERMINATED_ON)->assertOk();
         $this->assertSame('verified', $onTime->fresh()->workflow_status);
-
-        $lateApproved = $this->expenseIn('endorsed', null, true, [
-            'expense_date' => '2026-11-20', 'pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now(),
-        ]);
-        $this->postJson("/api/expenses/{$lateApproved->id}/verify")
-            ->assertStatus(422)->assertJsonPath('errors.expense_date.0', self::AFTER_TERMINATION);
-        $this->postJson("/api/expenses/{$lateApproved->id}/reject", ['reason' => 'Dated after the termination.'])->assertOk();
-        $this->assertSame('returned', $lateApproved->fresh()->workflow_status);
-    }
-
-    public function test_an_escalated_expense_follows_the_same_rule_for_the_program_leader(): void
-    {
-        $onTime = $this->escalatedExpense('2026-11-01');
-        $late = $this->escalatedExpense('2026-12-01');
-        $this->terminate();
-
-        $this->actingAs($this->programLeader)
-            ->postJson("/api/program/approvals/{$late->approval_request_id}/decision", ['decision' => 'approved'])
-            ->assertStatus(422)->assertJsonPath('errors.expense_date.0', self::AFTER_TERMINATION);
-        $this->assertSame('endorsed', $late->fresh()->workflow_status);
-        $this->assertSame('pending', ApprovalRequest::find($late->approval_request_id)->status);
-
-        $this->postJson("/api/program/approvals/{$onTime->approval_request_id}/decision", ['decision' => 'approved'])->assertOk();
-        $this->assertSame('verified', $onTime->fresh()->workflow_status);
-
-        $this->postJson("/api/program/approvals/{$late->approval_request_id}/decision", ['decision' => 'rejected', 'remarks' => 'Dated after the termination.'])->assertOk();
-        $this->assertSame('returned', $late->fresh()->workflow_status);
-    }
-
-    public function test_after_termination_the_expense_date_must_be_up_to_the_termination_date(): void
-    {
-        $returned = $this->expenseIn('returned', null, true, ['expense_date' => '2026-11-10']);
-        $this->terminate();
-
-        $this->actingAs($this->assistant)->patchJson("/api/expenses/{$returned->id}", ['expense_date' => '2026-11-20'])
-            ->assertStatus(422)
-            ->assertJsonPath('errors.expense_date.0', 'The date must be within the project period (Jan 1, 2026 to Nov 15, 2026).');
-        $this->patchJson("/api/expenses/{$returned->id}", ['expense_date' => self::TERMINATED_ON])->assertOk();
     }
 
     // ------------------------------------------------------------ Part B: payroll after termination
@@ -270,18 +228,6 @@ class PayrollRateAndTerminatedApprovalsTest extends TestCase
         foreach (['OVCRED' => '2026-11-10', 'BUDGET' => '2026-11-11', 'ACCOUNTING' => '2026-11-12', 'CASHIER' => '2026-11-13'] as $office => $day) {
             $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => $office, 'received_at' => $day])->assertSuccessful();
         }
-    }
-
-    /** An approved expense whose verify step went to the Program Leader (no other Finance/Admin may verify it). */
-    private function escalatedExpense(string $date): Expense
-    {
-        $expense = $this->expenseIn('endorsed', $this->finance, true, [
-            'expense_date' => $date, 'pl_reviewed_by' => $this->finance2->id, 'pl_reviewed_at' => now(),
-        ]);
-        $expense = AuditLogger::muted(fn () => app(ExpenseWorkflowService::class)->escalateVerifyIfNeeded($expense, $this->projectLeader));
-        $this->assertNotNull($expense->approval_request_id);
-
-        return $expense;
     }
 
     private function draftPurchaseRequest(): PurchaseRequest

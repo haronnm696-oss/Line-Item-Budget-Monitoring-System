@@ -37,9 +37,8 @@ const FORM_COMPONENTS = [
   'components/projects/ProjectDocumentsSection.jsx',
   'components/projects/LibSection.jsx',
   'components/projects/FormBImport.jsx',
-  'components/leader/RecordExpenseDialog.jsx',
+  'components/assistant/EnterExpenseCheckDialog.jsx',
   'components/leader/BudgetRequestDialog.jsx',
-  'components/leader/ReturnDialog.jsx',
   'components/assistant/PurchaseRequestDialog.jsx',
   'components/assistant/UploadDialog.jsx',
   'components/assistant/ConfirmDialog.jsx',
@@ -172,10 +171,12 @@ test('"Personnel Services" and "Maintenance &" appear nowhere in src or the repo
 });
 
 test('sidebar: the records group is "Records" for every role; work groups keep their verb', () => {
-  const RECORD_PAGES = ['Transactions', 'Reports', 'Audit log'];
+  // The List of disbursements is a record too: in Records for the Researcher,
+  // in the work group (Review / Monitor) for the Project Leader and Finance/Admin.
+  const RECORD_PAGES = ['Transactions', 'Reports', 'Audit log', 'List of disbursements'];
   for (const [role, groups] of Object.entries(ROLE_NAV)) {
     for (const group of groups) {
-      if (group.items.some((item) => RECORD_PAGES.includes(item.label))) {
+      if (group.items.some((item) => RECORD_PAGES.slice(0, 3).includes(item.label))) {
         assert.equal(group.label, 'Records', `${role}: ${group.label}`);
         assert.ok(group.items.every((item) => RECORD_PAGES.includes(item.label)), `${role}: only records in Records`);
       }
@@ -184,7 +185,7 @@ test('sidebar: the records group is "Records" for every role; work groups keep t
   const labels = (role) => ROLE_NAV[role].map((group) => group.label ?? null);
   assert.deepEqual(labels('PRG'), [null, 'Review', 'Records', 'Administration']);
   assert.deepEqual(labels('PL'), [null, 'Project', 'Review', 'Records']);
-  assert.deepEqual(labels('FIN'), [null, 'Verify', 'Records']);
+  assert.deepEqual(labels('FIN'), [null, 'Monitor', 'Records']);
   assert.deepEqual(labels('RA'), [null, 'Encode', 'My work']);
   assert.deepEqual(labels('RES'), [null, 'View', 'Records']);
 });
@@ -211,15 +212,9 @@ test('muted second line under the subtitle: same style as the Project Leader\'s 
   assert.match(program, /const projectCount = data\?\.meta\?\.project_count \?\? projects\.length;/);
 });
 
-test('Finance/Admin returns (not rejects) items; Status/Type filter labels', () => {
-  const queue = source('pages/finance/VerificationQueue.jsx');
-  assert.match(queue, /\['rejected', 'Returned by you'\]/);
-  assert.doesNotMatch(queue, /Rejected by you/);
-  const actions = source('components/finance/useVerifyActions.jsx');
-  assert.match(actions, /confirmLabel="Return"/);
-  // Same endpoint as before.
-  assert.match(actions, /STEP_URL\[item\.type\]\(item\.id, 'reject'\)/);
-  assert.match(source('components/finance/FinanceRecordPanel.jsx'), /onClick=\{\(\) => actions\.reject\(item\)\}>Return<\/button>/);
+test('Finance/Admin has no verification queue; Status filter label', () => {
+  assert.equal(existsSync(join(SRC, 'pages/finance/VerificationQueue.jsx')), false);
+  assert.equal(existsSync(join(SRC, 'components/finance/useVerifyActions.jsx')), false);
   assert.match(source('pages/finance/FinancePurchaseRequests.jsx'), /<label htmlFor="fin-pr-status">Status<\/label>/);
 });
 
@@ -236,9 +231,7 @@ test('Reports: every Download button has the same outlined style; no abbreviated
 test('the page\'s main action is in the header only, not again in the empty state', () => {
   for (const [path, label] of [
     ['pages/leader/MyRequests.jsx', />\s*Submit budget request\s*<\/button>/g],
-    ['pages/leader/Transactions.jsx', />\s*Record transaction\s*<\/button>/g],
     ['pages/assistant/PurchaseRequests.jsx', />\s*New purchase request\s*<\/button>/g],
-    ['pages/assistant/AssistantExpenses.jsx', />\s*Record expense\s*<\/button>/g],
   ]) {
     const page = source(path);
     const buttons = [...page.matchAll(label)];

@@ -45,14 +45,17 @@ class ResearchAssistantService
     ];
 
     // Purchase requests and payroll: "waiting" = in routing; "completed" =
-    // paid by check (or older verified / fulfilled) or cancelled. Returned and
-    // approved hold only older records (converted to draft / routing).
+    // paid by check (or older verified / fulfilled) or cancelled. Expenses are
+    // no longer recorded by hand: an older one submitted or approved waits
+    // for its check ("waiting"); an older draft or returned one is archived
+    // ("completed", not counted). Returned and approved hold only older
+    // records (converted to draft / routing).
     private const STAGES = [
-        'drafts' => ['expense' => ['draft'], 'payroll' => ['draft'], 'purchase_request' => ['draft']],
-        'waiting' => ['expense' => ['submitted'], 'payroll' => ['submitted', 'routing'], 'purchase_request' => ['submitted', 'routing']],
+        'drafts' => ['expense' => [], 'payroll' => ['draft'], 'purchase_request' => ['draft']],
+        'waiting' => ['expense' => ['submitted', 'endorsed'], 'payroll' => ['submitted', 'routing'], 'purchase_request' => ['submitted', 'routing']],
         'returned' => ['expense' => ['returned'], 'payroll' => ['returned'], 'purchase_request' => ['returned']],
-        'approved' => ['expense' => ['endorsed'], 'payroll' => ['endorsed'], 'purchase_request' => ['endorsed']],
-        'completed' => ['expense' => ['verified'], 'payroll' => ['verified', 'paid', 'cancelled'], 'purchase_request' => ['fulfilled', 'cancelled', 'paid']],
+        'approved' => ['expense' => [], 'payroll' => ['endorsed'], 'purchase_request' => ['endorsed']],
+        'completed' => ['expense' => ['verified', 'archived'], 'payroll' => ['verified', 'paid', 'cancelled'], 'purchase_request' => ['fulfilled', 'cancelled', 'paid']],
     ];
 
     private const AUDIT_MODEL = [
@@ -83,10 +86,13 @@ class ResearchAssistantService
         return array_sum(array_map(fn ($t) => $this->query($project, $user, $t, $tab)->count(), $types));
     }
 
-    /** Sidebar badge: "My submissions" = Returned to you (same query as the KPI). */
+    /**
+     * Sidebar badge: "Tracking" = the user's purchase requests and payroll in
+     * routing, and older expenses waiting for their check (the "waiting" tab).
+     */
     public function badges(Project $project, User $user): array
     {
-        return ['my_submissions' => $this->count($project, $user, 'returned')];
+        return ['tracking' => $this->count($project, $user, 'waiting')];
     }
 
     // ---------------------------------------------------------------- lists
@@ -276,10 +282,9 @@ class ResearchAssistantService
 
     private function expenseItem(Expense $expense, User $user, Collection $documents): array
     {
-        $expense->loadMissing(['libCategory', 'recordedBy', 'verifiedBy', 'plReviewedBy', 'purchaseRequest']);
-        $mine = (int) $expense->recorded_by === (int) $user->id;
+        $expense->loadMissing(['libCategory', 'recordedBy', 'verifiedBy', 'plReviewedBy', 'purchaseRequest', 'project']);
         $receipts = $documents->where('document_type', Document::TYPE_RECEIPT)->count();
-        $editable = in_array($expense->workflow_status, ['draft', 'returned'], true);
+        $awaitingCheck = in_array($expense->workflow_status, ExpenseWorkflowService::AWAITING_CHECK, true);
         // The purchase request items this expense pays.
         $paidItems = PurchaseRequestItem::query()->where('expense_id', $expense->id)->orderBy('sort_order')->orderBy('id')->get();
         $itemsText = $paidItems->map(fn ($item) => $item->quantity . ' ' . $item->unit . ' ' . $item->description . ' (₱' . number_format((float) $item->estimated_cost, 2) . ')')->implode('; ');
@@ -290,10 +295,9 @@ class ResearchAssistantService
             'amount' => round((float) $expense->amount, 2),
             'workflow_label' => ExpenseWorkflowService::label($expense),
             'next_step' => match ($expense->workflow_status) {
-                'draft' => $receipts > 0 ? 'Submit when ready' : 'Attach the receipt, then submit',
-                'submitted' => 'Waiting for the Project Leader',
-                'endorsed' => 'Waiting for Finance/Admin verification',
-                'returned' => 'Correct it and submit again',
+                'submitted', 'endorsed' => 'Recorded before document routing. Enter the check number and date issued when the Cashier issues it.',
+                'draft', 'returned' => 'Not counted.',
+                'archived' => 'Archived: expenses are no longer recorded by hand. Not counted in the budget.',
                 'verified' => $receipts > 0 ? 'Counted in the budget' : 'Counted in the budget · receipt missing',
                 default => null,
             },
@@ -304,31 +308,23 @@ class ResearchAssistantService
                 ['label' => 'Expense date', 'value' => $expense->expense_date?->toDateString(), 'kind' => 'date'],
                 ['label' => 'Payee', 'value' => $expense->payee],
                 ['label' => 'Reference no.', 'value' => $expense->reference_no],
+                ['label' => 'Check no.', 'value' => $expense->check_no],
+                ['label' => 'Date issued', 'value' => $expense->date_issued?->toDateString(), 'kind' => 'date'],
                 ['label' => 'Receipts', 'value' => (string) $receipts],
                 ['label' => 'Purchase request', 'value' => $expense->purchaseRequest ? 'PR-' . $expense->purchaseRequest->id . ' · ' . $expense->purchaseRequest->description : null],
                 ['label' => 'Pays items', 'value' => $itemsText ?: null],
                 ['label' => 'Project Leader', 'value' => $expense->plReviewedBy?->name],
                 ['label' => 'Verified by', 'value' => $expense->workflow_status === 'verified' ? $expense->verifiedBy?->name : null],
             ],
-            'can_edit' => $mine && $editable,
-            'can_delete' => $mine && $editable,
-            'can_submit' => $mine && $editable && $receipts > 0,
+            // Expenses are no longer recorded, edited or submitted by hand.
+            'can_edit' => false,
+            'can_delete' => false,
+            'can_submit' => false,
             'can_cancel' => false,
+            // An older expense submitted or approved before routing: the check makes it spent.
+            'can_enter_check' => $awaitingCheck && $expense->project && $user->hasRoleOn($expense->project, 'research-assistant'),
             'can_attach_receipt' => $expense->awaitsLateReceipt(),
-            'edit' => $mine ? [
-                'lib_category_id' => $expense->lib_category_id,
-                'funding_source' => $expense->funding_source ?: 'funder',
-                'description' => $expense->description,
-                'amount' => round((float) $expense->amount, 2),
-                'expense_date' => $expense->expense_date?->toDateString(),
-                'payee' => $expense->payee,
-                'reference_no' => $expense->reference_no,
-                'purchase_request_id' => $expense->purchase_request_id,
-                'purchase_request_item_ids' => $paidItems->pluck('id')->all(),
-                // The amount may not exceed this (0: no items, no cap).
-                'purchase_request_items_total' => round((float) $paidItems->sum('estimated_cost'), 2),
-                'purchase_request_items_text' => $itemsText ?: null,
-            ] : null,
+            'edit' => null,
         ];
     }
 

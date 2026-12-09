@@ -17,10 +17,10 @@ test('a notification opens its own workspace (project and role) first, then its 
   assert.equal(budget.workspace.role, 'RES');
   assert.equal(budget.to, '/budget?project=4');
 
-  // An expense waiting for the Project Leader on project 1 opens in Submissions.
-  const expense = notificationOpen(twoRoles, { link: '/expenses?project=1&expense=17', record: { type: 'expense', id: 17 }, project_id: 1, role: 'PL' }, 'RES');
+  // A check entered on project 1 opens the Project Leader's List of disbursements.
+  const expense = notificationOpen(twoRoles, { link: '/disbursements?project=1', record: { type: 'expense', id: 17 }, project_id: 1, role: 'PL' }, 'RES');
   assert.equal(expense.workspace.role, 'PL');
-  assert.equal(expense.to, '/submissions?project=1&open=expense-17');
+  assert.equal(expense.to, '/disbursements?project=1');
 });
 
 test('an older notification without a role uses the workspace on its project', () => {
@@ -41,33 +41,43 @@ const LINK = '/expenses?project=4&expense=17';
 
 test('a role that may open the link goes straight to it', () => {
   assert.equal(notificationTarget('RA', LINK), LINK);
-  // Finance/Admin has no Expenses page (it verifies, it does not encode):
-  // the Verification queue of the same project.
-  assert.equal(notificationTarget('FIN', LINK), '/verification-queue?project=4');
+  assert.equal(notificationTarget('PL', '/disbursements?project=4&tab=routing'), '/disbursements?project=4&tab=routing');
+  // Finance/Admin has no Expenses page: the List of disbursements of the same project.
+  assert.equal(notificationTarget('FIN', LINK), '/disbursements?project=4');
 });
 
-test('other roles go to their review page with the same project', () => {
-  assert.equal(notificationTarget('PL', LINK), '/submissions?project=4');
+test('other roles go to their own page with the same project', () => {
+  assert.equal(notificationTarget('PL', LINK), '/disbursements?project=4');
   assert.equal(notificationTarget('PRG', LINK), '/program-approvals?project=4');
+  // A Researcher may open the List of disbursements too.
+  assert.equal(notificationTarget('RES', '/disbursements?project=4'), '/disbursements?project=4');
 });
 
-test('a missing or foreign link falls back to the review page', () => {
-  assert.equal(notificationTarget('PL', null), '/submissions');
-  assert.equal(notificationTarget('RA', 'https://example.com'), '/my-submissions');
+test('a missing or foreign link falls back to the bell page', () => {
+  assert.equal(notificationTarget('PL', null), '/disbursements');
+  assert.equal(notificationTarget('FIN', null), '/disbursements');
+  assert.equal(notificationTarget('RA', 'https://example.com'), '/tracking');
 });
 
-test('a Project Leader opens the record each notification is about', () => {
+test('an older notification pointing at a retired queue lands on the List of disbursements', () => {
+  assert.equal(notificationTarget('PL', '/submissions?project=4&open=expense-17', { type: 'expense', id: 17 }, 4), '/disbursements?project=4');
+  assert.equal(notificationTarget('FIN', '/verification-queue?project=4&open=payroll-3', { type: 'payroll', id: 3 }, 4), '/disbursements?project=4');
+  // Without a record: the old address itself, which redirects.
+  assert.equal(notificationTarget('FIN', '/verification-queue?project=4'), '/verification-queue?project=4');
+});
+
+test('a Project Leader opens the List of disbursements, on "In routing" when routing started', () => {
   assert.equal(
-    notificationTarget('PL', LINK, { type: 'expense', id: 17 }, 4),
-    '/submissions?project=4&open=expense-17'
+    notificationTarget('PL', '/disbursements?project=4', { type: 'expense', id: 17 }, 4),
+    '/disbursements?project=4'
   );
   assert.equal(
-    notificationTarget('PL', '/payroll?project=4&month=2026-11', { type: 'payroll', id: 9 }, 4),
-    '/submissions?project=4&open=payroll-9'
+    notificationTarget('PL', '/disbursements?project=4&tab=routing', { type: 'payroll', id: 9 }, 4),
+    '/disbursements?project=4&tab=routing'
   );
   assert.equal(
-    notificationTarget('PL', '/purchase-requests?project=4&request=3', { type: 'purchase_request', id: 3 }),
-    '/submissions?project=4&open=purchase_request-3'
+    notificationTarget('PL', '/disbursements?project=4&tab=routing', { type: 'purchase_request', id: 3 }),
+    '/disbursements?project=4&tab=routing'
   );
   assert.equal(
     notificationTarget('PL', '/my-requests?project=4', { type: 'approval', id: 21 }, 4),
@@ -76,7 +86,7 @@ test('a Project Leader opens the record each notification is about', () => {
   // A record type the role has no panel for keeps the notification's own
   // link when the role may open it, else its review page.
   assert.equal(notificationTarget('RA', '/payroll?project=4', { type: 'approval', id: 17 }, 4), '/payroll?project=4');
-  assert.equal(notificationTarget('FIN', LINK, { type: 'approval', id: 17 }, 4), '/verification-queue?project=4');
+  assert.equal(notificationTarget('FIN', LINK, { type: 'approval', id: 17 }, 4), '/disbursements?project=4');
 });
 
 test('badge text is capped', () => {
@@ -102,14 +112,14 @@ test('a Research Assistant opens the exact record on its own page and panel', ()
   assert.equal(notificationTarget('RA', LINK), LINK);
 });
 
-test('a Finance/Admin opens the record in the Verification queue panel', () => {
+test('a Finance/Admin opens the List of disbursements of the project', () => {
   assert.equal(
-    notificationTarget('FIN', LINK, { type: 'expense', id: 17 }, 4),
-    '/verification-queue?project=4&open=expense-17',
+    notificationTarget('FIN', '/disbursements?project=4', { type: 'expense', id: 17 }, 4),
+    '/disbursements?project=4',
   );
   assert.equal(
-    notificationTarget('FIN', '/payroll?project=4&month=2026-11', { type: 'payroll', id: 3 }, 4),
-    '/verification-queue?project=4&open=payroll-3',
+    notificationTarget('FIN', '/disbursements?project=4&tab=routing', { type: 'purchase_request', id: 3 }, 4),
+    '/disbursements?project=4&tab=routing',
   );
 });
 

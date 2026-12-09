@@ -773,10 +773,7 @@ class ProgramUserService
      */
     public function updateAssignment(User $user, Project $project, ?string $roleSlug, User $actor, ?string $reason = null): ProjectUser
     {
-        $assignment = $this->fixAssignmentRole($user, $project, $roleSlug, $actor, $reason);
-        $this->rerouteAfterRoleChange($user, $actor);
-
-        return $assignment;
+        return $this->fixAssignmentRole($user, $project, $roleSlug, $actor, $reason);
     }
 
     private function fixAssignmentRole(User $user, Project $project, ?string $roleSlug, User $actor, ?string $reason): ProjectUser
@@ -859,9 +856,6 @@ class ProgramUserService
                 'summary' => 'Removed from ' . ($project->code ?: $project->title) . ($label ? ' as ' . $label : ''),
             ], fn ($value) => $value !== null), [], $reason);
         });
-
-        // A removed Finance/Admin may leave approved expenses with no one to verify them.
-        $this->rerouteProjects([(int) $project->id], $actor);
     }
 
     /**
@@ -924,11 +918,6 @@ class ProgramUserService
             return $locked->fresh()->load('primaryRole');
         });
 
-        // A deactivated Finance/Admin may leave approved expenses with no one to verify them.
-        if (! $isActive) {
-            $this->rerouteAfterRoleChange($updated, $actor);
-        }
-
         return $updated;
     }
 
@@ -979,34 +968,7 @@ class ProgramUserService
             return $locked->fresh()->load('primaryRole');
         });
 
-        $this->rerouteAfterRoleChange($updated, $actor);
-
         return $updated;
-    }
-
-    /**
-     * Their items waiting for the Project Leader step may now have no
-     * reviewer but themselves (they became the Project Leader): move them
-     * on (LeaderStepRouter). After the commit, so a failure never undoes
-     * the role change.
-     */
-    protected function rerouteAfterRoleChange(User $user, User $actor): void
-    {
-        $this->rerouteProjects(ProjectUser::where('user_id', $user->id)->pluck('project_id')->map(fn ($id) => (int) $id)->unique()->values()->all(), $actor);
-    }
-
-    /** LeaderStepRouter for these projects, after the commit; a failure is reported, never thrown. */
-    protected function rerouteProjects(array $projectIds, User $actor): void
-    {
-        if ($projectIds === []) {
-            return;
-        }
-
-        try {
-            app(LeaderStepRouter::class)->reroute($actor, $projectIds);
-        } catch (\Throwable $e) {
-            report($e);
-        }
     }
 
     /**
@@ -1241,9 +1203,6 @@ class ProgramUserService
 
             return ['from' => $from->fresh(), 'to' => $to->fresh()->load('primaryRole'), 'removed' => $removed];
         });
-
-        // A removed Finance/Admin may leave approved expenses with no one to verify them.
-        $this->rerouteProjects(array_values(array_unique(array_column($result['removed'], 'project_id'))), $result['to']);
 
         $projects = array_values(array_filter(array_column($result['removed'], 'project')));
         foreach ([$result['from'], $result['to']] as $person) {

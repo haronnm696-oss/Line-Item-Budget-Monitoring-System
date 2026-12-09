@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { nextStep } from '../../lib/submitMessage';
 import { useNavigate } from 'react-router-dom';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiWrite } from '../../api/http';
@@ -7,23 +6,18 @@ import { errorText, fieldErrors } from '../../api/leader';
 import { fetchMyItem } from '../../api/assistant';
 import { useRoleBadges } from '../../layouts/roleBadges';
 import { peso } from '../money';
-import RecordExpenseDialog from '../leader/RecordExpenseDialog';
 import ConfirmDialog from './ConfirmDialog';
 import PurchaseRequestDialog from './PurchaseRequestDialog';
 import UploadDialog from './UploadDialog';
 import RoutingStepDialog from './RoutingStepDialog';
 import IssueCheckDialog from './IssueCheckDialog';
+import EnterExpenseCheckDialog from './EnterExpenseCheckDialog';
 import PurchaseRequestNumbersDialog from './PurchaseRequestNumbersDialog';
 import { routingStepUrl, routingUrl } from '../../lib/routing';
 
-// Only expenses are submitted for review; purchase requests and payroll go
-// through document routing instead (routing steps and the Cashier's check).
-const SUBMIT_URL = {
-  expense: ENDPOINTS.submitExpense,
-};
-
+// Expenses are no longer recorded, edited or deleted by hand: only a draft
+// purchase request is deleted here.
 const DELETE_URL = {
-  expense: ENDPOINTS.expense,
   purchase_request: ENDPOINTS.purchaseRequest,
 };
 
@@ -38,10 +32,10 @@ function what(item) {
 }
 
 /**
- * Actions on the Research Assistant's own records: submit an expense,
- * delete (own draft / returned expense, own draft request), upload a
- * document, edit (expense / purchase request dialogs; payroll opens its
- * month), and document routing of purchase requests and payroll: record the
+ * Actions on the Research Assistant's own records: delete (own draft
+ * request), upload a document, edit (purchase request dialog; payroll opens
+ * its month), "Enter check" on an older expense submitted or approved before
+ * routing, and document routing of purchase requests and payroll: record the
  * next office, enter the Cashier's check, send back to draft (remarks),
  * undo the last office, and cancel (the maker only, with a reason).
  * `onChanged` reloads the page's data; the sidebar badge is refreshed too.
@@ -57,20 +51,6 @@ export function useRecordActions({ projectId, onChanged }) {
     setFeedback({ tone, text });
     refreshBadges();
     onChanged?.();
-  }
-
-  async function submit(item) {
-    setFeedback(null);
-    setBusyKey(item.key);
-    try {
-      const data = await apiWrite('post', SUBMIT_URL[item.type](item.id));
-      // The server says where it went (Project Leader, Finance/Admin or Program Leader).
-      changed(`Submitted ${what(item)}. ${nextStep(data?.message)}`);
-    } catch (error) {
-      setFeedback({ tone: 'error', text: errorText(error, 'Could not submit. Please try again.') });
-    } finally {
-      setBusyKey(null);
-    }
   }
 
   async function confirm(reason, fail) {
@@ -108,6 +88,7 @@ export function useRecordActions({ projectId, onChanged }) {
       navigate(`/payroll?project=${projectId}${item.month ? `&month=${item.month}` : ''}`);
       return;
     }
+    if (item.type !== 'purchase_request') return; // expenses are not edited any more
     setModal({ kind: 'edit', item });
   }
 
@@ -198,6 +179,8 @@ export function useRecordActions({ projectId, onChanged }) {
     dialog = <RoutingStepDialog record={modal.item} onClose={close} onDone={done} />;
   } else if (modal?.kind === 'check') {
     dialog = <IssueCheckDialog record={modal.item} onClose={close} onDone={done} />;
+  } else if (modal?.kind === 'expense-check') {
+    dialog = <EnterExpenseCheckDialog expense={modal.item} onClose={close} onDone={done} />;
   } else if (modal?.kind === 'upload') {
     dialog = (
       <UploadDialog
@@ -208,8 +191,6 @@ export function useRecordActions({ projectId, onChanged }) {
         onDone={done}
       />
     );
-  } else if (modal?.kind === 'edit' && modal.item.type === 'expense') {
-    dialog = <RecordExpenseDialog assistant projectId={projectId} expense={modal.item} onClose={() => { close(); onChanged?.(); }} onDone={done} />;
   } else if (modal?.kind === 'edit' && modal.item.type === 'purchase_request') {
     dialog = <PurchaseRequestDialog projectId={projectId} request={modal.item} onClose={() => { close(); onChanged?.(); }} onDone={done} />;
   }
@@ -219,13 +200,13 @@ export function useRecordActions({ projectId, onChanged }) {
     setFeedback,
     busyKey,
     dialog,
-    submit,
     edit,
     resubmit,
     remove: (item) => { setFeedback(null); setModal({ kind: 'delete', item }); },
     cancel: (item) => { setFeedback(null); setModal({ kind: 'cancel', item }); },
     route: (item) => { setFeedback(null); setModal({ kind: 'route', item }); },
     issueCheck: (item) => { setFeedback(null); setModal({ kind: 'check', item }); },
+    enterExpenseCheck: (item) => { setFeedback(null); setModal({ kind: 'expense-check', item }); },
     backToDraft: (item) => { setFeedback(null); setModal({ kind: 'back-to-draft', item }); },
     undoStep: (item) => { setFeedback(null); setModal({ kind: 'undo-step', item }); },
     setNumbers: (item) => { setFeedback(null); setModal({ kind: 'numbers', item }); },

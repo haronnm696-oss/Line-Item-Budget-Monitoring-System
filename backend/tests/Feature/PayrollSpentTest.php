@@ -108,26 +108,15 @@ class PayrollSpentTest extends TestCase
             'project_id' => $this->project->id, 'category_type' => 'PS', 'line_item_name' => 'Professional services', 'allocated_amount' => 10000,
         ]));
 
-        // The balancing query flags it, so Record expense leaves it out.
+        // The balancing query flags it.
         $rows = collect($this->actingAs($this->assistant)->getJson($this->url('balancing'))->json('line_items'))->keyBy('id');
         $this->assertTrue($rows[$this->honoraria->id]['honoraria']);
         $this->assertFalse($rows[$otherPs->id]['honoraria']);
         $this->assertFalse($rows[$this->lineItem->id]['honoraria']);
 
-        $refused = 'Honoraria are paid through Payroll. Choose another line item for this expense.';
-        $this->postJson($this->url('expenses'), $this->expensePayload(['lib_category_id' => $this->honoraria->id]))
-            ->assertStatus(422)->assertJsonPath('errors.lib_category_id.0', $refused);
-
-        // Another PS line (no personnel) and MOOE are fine; moving one onto the honoraria line is not.
-        $this->postJson($this->url('expenses'), $this->expensePayload(['lib_category_id' => $otherPs->id, 'amount' => 100]))->assertCreated();
-        $id = $this->postJson($this->url('expenses'), $this->expensePayload())->assertCreated()->json('expense.id');
-        $this->patchJson("/api/expenses/{$id}", ['lib_category_id' => $this->honoraria->id])
-            ->assertStatus(422)->assertJsonPath('errors.lib_category_id.0', $refused);
-
-        // An older draft on that line cannot be submitted either.
-        $legacy = $this->expenseIn('draft', $this->assistant, true, ['lib_category_id' => $this->honoraria->id]);
-        $this->postJson("/api/expenses/{$legacy->id}/submit")
-            ->assertStatus(422)->assertJsonPath('errors.lib_category_id.0', $refused);
+        // Expenses are no longer recorded by hand at all: nothing can be charged to it that way.
+        $this->postJson($this->url('expenses'), $this->expensePayload(['lib_category_id' => $this->honoraria->id]))->assertStatus(405);
+        $this->assertSame(0, \App\Models\Expense::where('lib_category_id', $this->honoraria->id)->count());
     }
 
     // ------------------------------------------------------------ helpers

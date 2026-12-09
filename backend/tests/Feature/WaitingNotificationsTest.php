@@ -19,8 +19,8 @@ use Tests\TestCase;
  * Once a record is decided, the "waiting for you" notifications about it
  * become read (App\Support\WaitingNotifications): every Program Leader's
  * for an approval the Program Leader decided (any type, LIB included), and
- * the Project Leader's for an expense they approved or returned. Other
- * notifications stay unread.
+ * the Project Leader's and Finance/Admin's for an older expense whose check
+ * the Research Assistant entered. Other notifications stay unread.
  */
 class WaitingNotificationsTest extends TestCase
 {
@@ -128,23 +128,30 @@ class WaitingNotificationsTest extends TestCase
 
     // ------------------------------------------------------------ Project Leader steps
 
-    public function test_approving_or_returning_an_expense_marks_the_project_leaders_notification_read(): void
+    // ------------------------------------------------------------ Older expenses
+
+    public function test_entering_the_check_marks_the_old_waiting_notices_about_the_expense_read(): void
     {
-        $approved = $this->expenseIn('draft');
-        $returned = $this->expenseIn('draft');
-        $this->actingAs($this->assistant)->postJson("/api/expenses/{$approved->id}/submit")->assertOk();
-        $this->actingAs($this->assistant)->postJson("/api/expenses/{$returned->id}/submit")->assertOk();
-        $this->assertSame(1, $this->unread($this->projectLeader, 'expense_id', $approved->id));
-        $this->assertSame(1, $this->unread($this->projectLeader, 'expense_id', $returned->id));
+        $paid = $this->expenseIn('endorsed');
+        $other = $this->expenseIn('submitted');
+        $waiting = fn (User $user, string $event, $expense) => $user->notify(new WorkflowNotification([
+            'kind' => 'expense', 'event' => $event, 'title' => 'Waiting', 'message' => 'Waiting', 'expense_id' => $expense->id, 'link' => '/disbursements',
+        ]));
+        $waiting($this->projectLeader, 'submitted', $paid);
+        $waiting($this->finance, 'endorsed', $paid);
+        $waiting($this->projectLeader, 'submitted', $other);
+        $waiting($this->assistant, 'returned', $paid); // a decision notice, not "waiting"
 
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$approved->id}/endorse")->assertOk();
-        $this->assertSame(0, $this->unread($this->projectLeader, 'expense_id', $approved->id));
-        $this->assertSame(1, $this->unread($this->projectLeader, 'expense_id', $returned->id), 'the other one still waits');
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$paid->id}/enter-check", ['check_no' => '0001234', 'date_issued' => '2026-11-20'])->assertOk();
 
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$returned->id}/return", ['reason' => 'Wrong line item.'])->assertOk();
-        $this->assertSame(0, $this->unread($this->projectLeader, 'expense_id', $returned->id));
-        // The encoder's "returned" notice is unread.
-        $this->assertSame(1, $this->unread($this->assistant, 'expense_id', $returned->id));
+        $old = fn (User $user, $expense) => $user->fresh()->unreadNotifications()->get()
+            ->filter(fn ($n) => (int) ($n->data['expense_id'] ?? 0) === $expense->id && ($n->data['event'] ?? null) !== 'check_issued')->count();
+        $this->assertSame(0, $old($this->projectLeader, $paid));
+        $this->assertSame(0, $old($this->finance, $paid));
+        $this->assertSame(1, $old($this->projectLeader, $other), 'the other one still waits');
+        $this->assertSame(1, $old($this->assistant, $paid), 'decision notices stay unread');
+        // The new "check issued" notice is unread.
+        $this->assertSame(1, $this->unread($this->projectLeader, 'expense_id', $paid->id));
     }
 
     // Purchase requests and payroll are no longer approved by anyone (document

@@ -8,7 +8,6 @@ use App\Models\Payroll;
 use App\Models\PayrollBatch;
 use App\Models\PurchaseRequest;
 use App\Services\AuditLogger;
-use App\Services\ExpenseWorkflowService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Concerns\BuildsExpenseWorkflow;
@@ -17,9 +16,8 @@ use Tests\TestCase;
 /**
  * Transactions show where the money went: what for, to whom, when, from
  * which source, and who recorded, approved and verified it (with earlier
- * returns). Payroll shows the period and head count, never pay per person.
- * New expenses need a payee and a description of at least 10 characters;
- * older records stay editable as they are.
+ * returns, and who entered the check). Payroll shows the period and head
+ * count, never pay per person. Older records keep what they were saved with.
  */
 class TransactionDetailsTest extends TestCase
 {
@@ -48,16 +46,15 @@ class TransactionDetailsTest extends TestCase
             'workflow_status' => 'fulfilled', 'submitted_at' => now(), 'pr_no' => 'PR-2026-11-004',
         ]));
 
-        // Recorded by the Research Assistant, returned once, resubmitted, approved, verified.
-        $this->actingAs($this->assistant);
-        $id = $this->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload())->assertCreated()->json('expense.id');
-        AuditLogger::muted(fn () => Expense::whereKey($id)->update(['purchase_request_id' => $request->id]));
-        $this->receiptFor(Expense::findOrFail($id), $this->assistant);
-        $this->postJson("/api/expenses/{$id}/submit")->assertOk();
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$id}/return", ['reason' => 'Add the supplier name to the OR.'])->assertOk();
-        $this->actingAs($this->assistant)->postJson("/api/expenses/{$id}/submit")->assertOk();
-        $this->actingAs($this->projectLeader)->postJson("/api/expenses/{$id}/endorse")->assertOk();
-        $this->actingAs($this->finance)->postJson("/api/expenses/{$id}/verify")->assertOk();
+        // An older expense: recorded by the Research Assistant, returned once by the
+        // Project Leader, resubmitted and approved before routing; then its check is entered.
+        $expense = $this->expenseIn('endorsed', null, true, $this->expensePayload([
+            'purchase_request_id' => $request->id,
+            'submitted_at' => now()->subDays(3), 'pl_reviewed_by' => $this->projectLeader->id, 'pl_reviewed_at' => now()->subDays(2),
+        ]));
+        AuditLogger::write('returned', $expense, ['workflow_status' => 'submitted'], ['workflow_status' => 'returned'], $this->projectLeader, 'Add the supplier name to the OR.');
+        $id = $expense->id;
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$id}/enter-check", ['check_no' => '0007788', 'date_issued' => '2026-11-12'])->assertOk();
 
         foreach ([$this->researcher, $this->projectLeader, $this->finance, $this->assistant] as $user) {
             $row = collect($this->actingAs($user)->transactions())->firstWhere('id', $id);
@@ -81,7 +78,8 @@ class TransactionDetailsTest extends TestCase
             $this->assertSame(['id' => $this->assistant->id, 'name' => $this->assistant->name, 'role' => 'Research Assistant'], $submitted['by']);
             $this->assertSame(['id' => $this->projectLeader->id, 'name' => $this->projectLeader->name, 'role' => 'Project Leader'], $approved['by']);
             $this->assertNull($approved['note']);
-            $this->assertSame(['id' => $this->finance->id, 'name' => $this->finance->name, 'role' => 'Finance/Admin Staff'], $verified['by']);
+            // The check was entered by the Research Assistant.
+            $this->assertSame(['id' => $this->assistant->id, 'name' => $this->assistant->name, 'role' => 'Research Assistant'], $verified['by']);
             foreach ($row['trail'] as $step) {
                 $this->assertNotNull($step['at'], $step['step'] . ' has a date and time');
             }
@@ -95,11 +93,9 @@ class TransactionDetailsTest extends TestCase
 
     public function test_an_expense_the_project_leader_recorded_says_it_went_straight_to_finance(): void
     {
-        $this->actingAs($this->projectLeader);
-        $id = $this->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload())->assertCreated()->json('expense.id');
-        $this->receiptFor(Expense::findOrFail($id), $this->projectLeader);
-        $this->postJson("/api/expenses/{$id}/submit")->assertOk();
-        $this->actingAs($this->finance)->postJson("/api/expenses/{$id}/verify")->assertOk();
+        // An older expense the Project Leader recorded (no approval of their own), paid by check.
+        $id = $this->expenseIn('endorsed', $this->projectLeader, true, ['submitted_at' => now()->subDay()])->id;
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$id}/enter-check", ['check_no' => '0007789', 'date_issued' => '2026-11-12'])->assertOk();
 
         $row = collect($this->actingAs($this->researcher)->transactions())->firstWhere('id', $id);
         [$submitted, $approved] = $row['trail'];
@@ -155,41 +151,15 @@ class TransactionDetailsTest extends TestCase
         }
     }
 
-    public function test_a_new_expense_needs_a_payee_and_a_description_of_ten_characters(): void
+    public function test_an_older_expense_without_payee_or_with_a_short_description_still_gets_its_check(): void
     {
-        $this->actingAs($this->assistant);
-        $url = "/api/projects/{$this->project->id}/expenses";
+        // Older records keep what they were saved with; nothing is edited any more.
+        $old = $this->expenseIn('submitted', null, true, ['description' => 'Fuel', 'payee' => null]);
 
-        $this->postJson($url, $this->expensePayload(['payee' => null]))
-            ->assertStatus(422)->assertJsonPath('errors.payee.0', ExpenseWorkflowService::PAYEE_MESSAGE);
-        $this->postJson($url, $this->expensePayload(['payee' => '   ']))->assertStatus(422)->assertJsonValidationErrors('payee');
-        $this->postJson($url, $this->expensePayload(['description' => 'Fuel']))
-            ->assertStatus(422)->assertJsonPath('errors.description.0', ExpenseWorkflowService::DESCRIPTION_MESSAGE);
-        $this->postJson($url, $this->expensePayload(['description' => '123456789']))->assertStatus(422)->assertJsonValidationErrors('description');
-        $this->assertSame(0, Expense::count());
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$old->id}/enter-check", ['check_no' => '0007790', 'date_issued' => '2026-11-12'])->assertOk();
 
-        $this->postJson($url, $this->expensePayload(['description' => '1234567890']))->assertCreated();
-    }
-
-    public function test_an_older_record_without_payee_or_with_a_short_description_can_still_be_updated(): void
-    {
-        $old = $this->expenseIn('draft', null, true, ['description' => 'Fuel', 'payee' => null]);
-        $this->actingAs($this->assistant);
-
-        // Unchanged fields are not checked again.
-        $this->patchJson("/api/expenses/{$old->id}", ['amount' => 900])->assertOk();
-        $this->patchJson("/api/expenses/{$old->id}", ['description' => 'Fuel', 'payee' => null, 'reference_no' => 'OR-77'])->assertOk();
-        $this->assertSame(['Fuel', null, 'OR-77'], [$old->fresh()->description, $old->fresh()->payee, $old->fresh()->reference_no]);
-
-        // What changes meets the new rules.
-        $this->patchJson("/api/expenses/{$old->id}", ['description' => 'Gas'])->assertStatus(422)->assertJsonValidationErrors('description');
-        $this->patchJson("/api/expenses/{$old->id}", ['description' => 'Fuel for the field trip to Lanao'])->assertOk();
-
-        $withPayee = $this->expenseIn('returned', null, true, ['payee' => 'Iligan Lab Supply']);
-        $this->patchJson("/api/expenses/{$withPayee->id}", ['payee' => null])->assertStatus(422)->assertJsonValidationErrors('payee');
-        $this->patchJson("/api/expenses/{$withPayee->id}", ['payee' => 'Mindanao Lab Supply'])->assertOk();
-
-        // Someone who may not edit is still told so first.
-        $this->actingAs($this->researcher)->patchJson("/api/expenses/{$old->id}", ['description' => 'x'])->assertForbidden();
+        $row = collect($this->actingAs($this->researcher)->transactions())->firstWhere('id', $old->id);
+        $this->assertSame(['Fuel', null], [$row['description'], $row['payee']]);
+        $this->assertContains($this->actingAs($this->assistant)->patchJson("/api/expenses/{$old->id}", ['description' => 'x'])->status(), [404, 405]);
     }
 }

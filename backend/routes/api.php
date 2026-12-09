@@ -75,20 +75,11 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
     // One request for the review panel (details, history, attachments).
     Route::get('/approvals/{approval}', [ApprovalController::class, 'show']);
 
-    // Expense workflow (ExpenseWorkflowService): draft -> submitted ->
-    // endorsed ("Approved by Project Leader") -> verified, or returned.
+    // Expenses (read only). They are no longer recorded or verified by hand:
+    // a check (routing below) creates them. An older expense submitted or
+    // approved before routing gets its check here (Research Assistant).
     Route::get('/projects/{project}/expenses', [ExpenseController::class, 'index']);
-    Route::post('/projects/{project}/expenses', [ExpenseController::class, 'store']);
-    Route::patch('/expenses/{expense}', [ExpenseController::class, 'update']);
-    Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy']);
-    Route::post('/expenses/{expense}/submit', [ExpenseController::class, 'submit']);
-    Route::post('/expenses/{expense}/endorse', [ExpenseController::class, 'endorse']);
-    Route::post('/expenses/{expense}/return', [ExpenseController::class, 'returnExpense']);
-    Route::post('/expenses/{expense}/verify', [ExpenseController::class, 'verify']);
-    Route::post('/expenses/{expense}/reject', [ExpenseController::class, 'reject']);
-    // Earlier PATCH form of verify / reject, same rules.
-    Route::patch('/expenses/{expense}/verify', [ExpenseController::class, 'verify']);
-    Route::patch('/expenses/{expense}/reject', [ExpenseController::class, 'reject']);
+    Route::post('/expenses/{expense}/enter-check', [ExpenseController::class, 'enterCheck']);
 
     // Payroll (PayrollService): the Research Assistant creates / computes a
     // pay period's rows (gross pay). The batch is then routed and paid by
@@ -153,12 +144,10 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
     // Balancing query per line item.
     Route::get('/projects/{project}/balancing', [BalancingController::class, 'show']);
 
-    // Project Leader pages (read-only; decisions use the workflow routes above).
+    // Project Leader pages (read-only).
     Route::get('/projects/{project}/leader-overview', [ProjectLeaderController::class, 'overview']);
     Route::get('/projects/{project}/leader-badges', [ProjectLeaderController::class, 'badges']);
     Route::post('/projects/{project}/budget-requests/seen', [ProjectLeaderController::class, 'requestsSeen']);
-    Route::get('/projects/{project}/review-queue', [ProjectLeaderController::class, 'queue']);
-    Route::get('/projects/{project}/review-queue/{type}/{id}', [ProjectLeaderController::class, 'show'])->where('id', '[0-9]+');
     // Verified (spent) expenses, 25 per page; any member of the project.
     Route::get('/projects/{project}/transactions', [ProjectLeaderController::class, 'transactions']);
 
@@ -167,11 +156,8 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
     Route::get('/projects/{project}/assistant-badges', [ResearchAssistantController::class, 'badges']);
     Route::get('/projects/{project}/my-submissions', [ResearchAssistantController::class, 'submissions']);
     Route::get('/projects/{project}/my-submissions/{type}/{id}', [ResearchAssistantController::class, 'show'])->where('id', '[0-9]+');
-    // Finance/Admin pages (read-only; verify / reject use the workflow routes above).
+    // Finance/Admin pages (read-only: nothing is verified by hand any more).
     Route::get('/projects/{project}/finance-overview', [FinanceController::class, 'overview']);
-    Route::get('/projects/{project}/finance-badges', [FinanceController::class, 'badges']);
-    Route::get('/projects/{project}/verification-queue', [FinanceController::class, 'queue']);
-    Route::get('/projects/{project}/verification-queue/{type}/{id}', [FinanceController::class, 'show'])->where('id', '[0-9]+');
     Route::get('/projects/{project}/payroll-batches', [FinanceController::class, 'payrollBatches']);
     // Notify RA: ask for the missing receipt of a verified expense (Finance/Admin).
     Route::post('/expenses/{expense}/request-receipt', [FinanceController::class, 'requestReceipt']);

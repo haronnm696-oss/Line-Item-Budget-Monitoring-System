@@ -169,9 +169,9 @@ class ApprovalEmailsTest extends TestCase
     {
         Notification::fake();
 
-        // RA -> Project Leader: an expense.
-        $expense = $this->expenseIn('draft');
-        $this->actingAs($this->assistant)->postJson("/api/expenses/{$expense->id}/submit")->assertOk();
+        // RA enters the check of an older expense: Project Leader told in-app.
+        $expense = $this->expenseIn('submitted');
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => '901', 'date_issued' => '2026-11-20'])->assertOk();
         Notification::assertSentTo($this->projectLeader, ExpenseWorkflowNotification::class, fn ($n, array $channels) => $channels === ['database']);
 
         // A payroll routed (even one that pays the Project Leader): in-app only.

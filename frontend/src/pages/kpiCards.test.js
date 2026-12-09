@@ -52,14 +52,16 @@ test('Program Leader Overview: all four cards are links that keep the selected f
 
 test('Project Leader Overview: all four cards are links that keep the current project', () => {
   const page = source('pages/dashboards/ProjectLeaderDashboard.jsx');
-  assert.match(page, /links=\{leaderOverviewLinks\(picker\.projectId\)\}/);
+  assert.match(page, /const links = leaderOverviewLinks\(picker\.projectId\);/);
+  assert.match(page, /links=\{links\}/);
   const grid = page.slice(page.indexOf('<div className="pl-kpi-grid">'), page.indexOf('function AlertRow'));
   const cards = grid.split('<KpiCard').slice(1);
   assert.equal(cards.length, 4);
-  ['budget', 'spent', 'remaining', 'review'].forEach((key, index) => {
-    assert.ok(cards[index].includes(`icon={KPI_ICONS.${key}}`), key);
-    assert.ok(cards[index].includes(`to={links.${key}}`), key);
-    assert.equal(/^\s*split$/m.test(cards[index]), cards[index].includes('<Tip>'), key);
+  // The fourth card is "In routing" (nothing waits for the leader's review any more).
+  [['budget', 'budget'], ['spent', 'spent'], ['remaining', 'remaining'], ['time', 'routing']].forEach(([icon, link], index) => {
+    assert.ok(cards[index].includes(`icon={KPI_ICONS.${icon}}`), icon);
+    assert.ok(cards[index].includes(`to={links.${link}}`), link);
+    assert.equal(/^\s*split$/m.test(cards[index]), cards[index].includes('<Tip>'), link);
   });
 });
 

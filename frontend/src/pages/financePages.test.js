@@ -7,9 +7,9 @@ import { ROLE_NAV } from '../layouts/roleNav.js';
 import { ROUTE_ROLES } from '../routes/access.js';
 import { transactionsTitle } from '../lib/pageHead.js';
 
-// Finance/Admin follows MSU's process: it verifies expenses and payroll
-// against their documents and records PR/SAI/ALOBS numbers; it does not
-// encode expenses (the Research Assistant and the Project Leader do).
+// Finance/Admin monitors: records move through the offices by document
+// routing and become spent when the Research Assistant enters the
+// Cashier's check. Finance/Admin does not encode or verify expenses.
 // No JSX renderer is set up for node:test, so pages are checked as source.
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
@@ -22,14 +22,14 @@ function sourceFiles(dir = SRC) {
   });
 }
 
-test('the Finance/Admin sidebar: Overview; Verify; Records', () => {
+test('the Finance/Admin sidebar: Overview; Monitor; Records', () => {
   const groups = ROLE_NAV.FIN.map((group) => [group.label ?? null, group.items.map((item) => item.label)]);
   assert.deepEqual(groups, [
     [null, ['Overview']],
-    ['Verify', ['Verification queue', 'Purchase requests', 'Payroll']],
+    ['Monitor', ['List of disbursements', 'Purchase requests', 'Payroll']],
     ['Records', ['Transactions', 'Reports']],
   ]);
-  assert.deepEqual(ROLE_NAV.FIN[1].items.map((item) => item.to), ['/verification-queue', '/purchase-requests', '/payroll']);
+  assert.deepEqual(ROLE_NAV.FIN[1].items.map((item) => item.to), ['/disbursements', '/purchase-requests', '/payroll']);
   assert.deepEqual(ROLE_NAV.FIN[2].items.map((item) => item.to), ['/transactions', '/reports']);
 });
 
@@ -47,9 +47,11 @@ test('the Finance Overview has no Record expense and no Missing receipts card; i
   assert.doesNotMatch(page, /program-card-title">Missing receipts</);
   assert.match(page, /<Kpi alert=\{kpis\.missing_receipts > 0\} to=\{`\/transactions\$\{q\}\$\{q \? '&' : '\?'\}receipt=missing`\} label="Missing receipts"/);
   assert.doesNotMatch(page, /transaction-history|Transaction history|transaction history/);
-  // An older expense this Finance/Admin recorded and got back stays editable.
-  assert.match(page, /data\.returned_to_you\?\.length > 0/);
-  assert.match(page, /actions\.resubmit\(item\)/);
+  // Read only: nothing waits for Finance/Admin, so there is no queue, Verify or Resubmit.
+  assert.doesNotMatch(page, /returned_to_you|to_verify|resubmit|useVerifyActions|FinanceRecordPanel/);
+  assert.match(page, /label="In routing"/);
+  assert.match(page, /<RecentDisbursements rows=\{data\.disbursements\}/);
+  assert.match(page, /<LateReceipts items=\{data\.late_receipts\}/);
 });
 
 test('the Finance Overview shows exact KPI values, never a paused counting animation (₱365 vs ₱500)', () => {
@@ -59,8 +61,10 @@ test('the Finance Overview shows exact KPI values, never a paused counting anima
   assert.match(page, /value=\{format \? format\(value\) : Number\(value \|\| 0\)\.toLocaleString\('en-PH'\)\}/);
 });
 
-test('the Finance Payroll page has no "Payroll to verify" button', () => {
-  assert.doesNotMatch(source('pages/finance/FinancePayroll.jsx'), /Payroll to verify/);
+test('the Finance Payroll page is read only, with the routing timeline', () => {
+  const page = source('pages/finance/FinancePayroll.jsx');
+  assert.doesNotMatch(page, /Payroll to verify|useVerifyActions|FinanceRecordPanel/);
+  assert.match(page, /<RoutingTimeline/);
 });
 
 test('Transactions: one title for every role, Finance/Admin included', () => {

@@ -27,11 +27,12 @@ const EMPTY = {
 
 const TYPE_PILL = {
   disbursement: 'Fund release',
-  // Payroll steps escalated to the Program Leader (self-pay / no eligible verifier).
+  // Older escalations only (history tabs): payroll and expenses are no longer
+  // escalated; they go through document routing and the Cashier's check, and
+  // `workflow:convert-to-routing` closed the ones that were still pending.
   payroll: 'Payroll',
   budget_realignment: 'Realignment',
   liquidation: 'Liquidation',
-  // Expenses no Finance/Admin of the project may verify (they recorded or approved it).
   expense: 'Expense verification',
   // The Project Leader's Line-Item Budget (Form B), submitted for approval.
   lib_approval: 'LIB approval',

@@ -1,37 +1,35 @@
-import { useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import { useUrlQuery } from '../../lib/useUrlQuery';
 import { parseOpen } from '../../lib/assistantStatus';
+import { formatDateTime } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
 import ProjectLine from '../../components/ProjectLine';
 import StagePill from '../../components/assistant/StagePill';
-import FinanceRecordPanel from '../../components/finance/FinanceRecordPanel';
-import { useVerifyActions } from '../../components/finance/useVerifyActions';
+import RoutingTimeline from '../../components/assistant/RoutingTimeline';
+import DetailModal from '../../components/DetailModal';
+import DocumentList from '../../components/leader/DocumentList';
 import { peso } from '../../components/money';
 import PersonnelSection from '../../components/personnel/PersonnelSection';
 
 /**
  * Payroll (Finance/Admin, read-only): every pay-period batch of the project
- * with its stage and next step; a batch opens in the side panel. The
- * Research Assistant routes it through the offices and enters the Cashier's
- * check, which records the verified expenses: Finance/Admin never verifies
- * or returns payroll. The Personnel section (read-only; the Program Leader
+ * with its stage and next step; a batch opens in a detail view with its
+ * routing timeline (offices, check) and payroll files. The Research
+ * Assistant routes it through the offices and enters the Cashier's check,
+ * which records the verified expenses: Finance/Admin never verifies or
+ * returns payroll. The Personnel section (read-only; the Program Leader
  * keeps it) shows who is paid and their honorarium.
  */
 export default function FinancePayroll() {
   const picker = useAssignedProject({ role: 'finance-admin' });
   const { get, update } = useUrlQuery();
   const open = parseOpen(get('open'));
-  const [refreshKey, setRefreshKey] = useState(0);
   const list = useApiData(picker.projectId ? ENDPOINTS.payrollBatches(picker.projectId) : null);
-  const actions = useVerifyActions({
-    projectId: picker.projectId,
-    onChanged: () => { list.retry(); setRefreshKey((value) => value + 1); },
-  });
   const batches = Array.isArray(list.data?.batches) ? list.data.batches : [];
+  const opened = open?.type === 'payroll' ? batches.find((batch) => batch.id === open.id) ?? null : null;
 
   return (
     <div className="ld-page">
@@ -39,12 +37,9 @@ export default function FinancePayroll() {
         <div>
           <h1 className="program-h1">Payroll</h1>
           <ProjectLine picker={picker} />
+          {picker.projectId && <p className="program-sub pl-meta">Read-only. The Research Assistant routes each payroll and enters the Cashier&apos;s check.</p>}
         </div>
       </div>
-
-      {actions.feedback && (
-        <div className={`program-banner ${actions.feedback.tone}`} role="status" aria-live="polite">{actions.feedback.text}</div>
-      )}
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
         <LoadState state={list} loadingText="Loading payroll…" emptyText="No payroll has been prepared for this project yet." isEmpty={batches.length === 0}>
@@ -85,12 +80,30 @@ export default function FinancePayroll() {
 
         {picker.projectId && <PersonnelSection key={picker.projectId} projectId={picker.projectId} />}
 
-        {picker.projectId && (
-          <FinanceRecordPanel projectId={picker.projectId} target={open} refreshKey={refreshKey} actions={actions} verifyHere={false} onClose={() => update({ open: '' })} />
+        {opened && (
+          <DetailModal
+            titleId="fin-payroll-title"
+            title={opened.title}
+            eyebrow={`Payroll · ${opened.reference}`}
+            icon="₱"
+            chips={<StagePill status={opened.workflow_status} />}
+            amount={opened.amount}
+            amountCaption="Total gross pay"
+            onClose={() => update({ open: '' })}
+          >
+            <dl className="ld-fields">
+              <div><dt>People</dt><dd>{opened.details}</dd></div>
+              <div><dt>Prepared by</dt><dd>{opened.submitted_by?.name ?? '—'}</dd></div>
+              {opened.routing?.routed_at && <div><dt>Routing started</dt><dd>{formatDateTime(opened.routing.routed_at)}</dd></div>}
+              {opened.routing?.check_no && <div><dt>Check no.</dt><dd>{opened.routing.check_no}</dd></div>}
+            </dl>
+            {opened.next_step && <p className="ld-waiting"><span aria-hidden="true">◷</span> {opened.next_step}</p>}
+            {opened.routing && (opened.routing.routed_at || (opened.routing.steps ?? []).length > 0) && <RoutingTimeline routing={opened.routing} />}
+            <h3 className="ld-panel-sub">Payroll files</h3>
+            <DocumentList type="payroll" id={opened.id} />
+          </DetailModal>
         )}
       </LoadState>
-
-      {actions.dialog}
     </div>
   );
 }

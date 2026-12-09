@@ -12,30 +12,23 @@ import { RoleBadgesContext } from './roleBadges';
 import { ROLE_NAV } from './roleNav';
 
 const BADGE_LABEL = {
-  submissions: (count) => `${count} waiting for your review`,
   requests: (count) => `${count} request${count === 1 ? '' : 's'} decided since you last looked`,
-  'my-submissions': (count) => `${count} returned to you`,
-  verification: (count) => `${count} waiting for verification`,
+  tracking: (count) => `${count} in routing or waiting for a check`,
 };
 
 /** Which badge endpoint each role uses, and how its counts map to nav badges. */
 const BADGE_SOURCE = {
+  // Project Leader: My requests = decisions not seen yet (nothing waits for their review).
   PL: {
     role: 'project-leader',
     url: ENDPOINTS.leaderBadges,
-    read: (data) => ({ submissions: Number(data?.submissions) || 0, requests: Number(data?.requests) || 0 }),
+    read: (data) => ({ requests: Number(data?.requests) || 0 }),
   },
-  // Finance/Admin: Verification queue = "To verify" (same query as the Overview KPI).
-  FIN: {
-    role: 'finance-admin',
-    url: ENDPOINTS.financeBadges,
-    read: (data) => ({ verification: Number(data?.verification) || 0 }),
-  },
-  // Research Assistant: My submissions = "Returned to you" (same query as the Overview KPI).
+  // Research Assistant: Tracking = in routing or waiting for a check (same query as the Overview KPI).
   RA: {
     role: 'research-assistant',
     url: ENDPOINTS.assistantBadges,
-    read: (data) => ({ 'my-submissions': Number(data?.my_submissions) || 0 }),
+    read: (data) => ({ tracking: Number(data?.tracking) || 0 }),
   },
 };
 
@@ -68,10 +61,10 @@ function useRoleProject(code) {
 }
 
 /**
- * Sidebar badges for the project the page shows. Project Leader:
- * Submissions = "To review", My requests = decisions not seen yet. Research
- * Assistant: My submissions = "Returned to you". Finance/Admin: Verification
- * queue = "To verify". Reloaded on every navigation and when a page calls
+ * Sidebar badges for the project the page shows. Project Leader: My
+ * requests = decisions not seen yet. Research Assistant: Tracking = in
+ * routing or waiting for a check. Finance/Admin has none (nothing waits for
+ * them). Reloaded on every navigation and when a page calls
  * refreshBadges(). A failed count never breaks the shell.
  */
 function useProjectBadges(code, projectId) {
@@ -98,8 +91,7 @@ function useProjectBadges(code, projectId) {
 /**
  * Shell for the Project Leader, Research Assistant, Finance/Admin and
  * Researcher pages: the same shell as the Program Leader, with that role's
- * menu. The Project Leader, Research Assistant and Finance/Admin have
- * badge counts. The role is the active workspace's (lib/workspaces.js):
+ * menu. The Project Leader and Research Assistant have badge counts. The role is the active workspace's (lib/workspaces.js):
  * the workspace switcher in the top bar changes project and role together,
  * and the sidebar links keep that project in ?project=.
  */

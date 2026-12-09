@@ -92,12 +92,15 @@ class MakerCheckerTest extends TestCase
             'amount' => 5000,
             'expense_date' => '2026-10-01',
             'status' => 'pending',
+            'workflow_status' => 'submitted',
         ]);
 
-        $this->actingAs($finance)
-            ->patchJson("/api/expenses/{$expense->id}/verify")
+        // Expenses are no longer verified: an older one is paid when a
+        // Research Assistant enters its check, never by the one who recorded it.
+        $this->assertContains($this->actingAs($finance)->patchJson("/api/expenses/{$expense->id}/verify")->status(), [404, 405]);
+        $this->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => '1', 'date_issued' => '2026-10-02'])
             ->assertForbidden()
-            ->assertJsonPath('message', 'You cannot verify or reject an expense you recorded.');
+            ->assertJsonPath('message', 'Only a Research Assistant of this project can enter the check.');
 
         $this->assertSame('pending', $expense->fresh()->status);
     }

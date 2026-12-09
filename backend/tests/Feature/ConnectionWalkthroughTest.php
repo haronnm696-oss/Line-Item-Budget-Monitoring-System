@@ -21,7 +21,7 @@ use Tests\TestCase;
  * project (with its Project Leader), its Line-Item Budget and tranche through
  * the set-up endpoints and assigns everyone else through the assignment
  * endpoints. Walks the whole chain
- * (expense, rejection, payroll with and without the Project Leader's pay,
+ * (purchase request routed and paid by check, payroll with and without the Project Leader's pay,
  * fund release, Researcher read-only, unassignment) and checks at each
  * hand-off: exactly one notification to the right person and one audit
  * entry. The browser version is docs/manual-tests/2026-11-17-connection-walkthrough.md.
@@ -125,7 +125,7 @@ class ConnectionWalkthroughTest extends TestCase
         $this->actingAs($this->prg)->getJson("/api/program/projects/{$p}")->assertOk()->assertJsonPath('project.project_leader', $this->pl->name);
         // Every Project Leader page answers for this project (the reported bug).
         $this->actingAs($this->pl);
-        foreach (['leader-overview', 'leader-badges', 'review-queue', 'budget-requests', 'transactions', 'budget-summary', 'reports/form-b'] as $page) {
+        foreach (['leader-overview', 'leader-badges', 'disbursements', 'routing', 'budget-requests', 'transactions', 'budget-summary', 'reports/form-b'] as $page) {
             $this->getJson("/api/projects/{$p}/{$page}")->assertOk();
         }
 
@@ -133,9 +133,9 @@ class ConnectionWalkthroughTest extends TestCase
         // (First: nothing can be spent before funds are released.)
         $released = fn () => $this->actingAs($this->pl)->getJson("/api/projects/{$p}/tranches")->assertOk()->json('summary.released_amount');
         $this->assertEquals(0, $released());
-        $this->actingAs($this->ra)->postJson("/api/projects/{$p}/expenses", [
-            'lib_category_id' => $this->supplies->id, 'description' => 'Too early, before any release', 'payee' => 'Campus Supply', 'amount' => 100, 'expense_date' => '2026-11-10',
-        ])->assertStatus(422)->assertJsonPath('errors.amount.0', \App\Services\ProjectFinancialService::NO_RELEASE);
+        $purchase = $this->draftRequest(2500.50);
+        $this->actingAs($this->ra)->postJson("/api/purchase-requests/{$purchase}/routing-steps", ['office' => 'OP', 'received_at' => now()->subDays(5)->toDateString()])
+            ->assertStatus(422)->assertJsonPath('errors.amount.0', \App\Services\ProjectFinancialService::NO_RELEASE);
         [$audit, $notes] = $this->mark();
         $request = $this->actingAs($this->pl)->postJson("/api/projects/{$p}/budget-requests", [
             'type' => 'fund_release', 'project_tranche_id' => $this->tranche->id, 'justification' => 'Fieldwork starts in December.',
@@ -154,50 +154,33 @@ class ConnectionWalkthroughTest extends TestCase
         // Released: the Program Leader can no longer change or remove that tranche.
         $this->actingAs($this->prg)->patchJson("/api/program/tranches/{$this->tranche->id}", ['amount' => 1])->assertStatus(422);
 
-        // ------------------------------------------------ 1. Expense: submit, return, resubmit, approve, verify
-        $expense = $this->recordAndSubmit(2500.50);
-        $this->assertHandOff($this->pl, 'expense', 'submitted');
-        $this->actingAs($this->pl);
-        $this->assertContains($expense, collect($this->getJson("/api/projects/{$p}/review-queue?tab=waiting")->json('items'))->pluck('id')->all());
-        $this->getJson("/api/projects/{$p}/leader-badges")->assertJsonPath('submissions', 1);
-        $this->getJson('/api/notifications/unread-count')->assertOk();
-
-        [$audit, $notes] = $this->mark();
-        $this->postJson("/api/expenses/{$expense}/return", ['reason' => 'The receipt is unreadable.'])->assertOk();
-        $this->assertStep($audit, $notes, 'returned', $this->ra, 'expense');
-        $this->actingAs($this->ra)->getJson("/api/projects/{$p}/my-submissions/expense/{$expense}")->assertOk()
-            ->assertJsonPath('item.workflow_status', 'returned')
-            ->assertJsonPath('item.return_reason', 'The receipt is unreadable.')
-            ->assertJsonPath('item.returned_by.id', $this->pl->id);
-        $this->getJson("/api/projects/{$p}/assistant-badges")->assertJsonPath('my_submissions', 1);
-
-        [$audit, $notes] = $this->mark();
-        $this->postJson("/api/expenses/{$expense}/submit")->assertOk();
-        $this->assertStep($audit, $notes, 'submitted', $this->pl, 'expense');
-
-        [$audit, $notes] = $this->mark();
-        $this->actingAs($this->pl)->postJson("/api/expenses/{$expense}/endorse")->assertOk();
-        $this->assertStep($audit, $notes, 'endorsed', $this->fin, 'expense');
-        $this->actingAs($this->fin);
-        $this->assertContains($expense, collect($this->getJson("/api/projects/{$p}/verification-queue")->json('items'))->pluck('id')->all());
-        $this->getJson("/api/projects/{$p}/finance-badges")->assertJsonPath('verification', 1);
-
+        // ------------------------------------------------ 1. Purchase request: RA routes it through the offices, records the check
+        $this->actingAs($this->ra);
+        $day = now()->subDays(5);
+        $this->postJson("/api/purchase-requests/{$purchase}/routing-steps", ['office' => 'OP', 'received_at' => $day->toDateString()])->assertCreated();
+        $this->assertSame(1, $this->countNotes($this->pl, 'purchase_request', 'routing_started'));
+        $this->assertSame(1, $this->countNotes($this->fin, 'purchase_request', 'routing_started'));
+        $this->getJson("/api/projects/{$p}/assistant-badges")->assertJsonPath('tracking', 1);
+        // The Project Leader and Finance/Admin see it in routing, not as spent.
+        $this->actingAs($this->pl)->getJson("/api/projects/{$p}/leader-overview")->assertJsonPath('kpis.in_routing', 1);
+        $this->actingAs($this->fin)->getJson("/api/projects/{$p}/finance-overview")->assertJsonPath('kpis.in_routing', 1);
+        $this->assertSame([$purchase], array_column($this->getJson("/api/projects/{$p}/routing")->json('routing'), 'id'));
         $this->assertEquals([0, 0, 0, 0, 0], $this->spentEverywhere());
-        [$audit, $notes] = $this->mark();
-        $this->actingAs($this->fin)->postJson("/api/expenses/{$expense}/verify")->assertOk();
-        $this->assertStep($audit, $notes, 'verified', $this->ra, 'expense');
-        $this->assertEquals(array_fill(0, 5, 2500.5), $this->spentEverywhere());
 
-        // ------------------------------------------------ 2. Finance rejects a second expense
-        $second = $this->recordAndSubmit(999);
-        $this->actingAs($this->pl)->postJson("/api/expenses/{$second}/endorse")->assertOk();
-        [$audit, $notes] = $this->mark();
-        $this->actingAs($this->fin)->postJson("/api/expenses/{$second}/reject", ['reason' => 'Amount does not match the OR.'])->assertOk();
-        $this->assertStep($audit, $notes, 'rejected', $this->ra, 'expense');
-        $this->actingAs($this->ra)->getJson("/api/projects/{$p}/my-submissions/expense/{$second}")->assertOk()
-            ->assertJsonPath('item.return_reason', 'Amount does not match the OR.')
-            ->assertJsonPath('item.returned_by.id', $this->fin->id);
+        $this->actingAs($this->ra);
+        foreach (['OVCRED', 'BUDGET', 'ACCOUNTING', 'CASHIER'] as $office) {
+            $day = $day->addDay();
+            $this->postJson("/api/purchase-requests/{$purchase}/routing-steps", ['office' => $office, 'received_at' => $day->toDateString()])->assertOk();
+        }
+        $this->postJson("/api/purchase-requests/{$purchase}/issue-check", ['check_no' => 'CHK-1001', 'date_issued' => now()->toDateString()])->assertOk();
+        $expense = (int) \App\Models\Expense::where('purchase_request_id', $purchase)->value('id');
+        $this->assertSame(1, $this->countNotes($this->pl, 'purchase_request', 'check_issued'));
         $this->assertEquals(array_fill(0, 5, 2500.5), $this->spentEverywhere());
+        // The List of disbursements has it, with its check; nothing is left in routing.
+        $this->actingAs($this->pl)->getJson("/api/projects/{$p}/disbursements")
+            ->assertJsonPath('disbursements.0.check_no', 'CHK-1001')
+            ->assertJsonPath('meta.amount', 2500.5);
+        $this->getJson("/api/projects/{$p}/routing")->assertJsonCount(0, 'routing');
 
         // ------------------------------------------------ 3. Payroll: RA prepares, routes it through the offices, records the check
         // The Program Leader adds the Special Order personnel on the project page.
@@ -233,14 +216,9 @@ class ConnectionWalkthroughTest extends TestCase
         $this->assertCount(2, collect($transactions->json('transactions'))->where('kind', 'payroll')); // November and December
         $transactions->assertJsonPath('meta.amount', 147500.5);
         $writes = [
-            ['POST', "/api/projects/{$p}/expenses", $this->expensePayload()],
-            ['PATCH', "/api/expenses/{$second}", ['description' => 'x']],
-            ['POST', "/api/expenses/{$second}/submit", []],
-            ['POST', "/api/expenses/{$second}/endorse", []],
-            ['POST', "/api/expenses/{$second}/return", ['reason' => 'x']],
-            ['POST', "/api/expenses/{$second}/verify", []],
-            ['POST', "/api/expenses/{$second}/reject", ['reason' => 'x']],
+            ['POST', "/api/expenses/{$expense}/enter-check", ['check_no' => 'X', 'date_issued' => '2026-11-30']],
             ['POST', "/api/expenses/{$expense}/documents", ['document_type' => 'receipt', 'file' => $this->uniqueUpload('r.pdf')]],
+            ['POST', "/api/purchase-requests/{$purchase}/issue-check", ['check_no' => 'X', 'date_issued' => '2026-11-30']],
             ['POST', "/api/projects/{$p}/payroll", ['month' => '2027-01', 'lib_category_id' => $this->salaries->id]],
             ['POST', "/api/projects/{$p}/payroll/compute", ['month' => '2026-12']],
             ['POST', "/api/payroll-batches/{$batch->id}/routing-steps", ['office' => 'OVCRED', 'received_at' => '2026-11-30']],
@@ -269,23 +247,21 @@ class ConnectionWalkthroughTest extends TestCase
         $this->assertSame([], $this->ra->fresh()->projectIdsAs('research-assistant'));
         $this->getJson("/api/projects/{$p}/assistant-overview")->assertForbidden();
         $this->getJson("/api/projects/{$p}/expenses")->assertForbidden();
-        $this->postJson("/api/projects/{$p}/expenses", $this->expensePayload())->assertForbidden();
-        $this->postJson("/api/expenses/{$second}/submit")->assertForbidden();
+        $this->getJson("/api/projects/{$p}/disbursements")->assertForbidden();
+        $this->getJson("/api/projects/{$p}/routing")->assertForbidden();
     }
 
     // ---------------------------------------------------------------- helpers
 
-    /** RA records an expense, attaches the receipt and submits it. Returns the id. */
-    private function recordAndSubmit(float $amount): int
+    /** RA drafts a one-item purchase request on Supplies and attaches its quotation. Returns the id. */
+    private function draftRequest(float $amount): int
     {
         $this->actingAs($this->ra);
-        $id = $this->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['amount' => $amount]))->assertCreated()->json('expense.id');
-        $this->post("/api/expenses/{$id}/documents", ['document_type' => 'receipt', 'file' => $this->uniqueUpload("receipt-{$id}.pdf")], ['Accept' => 'application/json'])->assertCreated();
-        [$audit, $notes] = $this->mark();
-        $this->postJson("/api/expenses/{$id}/submit")->assertOk();
-        $this->assertSame($audit + 1, AuditTrail::count());
-        $this->assertSame('submitted', AuditTrail::latest('id')->value('action'));
-        $this->assertSame($notes + 1, DB::table('notifications')->count());
+        $id = $this->postJson("/api/projects/{$this->project->id}/purchase-requests", [
+            'purpose' => 'Laboratory reagents', 'supplier' => 'Campus Supply', 'funding_source' => 'funder',
+            'items' => [['lib_category_id' => $this->supplies->id, 'quantity' => 1, 'unit' => 'lot', 'description' => 'Reagents', 'unit_cost' => $amount]],
+        ])->assertCreated()->json('purchase_request.id');
+        $this->post("/api/purchase-requests/{$id}/documents", ['document_type' => 'quotation', 'file' => $this->uniqueUpload('quotation.pdf')], ['Accept' => 'application/json'])->assertCreated();
 
         return $id;
     }

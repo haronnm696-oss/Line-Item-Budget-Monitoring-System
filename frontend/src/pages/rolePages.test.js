@@ -42,10 +42,10 @@ const ROLE_PAGES = [
   'pages/assistant/PurchaseRequests.jsx',
   'pages/assistant/AssistantPayroll.jsx',
   'pages/assistant/Documents.jsx',
-  'pages/assistant/MySubmissions.jsx',
+  'pages/assistant/Tracking.jsx',
   'pages/assistant/BalancingQuery.jsx',
   'pages/dashboards/FinanceDashboard.jsx',
-  'pages/finance/VerificationQueue.jsx',
+  'pages/leader/Disbursements.jsx',
   'pages/finance/FinancePayroll.jsx',
   'pages/leader/Transactions.jsx',
   'pages/dashboards/ResearcherDashboard.jsx',
@@ -137,16 +137,13 @@ test('no raw browser file input: only FileField renders one, visually hidden', (
   assert.match(source('styles/global.css'), /\.file-field-input\{position:absolute;width:1px;height:1px/);
 });
 
-test('Record expense and New purchase request use the shared FileField', () => {
-  assert.match(source('components/leader/RecordExpenseDialog.jsx'), /<FileField\s+id="ld-exp-file"/);
+test('New purchase request uses the shared FileField', () => {
   assert.match(source('components/assistant/PurchaseRequestDialog.jsx'), /<FileField\s+id="ra-pr-file"/);
 });
 
 test('free-text record fields turn off browser suggestions', () => {
-  const expense = source('components/leader/RecordExpenseDialog.jsx');
-  for (const id of ['ld-exp-ref', 'ld-exp-payee', 'ld-exp-desc']) {
-    assert.match(expense, new RegExp(`id="${id}"[^>]*autoComplete="off"`), id);
-  }
+  const check = source('components/assistant/EnterExpenseCheckDialog.jsx');
+  assert.match(check, /id="ex-check-no"[^>]*autoComplete="off"/);
   const purchase = source('components/assistant/PurchaseRequestDialog.jsx');
   for (const id of ['ra-pr-supplier', 'ra-pr-purpose']) {
     assert.match(purchase, new RegExp(`id="${id}"[^>]*autoComplete="off"`), id);
@@ -223,16 +220,15 @@ test('the approved Line-item budget page reuses the same Form B table, with Spen
   assert.match(table, /label=\{`Sub-total, \$\{group\.name\}`\}/);
 });
 
-test('the Project Leader only views purchase requests and payroll: no approve, return or cancel', () => {
-  const panel = source('components/leader/RecordPanel.jsx');
-  assert.doesNotMatch(panel, /Cancel request|onCancel/);
-  const actions = source('components/leader/useReviewActions.jsx');
-  assert.doesNotMatch(actions, /purchaseRequestStep|payrollBatchStep|openCancel/);
-  assert.doesNotMatch(source('pages/leader/Submissions.jsx'), /onCancel/);
-  // Approve / return go to the expense routes only.
+test('the Project Leader only views: no review queue, no approve, return or cancel', () => {
+  // The review queue and its panel are gone; the List of disbursements is read only.
+  for (const file of sourceFiles()) {
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /from '[^']*\/(RecordPanel|useReviewActions|ReviewRow|Submissions)'/, rel(file));
+  }
   const leader = source('api/leader.js');
-  assert.doesNotMatch(leader, /payrollBatchStep|purchaseRequestStep/);
-  assert.doesNotMatch(source('components/leader/ReviewRow.jsx'), /cancel/i);
+  assert.doesNotMatch(leader, /payrollBatchStep|purchaseRequestStep|decideItem|fetchReviewItem|STEP_URL/);
+  const view = source('components/disbursements/DisbursementsView.jsx');
+  assert.doesNotMatch(view, /apiWrite|<button[^>]*>\s*(Approve|Return|Verify|Cancel)/);
 });
 
 test('only the maker Research Assistant cancels a purchase request or payroll, with a reason', () => {
@@ -272,6 +268,5 @@ test('the Research Assistant routes purchase requests and payroll and enters the
 test('Finance/Admin reads purchase requests and payroll but never acts on them', () => {
   const page = source('pages/finance/FinancePurchaseRequests.jsx');
   assert.doesNotMatch(page, /apiWrite|NumbersDialog/);
-  assert.doesNotMatch(source('components/finance/useVerifyActions.jsx'), /payrollBatchStep/);
-  assert.doesNotMatch(source('pages/finance/FinancePayroll.jsx'), /can_verify|net pay/);
+  assert.doesNotMatch(source('pages/finance/FinancePayroll.jsx'), /apiWrite|can_verify|net pay|useVerifyActions/);
 });

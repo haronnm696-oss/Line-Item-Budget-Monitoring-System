@@ -377,6 +377,8 @@ class DisbursementRoutingService
             'route' => array_map(fn ($office) => ['office' => $office, 'office_label' => RoutingStep::officeLabel($office)], self::ROUTES[$kind]),
             'current_office' => $record->current_office,
             'current_office_label' => RoutingStep::officeLabel($record->current_office),
+            // When the current office received it (the last step of this round).
+            'current_received_at' => $record->workflow_status === 'routing' ? $current->last()?->received_at?->toDateString() : null,
             'next_office' => $next,
             'next_office_label' => RoutingStep::officeLabel($next),
             'round' => $round,
@@ -751,9 +753,9 @@ class DisbursementRoutingService
             'actor' => $actor->name,
             'reason' => null,
             'amount' => $amount,
-            // The List of disbursements page comes with the Project Leader and
-            // Finance/Admin views; until then, Transactions (both roles have it).
-            'link' => '/transactions?project=' . $record->project_id,
+            // The List of disbursements: its "In routing" tab while it moves
+            // through the offices, the list itself once the check is issued.
+            'link' => '/disbursements?project=' . $record->project_id . ($event === 'routing_started' ? '&tab=routing' : ''),
         ]), $actor);
     }
 

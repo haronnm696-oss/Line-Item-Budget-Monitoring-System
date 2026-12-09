@@ -155,10 +155,11 @@ class ProgramApprovalsTest extends TestCase
             ->assertJsonCount(1, 'approvals')
             ->assertJsonPath('approvals.0.id', $expense->id);
 
-        $this->assertContains(
-            ['value' => 'expense', 'label' => 'Expense verification'],
-            $response->json('types')
-        );
+        // Older expense and payroll escalations stay listed and filterable, but
+        // the Type filter no longer offers them (nothing new is escalated).
+        $values = array_column($response->json('types'), 'value');
+        $this->assertNotContains('expense', $values);
+        $this->assertNotContains('payroll', $values);
     }
 
     public function test_pending_count_matches_the_overview_kpi_for_the_same_funder(): void

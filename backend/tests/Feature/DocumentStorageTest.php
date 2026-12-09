@@ -46,7 +46,7 @@ class DocumentStorageTest extends TestCase
 
     public function test_put_get_and_delete_in_the_database(): void
     {
-        $expense = $this->expenseIn('draft', null, false);
+        $expense = $this->expenseIn('submitted', null, false);
         $id = $this->upload($expense->id, $this->pdf())->assertCreated()->json('document.id');
 
         $document = Document::findOrFail($id);
@@ -77,7 +77,7 @@ class DocumentStorageTest extends TestCase
 
     public function test_the_limit_is_five_megabytes(): void
     {
-        $expense = $this->expenseIn('draft', null, false);
+        $expense = $this->expenseIn('submitted', null, false);
 
         $this->upload($expense->id, $this->pdf('a', 'big.pdf', 5121))
             ->assertStatus(422)
@@ -92,8 +92,8 @@ class DocumentStorageTest extends TestCase
 
     public function test_an_exact_duplicate_on_the_same_record_is_refused(): void
     {
-        $expense = $this->expenseIn('draft', null, false);
-        $other = $this->expenseIn('draft', null, false);
+        $expense = $this->expenseIn('submitted', null, false);
+        $other = $this->expenseIn('submitted', null, false);
 
         $this->upload($expense->id, $this->pdf())->assertCreated();
         // Same bytes, another file name: still a duplicate.
@@ -123,7 +123,7 @@ class DocumentStorageTest extends TestCase
 
     public function test_list_endpoints_never_return_file_contents(): void
     {
-        $expense = $this->expenseIn('draft', null, false);
+        $expense = $this->expenseIn('submitted', null, false);
         $id = $this->upload($expense->id, $this->pdf())->assertCreated()->json('document.id');
         $p = $this->project->id;
 
@@ -133,7 +133,7 @@ class DocumentStorageTest extends TestCase
             $this->getJson("/api/projects/{$p}/my-submissions?tab=all"),
             $this->getJson("/api/projects/{$p}/my-submissions/expense/{$expense->id}"),
             $this->getJson("/api/projects/{$p}/expenses"),
-            $this->actingAs($this->projectLeader)->getJson("/api/projects/{$p}/review-queue?tab=returned"),
+            $this->actingAs($this->projectLeader)->getJson("/api/projects/{$p}/disbursements"),
         ];
         foreach ($responses as $response) {
             $response->assertOk();
@@ -199,13 +199,9 @@ class DocumentStorageTest extends TestCase
         $this->assertSame('found again', app(DocumentStorage::class)->contents($missing->fresh()));
     }
 
-    /** Upload a receipt while the expense is a draft, then move it to submitted. */
+    /** Upload a receipt on an older expense waiting for its check. */
     private function uploadAsDraftThenSubmit($expense): int
     {
-        $expense->forceFill(['workflow_status' => 'draft'])->saveQuietly();
-        $id = $this->upload($expense->id, $this->pdf())->assertCreated()->json('document.id');
-        $expense->forceFill(['workflow_status' => 'submitted'])->saveQuietly();
-
-        return $id;
+        return $this->upload($expense->id, $this->pdf())->assertCreated()->json('document.id');
     }
 }

@@ -3,26 +3,6 @@ import client from './client';
 import { apiGet, apiWrite } from './http';
 import { failureMessage, performWrite } from '../lib/apiResult';
 
-/**
- * The workflow route that approves / returns each queue record type. Only
- * expenses: purchase requests and payroll go through document routing,
- * which the Project Leader only views.
- */
-const STEP_URL = {
-  expense: (id, action) => (action === 'approve' ? ENDPOINTS.endorseExpense(id) : ENDPOINTS.returnExpense(id)),
-};
-
-/** Approve, or return with a reason, through the record's existing workflow route. */
-export function decideItem(item, action, reason) {
-  const url = STEP_URL[item.type]?.(item.id, action);
-  if (!url) return Promise.reject(new Error('Unknown record type.'));
-  return apiWrite('post', url, action === 'return' ? { reason } : undefined);
-}
-
-export function fetchReviewItem(projectId, type, id) {
-  return apiGet(ENDPOINTS.reviewItem(projectId, type, id));
-}
-
 const BASE = String(import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
 
 /** Absolute URL of an API path for links and previews (same base as the axios client). */
@@ -30,7 +10,7 @@ export function apiUrl(path) {
   return `${BASE}${path}`;
 }
 
-/** Documents of a queue record or a transaction (expense). */
+/** Documents of a record (expense, payroll batch, purchase request, approval). */
 export function fetchDocuments(type, id) {
   const url = {
     expense: ENDPOINTS.expenseDocuments,

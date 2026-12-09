@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchMyItem } from '../../api/assistant';
 import { returnedLine, sentBackLine } from '../../lib/assistantStatus';
-import { submitBlockReason, useReleases } from '../../lib/releasedFunds';
 import { formatDate, formatDateTime } from '../../lib/datetime';
 import DocumentList from '../leader/DocumentList';
 import { peso } from '../money';
@@ -23,13 +22,12 @@ function fieldValue(field) {
 /**
  * Detail modal with one of the Research Assistant's records (loaded fresh,
  * any stage) and its documents. The buttons follow the server's can_*
- * flags; each one calls the page's useRecordActions().
+ * flags; each one calls the page's useRecordActions(). Expenses are read
+ * only, except "Enter check" on an older one and a missing receipt.
  */
 export default function AssistantRecordPanel({ projectId, target, refreshKey, actions, onClose }) {
   const key = target ? `${target.type}-${target.id}#${refreshKey}` : '';
   const [result, setResult] = useState(null); // { key, item } | { key, error }
-  // Loaded while the panel is open (reopening loads it again).
-  const funds = useReleases(target ? projectId : null);
 
   useEffect(() => {
     if (!key) return undefined;
@@ -50,11 +48,8 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
   const returned = returnedLine(item);
   const sentBack = sentBackLine(item);
   const routable = item && ['purchase_request', 'payroll'].includes(item.type);
-  const editable = item && (item.can_edit || item.can_delete || item.can_submit || item.can_cancel || item.can_attach_receipt
+  const editable = item && (item.can_edit || item.can_delete || item.can_cancel || item.can_attach_receipt || item.can_enter_check
     || item.can_route || item.can_issue_check || item.can_back_to_draft || item.can_undo_step || item.can_set_numbers);
-  // A draft charged to the funder waits for a release and must fit what is
-  // left of it; counterpart drafts are never held back (the server decides).
-  const submitHeld = item ? submitBlockReason(item, funds.releases) : null;
   const starting = item?.workflow_status === 'draft';
 
   const footer = editable ? (
@@ -82,23 +77,19 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
       {item.can_issue_check && (
         <button type="button" className="program-btn primary" disabled={busy} onClick={() => actions.issueCheck(item)}>Enter check</button>
       )}
+      {/* An older expense submitted or approved before routing: its check makes it spent. */}
+      {item.can_enter_check && (
+        <button type="button" className="program-btn primary" disabled={busy} onClick={() => actions.enterExpenseCheck(item)}>Enter check</button>
+      )}
       {item.can_attach_receipt && (
         <button type="button" className="program-btn primary" disabled={busy} onClick={() => actions.upload(item, { types: ['receipt'], title: 'Upload missing receipt' })}>
           Upload receipt
         </button>
       )}
       {item.can_edit && (
-        <button type="button" className={`program-btn${(item.can_submit && item.workflow_status === 'draft') || item.can_route ? '' : ' primary'}`} disabled={busy} onClick={() => actions.edit(item)}>
+        <button type="button" className={`program-btn${item.can_route ? '' : ' primary'}`} disabled={busy} onClick={() => actions.edit(item)}>
           {item.workflow_status === 'returned' ? 'Edit and resubmit' : (item.type === 'payroll' ? 'Open payroll' : 'Edit')}
         </button>
-      )}
-      {item.can_submit && item.workflow_status === 'draft' && (
-        <>
-          <button type="button" className="program-btn primary" disabled={busy || Boolean(submitHeld)} onClick={() => actions.submit(item)}>
-            {busy ? 'Submitting…' : 'Submit'}
-          </button>
-          {submitHeld && <p className="program-help no-release-hint">{submitHeld}</p>}
-        </>
       )}
     </>
   ) : null;
@@ -110,12 +101,12 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
       eyebrow={item ? `${item.type_label} · ${item.reference}` : 'Record'}
       icon={TYPE_ICON[item?.type ?? target.type] ?? '▤'}
       chips={item && (
-        <StagePill status={item.workflow_status} type={item.type === 'purchase_request' ? 'purchase_request' : null} fulfilment={item.fulfilment} />
+        <StagePill status={item.workflow_status} type={['purchase_request', 'expense'].includes(item.type) ? item.type : null} fulfilment={item.fulfilment} />
       )}
       amount={item?.amount ?? null}
       hint={returned ? 'Fix what was returned, then resubmit.' : routable
         ? 'Record each office the day it receives the printed form, in order.'
-        : 'Nothing is sent until you submit.'}
+        : item?.can_enter_check ? 'Recorded before document routing: enter the check when the Cashier issues it.' : ''}
       actions={footer}
       onClose={onClose}
     >

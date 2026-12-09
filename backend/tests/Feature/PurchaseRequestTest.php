@@ -184,48 +184,6 @@ class PurchaseRequestTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors(['supplier']);
     }
 
-    public function test_an_expense_links_only_to_an_approved_open_request_of_the_same_line_item(): void
-    {
-        $approved = $this->approved();
-        $other = AuditLogger::muted(fn () => \App\Models\LibCategory::create([
-            'project_id' => $this->project->id, 'category_type' => 'MOOE', 'line_item_name' => 'Travel', 'allocated_amount' => 9000,
-        ]));
-        $this->actingAs($this->assistant);
-        $record = fn (array $extra) => $this->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload($extra));
-
-        $record(['purchase_request_id' => $approved->id, 'lib_category_id' => $other->id])
-            ->assertStatus(422)->assertJsonPath('errors.purchase_request_id.0', 'Link an approved purchase request of the same project and line item.');
-        $record(['purchase_request_id' => $this->submitted()->id])
-            ->assertStatus(422)->assertJsonPath('errors.purchase_request_id.0', 'Only an approved purchase request can be linked; this one is submitted.');
-        $this->assertSame(0, \App\Models\Expense::count()); // refused links store nothing
-
-        $record(['purchase_request_id' => $approved->id])->assertCreated();
-        $record(['purchase_request_id' => $approved->id])
-            ->assertStatus(422)->assertJsonPath('errors.purchase_request_id.0', 'Only an approved purchase request can be linked; this one is fulfilled.');
-
-        // A request of another project is not found for this project.
-        $foreign = AuditLogger::muted(fn () => PurchaseRequest::create([
-            'project_id' => $this->otherProject->id, 'lib_category_id' => $other->id, 'requested_by' => $this->outsider->id,
-            'description' => 'x', 'quantity' => 1, 'estimated_amount' => 1, 'workflow_status' => 'endorsed',
-        ]));
-        $record(['purchase_request_id' => $foreign->id])->assertStatus(422)->assertJsonValidationErrors(['purchase_request_id']);
-    }
-
-    public function test_an_unlinked_draft_can_be_linked_when_edited(): void
-    {
-        $approved = $this->approved();
-        $draft = $this->expenseIn('draft');
-
-        $this->actingAs($this->assistant)->patchJson("/api/expenses/{$draft->id}", ['purchase_request_id' => $approved->id])
-            ->assertOk()->assertJsonPath('expense.purchase_request_id', $approved->id);
-        $this->assertSame('fulfilled', $approved->fresh()->workflow_status);
-        $this->assertSame($this->assistant->id, (int) $approved->fresh()->fulfilled_by);
-
-        // The link cannot be swapped, and a linked expense stays on the request's line item.
-        $this->patchJson("/api/expenses/{$draft->id}", ['purchase_request_id' => $this->approved()->id])
-            ->assertStatus(422)->assertJsonPath('errors.purchase_request_id.0', 'This expense is already linked to a purchase request.');
-    }
-
     public function test_only_the_research_assistant_who_made_it_cancels_a_draft_with_a_reason(): void
     {
         $request = $this->draft();

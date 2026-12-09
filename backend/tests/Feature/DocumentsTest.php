@@ -33,7 +33,7 @@ class DocumentsTest extends TestCase
 
     public function test_an_encoder_uploads_a_receipt_with_one_audit_entry(): void
     {
-        $expense = $this->expenseIn('draft', null, false);
+        $expense = $this->expenseIn('submitted', null, false);
         $audit = AuditTrail::count();
 
         $response = $this->actingAs($this->assistant)
@@ -54,14 +54,11 @@ class DocumentsTest extends TestCase
         $this->assertSame($audit + 1, AuditTrail::count());
         $entry = AuditTrail::latest('id')->first();
         $this->assertSame(['created', 'Document', $this->project->id], [$entry->action, $entry->model_type, (int) $entry->project_id]);
-
-        // The expense can now be submitted.
-        $this->postJson("/api/expenses/{$expense->id}/submit")->assertOk();
     }
 
     public function test_file_type_size_and_document_type_are_validated(): void
     {
-        $expense = $this->expenseIn('draft', null, false);
+        $expense = $this->expenseIn('submitted', null, false);
         $this->actingAs($this->assistant);
         $upload = fn (array $data) => $this->post("/api/expenses/{$expense->id}/documents", $data, ['Accept' => 'application/json']);
 
@@ -84,19 +81,26 @@ class DocumentsTest extends TestCase
 
     public function test_upload_is_limited_to_encoders_of_the_project_and_editable_stages(): void
     {
-        $draft = $this->expenseIn('draft', null, false);
-        $submitted = $this->expenseIn('submitted');
-        $file = fn () => ['file' => UploadedFile::fake()->create('r.pdf', 10, 'application/pdf'), 'document_type' => 'receipt'];
+        // Open: an older expense waiting for its check.
+        $waiting = $this->expenseIn('submitted', null, false);
+        $file = fn () => ['file' => $this->uniqueUpload('r.pdf', 10), 'document_type' => 'receipt'];
 
         foreach ([$this->projectLeader, $this->researcher, $this->programLeader, $this->outsider] as $user) {
-            $this->actingAs($user)->post("/api/expenses/{$draft->id}/documents", $file(), ['Accept' => 'application/json'])->assertForbidden();
+            $this->actingAs($user)->post("/api/expenses/{$waiting->id}/documents", $file(), ['Accept' => 'application/json'])->assertForbidden();
         }
-        $this->actingAs($this->assistant)
-            ->post("/api/expenses/{$submitted->id}/documents", $file(), ['Accept' => 'application/json'])
-            ->assertStatus(422);
+        $this->actingAs($this->assistant)->post("/api/expenses/{$waiting->id}/documents", $file(), ['Accept' => 'application/json'])->assertCreated();
 
-        $this->assertSame(0, $draft->documents()->count());
-        $this->assertSame(1, $submitted->documents()->count());
+        // Closed: archived drafts and returned expenses, and a verified one that has its receipt.
+        foreach (['draft', 'returned', 'archived'] as $state) {
+            $closed = $this->expenseIn($state, null, false);
+            $this->actingAs($this->assistant)->post("/api/expenses/{$closed->id}/documents", $file(), ['Accept' => 'application/json'])->assertStatus(422);
+            $this->assertSame(0, $closed->documents()->count(), $state);
+        }
+        $verified = $this->expenseIn('verified');
+        $this->actingAs($this->assistant)->post("/api/expenses/{$verified->id}/documents", $file(), ['Accept' => 'application/json'])->assertStatus(422);
+
+        $this->assertSame(1, $waiting->documents()->count());
+        $this->assertSame(1, $verified->documents()->count());
     }
 
     public function test_only_project_members_list_and_download_documents(): void

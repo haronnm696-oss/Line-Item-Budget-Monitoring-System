@@ -192,43 +192,42 @@
  *       per_page: 5–100, default 10 (also on /api/program/users).
  *       meta: { total, page, per_page, last_page, has_more, timezone }
  *
+ * Expenses are no longer recorded, approved or verified by hand: the check of a purchase
+ * request or payroll batch creates them (document routing below). Older ones:
+ *   GET  /api/projects/:id/expenses?workflow_status=   -> { expenses } (read only)
+ *   POST /api/expenses/:id/enter-check { check_no, date_issued } -> { message, expense }
+ *        an older expense submitted or approved before routing becomes verified
+ *        (Research Assistant of the project). Draft / returned ones are "archived".
+ *
  * Project Leader pages (project-leader of the project; 403 otherwise):
- *   GET /api/projects/:id/leader-overview   -> { project, kpis, review, alerts, monthly_expenses, category_summary, transactions, requests }
+ *   GET /api/projects/:id/leader-overview   -> { project, kpis: { ..., in_routing, in_routing_amount },
+ *                                                disbursements (5 newest), alerts, monthly_expenses,
+ *                                                category_summary, transactions, requests }
  *                                           project.implementing_agency (Form B field, else IMPLEMENTING_AGENCY);
  *                                           alerts.tranche_count / alerts.line_item_count (0 = not set up yet)
- *   GET /api/projects/:id/review-queue?tab=waiting|returned|approved&type=expense|payroll|purchase_request
- *                                           -> { counts: { waiting, returned, approved }, items }
- *   GET /api/projects/:id/review-queue/:type/:id -> { item } (any stage)
- *   GET  /api/projects/:id/leader-badges     -> { submissions (= To review), requests (decisions not seen) }
+ *   GET  /api/projects/:id/leader-badges     -> { requests (decisions not seen) }
  *   POST /api/projects/:id/budget-requests/seen -> same; marks the decisions seen (My requests opened)
- *   A Project Leader may also record expenses (POST /projects/:id/expenses) and edit, attach
- *   receipts to and submit their own; their submit skips the approval step (-> endorsed,
- *   "Waiting for Finance/Admin verification").
- *   Approve / return: the expense routes above. Purchase requests and payroll are view-only
- *   (the Research Assistant routes them).
+ *   Nothing waits for the Project Leader: purchase requests and payroll are routed (view only).
  *   GET /api/projects/:id/transactions?from=&to=&line_item=&category=PS|MOOE&page=
  *                                           -> verified expenses, 25 per page (any project member)
  *   GET /api/documents/:id/download?inline=1 -> images / PDF shown inline (previews)
  *
  * Research Assistant pages (research-assistant of the project; 403 otherwise):
  *   GET /api/projects/:id/assistant-overview -> { project, kpis: { drafts, waiting, returned, missing_receipts }, submissions }
- *   GET /api/projects/:id/assistant-badges   -> { my_submissions } (= Returned to you, same query as the KPI)
+ *   GET /api/projects/:id/assistant-badges   -> { tracking } (= the waiting tab: in routing or waiting for a check)
  *   GET /api/projects/:id/my-submissions?tab=drafts|waiting|returned|approved|completed|all&type=
  *                                           -> { counts, items } (the user's own expenses, purchase requests, payroll batches)
  *   GET /api/projects/:id/my-submissions/:type/:id -> { item } (any stage; fields, next_step, returned_by, can_*)
  *          purchase requests and payroll add routing, can_route, can_issue_check, can_back_to_draft,
- *          can_undo_step, can_cancel (maker only); purchase requests add numbers and can_set_numbers
+ *          can_undo_step, can_cancel (maker only); purchase requests add numbers and can_set_numbers;
+ *          older expenses add can_enter_check (submitted / approved before routing)
  *   GET /api/projects/:id/documents?document_type=&record=expense|payroll|purchase_request (any project member)
  *
  * Finance/Admin pages (finance-admin of the project; 403 otherwise):
- *   GET  /api/projects/:id/finance-overview  -> { project, kpis: { to_verify, verified_this_month, missing_receipts, total_spent, ... },
- *                                               queue, missing_receipts, recently_verified, late_receipts }
- *   GET  /api/projects/:id/finance-badges    -> { verification } (= To verify, same query as the KPI)
- *   GET  /api/projects/:id/verification-queue?tab=waiting|verified|rejected&type=expense|payroll
- *        (payroll rows are read-only: can_verify is always false)
- *                                            -> { counts, items, late_receipts }
- *   GET  /api/projects/:id/verification-queue/:type/:id -> { item } (can_verify, blocked_text, fields)
- *   GET  /api/projects/:id/payroll-batches   -> { batches } (every pay period, with next step)
+ *   Read only: nothing is verified by hand (the check counts a record as spent).
+ *   GET  /api/projects/:id/finance-overview  -> { project, kpis: { in_routing, in_routing_amount, verified_this_month,
+ *                                               missing_receipts, total_spent, ... }, disbursements (5 newest), late_receipts }
+ *   GET  /api/projects/:id/payroll-batches   -> { batches } (every pay period, with next step and routing)
  *   POST /api/expenses/:id/request-receipt   -> Notify RA (verified expense without a receipt; one audit entry)
  * Read-only for any project member:
  *   GET  /api/projects/:id/budget-summary    -> { project, kpis, monthly_expenses, category_summary, line_items, transactions }
@@ -248,7 +247,7 @@
  *   POST   /api/purchase-requests/:id/cancel         { reason }    (also /payroll-batches/:id/cancel; the maker only)
  *   POST   /api/purchase-requests/:id/issue-check    { check_no, date_issued } (also /payroll-batches/:id/issue-check)
  *          -> { message, routing, expenses }
- *   routing: { kind, workflow_status, status_label, route, current_office(_label), next_office(_label),
+ *   routing: { kind, workflow_status, status_label, route, current_office(_label), current_received_at, next_office(_label),
  *              round, steps, history, return_reason, check_no, date_issued, issued_by, cancel_reason }
  *   GET /api/projects/:id/routing -> { routing: [...] } (in routing; RA, PL, FIN, Program Leader)
  *   GET /api/projects/:id/disbursements?year=&month=&quarter=&line_item=
@@ -367,13 +366,12 @@ export const ENDPOINTS = {
   approvalDetail: (id) => `/api/approvals/${id}`,
   projects: '/api/projects',
   project: (id) => `/api/projects/${id}`,
+  // Read only: expenses are no longer recorded, edited, submitted, endorsed,
+  // returned, verified or rejected by hand (those routes are gone). An older
+  // expense waiting for its check gets POST enterExpenseCheck; receipts still upload.
   expenses: (projectId) => `/api/projects/${projectId}/expenses`,
-  expense: (id) => `/api/expenses/${id}`,
-  submitExpense: (id) => `/api/expenses/${id}/submit`,
-  endorseExpense: (id) => `/api/expenses/${id}/endorse`,
-  returnExpense: (id) => `/api/expenses/${id}/return`,
-  verifyExpense: (id) => `/api/expenses/${id}/verify`,
-  rejectExpense: (id) => `/api/expenses/${id}/reject`,
+  // An older expense submitted or approved before routing: its check (Research Assistant).
+  enterExpenseCheck: (id) => `/api/expenses/${id}/enter-check`,
   expenseDocuments: (id) => `/api/expenses/${id}/documents`,
   documentDownload: (id) => `/api/documents/${id}/download`,
   document: (id) => `/api/documents/${id}`,
@@ -407,12 +405,10 @@ export const ENDPOINTS = {
   withdrawBudgetRequest: (id) => `/api/budget-requests/${id}/withdraw`,
   approvalDocuments: (id) => `/api/approvals/${id}/documents`,
   balancing: (projectId) => `/api/projects/${projectId}/balancing`,
-  // Project Leader pages (read-only; decisions use the workflow routes).
+  // Project Leader pages (read-only).
   leaderOverview: (projectId) => `/api/projects/${projectId}/leader-overview`,
   leaderBadges: (projectId) => `/api/projects/${projectId}/leader-badges`,
   budgetRequestsSeen: (projectId) => `/api/projects/${projectId}/budget-requests/seen`,
-  reviewQueue: (projectId) => `/api/projects/${projectId}/review-queue`,
-  reviewItem: (projectId, type, id) => `/api/projects/${projectId}/review-queue/${type}/${id}`,
   transactions: (projectId) => `/api/projects/${projectId}/transactions`,
   // Research Assistant pages (read-only; changes use the workflow routes).
   assistantOverview: (projectId) => `/api/projects/${projectId}/assistant-overview`,
@@ -425,11 +421,8 @@ export const ENDPOINTS = {
   projectSetupDocuments: (projectId) => `/api/projects/${projectId}/project-documents`,
   programProjectDocuments: (projectId) => `/api/program/projects/${projectId}/documents`,
   programProjectDocument: (id) => `/api/program/project-documents/${id}`,
-  // Finance/Admin pages (read-only; verify / reject use the workflow routes).
+  // Finance/Admin pages (read-only).
   financeOverview: (projectId) => `/api/projects/${projectId}/finance-overview`,
-  financeBadges: (projectId) => `/api/projects/${projectId}/finance-badges`,
-  verificationQueue: (projectId) => `/api/projects/${projectId}/verification-queue`,
-  verificationItem: (projectId, type, id) => `/api/projects/${projectId}/verification-queue/${type}/${id}`,
   payrollBatches: (projectId) => `/api/projects/${projectId}/payroll-batches`,
   requestReceipt: (expenseId) => `/api/expenses/${expenseId}/request-receipt`,
   // Read-only budget summary for any project member (Researcher, Finance/Admin).

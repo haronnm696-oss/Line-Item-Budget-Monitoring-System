@@ -300,28 +300,6 @@ class ProjectSetupTest extends TestCase
         $this->assertSame([], $setup['editable_tranches']);
     }
 
-    public function test_an_expense_above_the_available_balance_cannot_be_submitted(): void
-    {
-        // Supplies: 500,000 allocated; 300,000 spent; 150,000 pending -> 50,000 available.
-        // (Funds released well above it, so the line item's balance is what refuses.)
-        $this->releaseFunds();
-        $this->expenseIn('verified', null, true, ['amount' => 300000]);
-        $this->expenseIn('submitted', null, true, ['amount' => 150000]);
-        $tooMuch = $this->expenseIn('draft', null, true, ['amount' => 50000.01]);
-        $exact = $this->expenseIn('draft', null, true, ['amount' => 50000]);
-
-        $audit = AuditTrail::count();
-        $this->actingAs($this->assistant)->postJson("/api/expenses/{$tooMuch->id}/submit")->assertStatus(422)
-            ->assertJsonPath('errors.amount.0', 'The amount (₱50,000.01) is more than the ₱50,000.00 available on Supplies. Lower the amount or ask the Project Leader for a realignment.');
-        $this->assertSame('draft', $tooMuch->fresh()->workflow_status);
-        $this->assertSame($audit, AuditTrail::count());
-
-        $this->postJson("/api/expenses/{$exact->id}/submit")->assertOk();
-        // Now nothing is left: even the smallest amount is refused.
-        $this->patchJson("/api/expenses/{$tooMuch->id}", ['amount' => 0.01])->assertOk();
-        $this->postJson("/api/expenses/{$tooMuch->id}/submit")->assertStatus(422)->assertJsonValidationErrors(['amount']);
-    }
-
     public function test_the_leader_sees_no_tranches_set_yet_until_one_is_added(): void
     {
         $this->actingAs($this->projectLeader)->getJson("/api/projects/{$this->project->id}/leader-overview")

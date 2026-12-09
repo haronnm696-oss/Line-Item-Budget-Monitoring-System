@@ -15,9 +15,9 @@ use Throwable;
  * longer waits for them:
  *  - the Program Leader decides an approval (any type, LIB included): every
  *    Program Leader's unread notification pointing to that approval;
- *  - the Project Leader approves or returns an expense, payroll batch or
- *    purchase request: the project's Project Leaders' "submitted"
- *    notification for that record.
+ *  - the Research Assistant enters the check of an older expense: the
+ *    project's Project Leaders' and Finance/Admin's "waiting" notifications
+ *    for that expense.
  * Matching happens in PHP (no JSON SQL), like ProjectLeaderService. A
  * failure is reported and never undoes the decision.
  */
@@ -25,6 +25,9 @@ class WaitingNotifications
 {
     /** Decision events tell someone the outcome; they are never "waiting". */
     private const DECISION_EVENTS = ['approved', 'returned', 'rejected', 'verified', 'withdrawn'];
+
+    /** Events of the old expense workflow that waited for the Project Leader or Finance/Admin. */
+    private const WAITING_EVENTS = ['submitted', 'endorsed', 'leader_submitted', 'escalated', 'verification_blocked'];
 
     /** The record id key in the notification data, per record kind. */
     private const RECORD_KEYS = [
@@ -62,20 +65,19 @@ class WaitingNotifications
     }
 
     /**
-     * The Project Leader approved or returned a record ('expense', 'payroll'
-     * with the batch id, 'purchase_request'): their "waiting for your
-     * approval" notification for it becomes read.
+     * An older record no longer waits for anyone (the Research Assistant
+     * entered the check of an older expense): the project's Project Leaders'
+     * and Finance/Admin's "waiting" notifications for it become read.
      */
-    public static function leaderStepDone(string $kind, int $recordId, int $projectId, User $actor): void
+    public static function recordSettled(string $kind, int $recordId, int $projectId): void
     {
-        $leaderIds = ProjectUser::query()
+        $userIds = ProjectUser::query()
             ->where('project_id', $projectId)
-            ->whereHas('role', fn ($q) => $q->where('slug', 'project-leader'))
+            ->whereHas('role', fn ($q) => $q->whereIn('slug', ['project-leader', 'finance-admin']))
             ->pluck('user_id')
-            ->push($actor->id)
             ->unique();
 
-        self::markRead($leaderIds, fn (array $data) => ($data['event'] ?? null) === 'submitted'
+        self::markRead($userIds, fn (array $data) => in_array($data['event'] ?? null, self::WAITING_EVENTS, true)
             && self::pointsTo($data, $kind, $recordId));
     }
 

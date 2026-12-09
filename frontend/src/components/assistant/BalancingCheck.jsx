@@ -7,7 +7,7 @@ import Tip from '../Tip';
 
 /**
  * Balancing query for one line item (ProjectFinancialService::balancing):
- * Allocated, Spent (verified), Pending and Available. Used on the Overview.
+ * Allocated, Spent (verified), In routing and Available. Used on the Overview.
  */
 export default function BalancingCheck({ projectId }) {
   const state = useApiData(ENDPOINTS.balancing(projectId));
@@ -42,7 +42,7 @@ export default function BalancingCheck({ projectId }) {
           </div>
           <BalanceFigures
             row={row}
-            pendingTip={`Pending = expenses submitted but not yet verified (${peso(row.pending_expenses)}) plus approved purchase requests not yet fulfilled (${peso(row.pending_purchase_requests)}).`}
+            pendingTip={`Older records still waiting: expenses recorded before document routing that wait for their check (${peso(row.pending_expenses)}), older approved purchase requests (${peso(row.pending_purchase_requests)}) and payroll (${peso(row.pending_payroll ?? 0)}).`}
           />
         </div>
       )}
@@ -50,16 +50,27 @@ export default function BalancingCheck({ projectId }) {
   );
 }
 
+/**
+ * Allocated, Spent, In routing (not spent yet) and Available of one line
+ * item. "Older, waiting" (the legacy pending) shows only while there is any.
+ */
 export function BalanceFigures({ row, pendingTip = null }) {
   const negative = Number(row.available) < 0;
+  const legacy = Number(row.pending) || 0;
   return (
     <div className="ra-balance-grid">
       <div className="ra-balance"><span>Allocated</span><b>{peso(row.allocated)}</b></div>
       <div className="ra-balance"><span>Spent</span><b>{peso(row.spent)}</b></div>
       <div className="ra-balance">
-        <span>Pending{pendingTip && <> <Tip icon text={pendingTip} label="What Pending includes" /></>}</span>
-        <b>{peso(row.pending)}</b>
+        <span>In routing <Tip icon text="Purchase requests and payroll moving through the offices: not spent until the Cashier's check." label="What In routing means" /></span>
+        <b>{peso(row.in_routing ?? 0)}</b>
       </div>
+      {legacy > 0 && (
+        <div className="ra-balance">
+          <span>Older, waiting{pendingTip && <> <Tip icon text={pendingTip} label="What Older, waiting includes" /></>}</span>
+          <b>{peso(legacy)}</b>
+        </div>
+      )}
       <div className={`ra-balance ${negative ? 'is-over' : 'is-available'}`}>
         <span>Available</span>
         <b>{negative ? '⚠ ' : ''}{peso(row.available)}</b>

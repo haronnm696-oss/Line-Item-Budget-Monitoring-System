@@ -300,8 +300,6 @@ class LibApprovalTest extends TestCase
         $ps = AuditLogger::muted(fn () => LibCategory::create(['project_id' => $this->project->id, 'category_type' => 'PS', 'line_item_name' => 'Honoraria', 'allocated_amount' => 0]));
         $tranche = AuditLogger::muted(fn () => ProjectTranche::create(['project_id' => $this->project->id, 'sequence' => 1, 'name' => '', 'amount' => 250000, 'planned_release_date' => '2026-03-01', 'status' => 'upcoming']));
         $calls = [
-            [$this->assistant, "/api/projects/{$this->project->id}/expenses", $this->expensePayload()],
-            [$this->projectLeader, "/api/projects/{$this->project->id}/expenses", $this->expensePayload()],
             [$this->assistant, "/api/projects/{$this->project->id}/purchase-requests", [
                 'purpose' => 'Glassware', 'funding_source' => 'funder',
                 'items' => [['lib_category_id' => $this->lineItem->id, 'quantity' => 2, 'unit' => 'set', 'description' => 'Beakers', 'unit_cost' => 1750]],
@@ -332,7 +330,10 @@ class LibApprovalTest extends TestCase
         // Approved (and funds released): recording works.
         $this->project->update(['lib_status' => Project::LIB_APPROVED]);
         $this->releaseFunds(null, 100000);
-        $this->actingAs($this->assistant)->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload())->assertCreated();
+        $this->actingAs($this->assistant)->postJson("/api/projects/{$this->project->id}/purchase-requests", [
+            'purpose' => 'Glassware', 'funding_source' => 'funder',
+            'items' => [['lib_category_id' => $this->lineItem->id, 'quantity' => 2, 'unit' => 'set', 'description' => 'Beakers', 'unit_cost' => 1750]],
+        ])->assertCreated();
         $this->actingAs($this->projectLeader)->postJson("/api/projects/{$this->project->id}/budget-requests", ['type' => 'fund_release', 'project_tranche_id' => $tranche->id, 'justification' => 'Start of work.'])->assertCreated();
     }
 

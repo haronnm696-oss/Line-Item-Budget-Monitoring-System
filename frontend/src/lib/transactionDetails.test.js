@@ -11,7 +11,6 @@ import {
 // No JSX renderer is set up for node:test, so the components are checked by source.
 const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const page = source('../pages/leader/Transactions.jsx');
-const form = source('../components/leader/RecordExpenseDialog.jsx');
 
 const labels = { funder: 'DOST', implementing_agency: 'MSU' };
 const person = (name, role) => ({ id: 1, name, role });
@@ -113,20 +112,13 @@ test('the Transactions dialog shows the details grid, the approval trail and the
   assert.match(page, /readOnly\s*\?\s*<p className="ld-muted">Payroll files are not shown to Researchers\.<\/p>/);
 });
 
-test('Record expense: description says what it is for (10+ characters), payee is required, OR / voucher no. has a hint', () => {
+test('expenses are no longer recorded or edited by hand: the Transactions page has no record form', () => {
+  assert.doesNotMatch(page, /RecordExpenseDialog|Record transaction/);
+  // The text helpers stay (purchase requests and payroll reuse them).
   assert.equal(DESCRIPTION_MIN, 10);
-  assert.match(form, />Description \(what it is for\)<\/FormLabel>/);
-  assert.match(form, /placeholder=\{DESCRIPTION_PLACEHOLDER\}/);
   assert.equal(DESCRIPTION_PLACEHOLDER, 'Electricity bill for the field station, November 2026');
   assert.equal(DESCRIPTION_HINT, 'Say what was paid for, where, and for which period.');
-  assert.match(form, /<FormHint id="ld-exp-desc-hint">\{DESCRIPTION_HINT\}<\/FormHint>/);
-  assert.match(form, /<FormLabel htmlFor="ld-exp-payee" required=\{payeeNeeded\} optional=\{!payeeNeeded\}>Payee<\/FormLabel>/);
-  assert.match(form, /<FormLabel htmlFor="ld-exp-ref" optional>OR \/ voucher no\.<\/FormLabel>/);
   assert.equal(REFERENCE_HINT, 'Official receipt or voucher number.');
-  assert.match(form, /<FormHint id="ld-exp-ref-hint">\{REFERENCE_HINT\}<\/FormHint>/);
-  assert.match(form, /descriptionError\(form\.description, editing \? expense\.edit\?\.description : undefined\)/);
-  assert.match(form, /payeeError\(form\.payee, editing \? expense\.edit\?\.payee : undefined\)/);
-  assert.match(form, /<ErrorSummary errors=\{errorLines\}/);
 });
 
 test('a new expense needs 10 characters and a payee; an older record is checked only on what changes', () => {
