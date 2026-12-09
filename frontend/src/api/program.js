@@ -104,6 +104,8 @@ export async function fetchRegistrationCount() {
 /**
  * Approve (account role plus optional project assignments, saved together)
  * or reject (remarks required). assignments: [{ project_id, role }].
+ * A request with requested_role (chosen on Create account) is approved with
+ * that role: send no role. Older requests (requested_role null) need one.
  */
 export async function decideRegistration(id, { decision, role = '', remarks = '', assignments = [] }) {
   const response = await client.post(ENDPOINTS.programRegistrationDecision(id), {

@@ -24,9 +24,8 @@ import {
   middleNameError,
   nameError,
   passwordRules,
-  positionError,
-  POSITION_MAX,
 } from '../lib/authValidation';
+import { REGISTER_ROLE_OPTIONS } from '../lib/roles';
 import ContactNumberInput from '../components/ContactNumberInput';
 import { academicUnitErrors, academicUnitPayload, unitFieldsFor } from '../lib/academicUnits';
 import { errorList } from '../lib/formErrors';
@@ -49,7 +48,7 @@ const FIELD_IDS = {
   lastName: 'reg-last-name',
   email: 'reg-email',
   contactNumber: 'reg-contact',
-  position: 'reg-position',
+  role: 'reg-role',
   college: 'reg-college',
   department: 'reg-department',
   officeName: 'reg-office',
@@ -66,7 +65,7 @@ const FIELD_LABELS = {
   lastName: 'Last name',
   email: 'Email address',
   contactNumber: 'Contact number',
-  position: 'Position',
+  role: 'Role on the project',
   college: 'College',
   department: 'Department',
   officeName: 'Office or unit name',
@@ -85,11 +84,17 @@ const SERVER_FIELD_MAP = {
   email: 'email',
   contact_number: 'contactNumber',
   office_name: 'officeName',
-  position: 'position',
+  role: 'role',
   college: 'college',
   department: 'department',
   password: 'password',
 };
+
+// Role on the project: the applicant's own choice; the Program Leader
+// confirms it when approving. Never Program Leader (lib/roles).
+const ROLE_SLUGS = new Set(REGISTER_ROLE_OPTIONS.map((option) => option.slug));
+const CHOOSE_ROLE = 'Choose your role.';
+const ROLE_HELP = 'Your role on the research project. The Program Leader confirms it when approving.';
 
 // College / department / office name: the shared rule (lib/academicUnits).
 const UNIT_ERROR_KEY = { college: 'college', department: 'department', officeName: 'office_name' };
@@ -114,8 +119,9 @@ function fieldError(name, data, units) {
       return isEmailFormat(value) ? '' : 'Enter a valid email address.';
     case 'contactNumber':
       return contactNumberError(value, { required: true });
-    case 'position':
-      return positionError(value);
+    case 'role':
+      // Only a listed role counts; the placeholder ("") does not.
+      return ROLE_SLUGS.has(value) ? '' : CHOOSE_ROLE;
     case 'password': {
       if (!value) return 'Enter a password.';
       const rules = passwordRules(data.password, data.firstName, data.lastName, data.email, data.middleName);
@@ -148,7 +154,7 @@ export default function Register() {
     lastName: '',
     email: '',
     contactNumber: '',
-    position: '',
+    role: '',
     college: '',
     department: '',
     officeName: '',
@@ -246,7 +252,7 @@ export default function Register() {
         password: formData.password,
         contact_number: formData.contactNumber,
         ...academicUnitPayload(formData, units),
-        position: formData.position.trim(),
+        role: formData.role,
       });
 
       setSubmittedEmail(formData.email.trim());
@@ -431,28 +437,31 @@ export default function Register() {
             </AuthField>
 
             <AuthField
-              id="reg-position"
-              label="Position"
+              id="reg-role"
+              label="Role on the project"
               required
               icon="briefcase"
-              error={errorFor('position')}
+              trailingIcon="chevron"
+              error={errorFor('role')}
+              hint={ROLE_HELP}
+              hintId="reg-role-hint"
             >
-              <input
-                id="reg-position"
-                className={inputClass('position')}
-                type="text"
-                name="position"
-                value={formData.position}
+              <select
+                id="reg-role"
+                className={inputClass('role')}
+                name="role"
+                value={formData.role}
                 onChange={handleChange}
                 onBlur={handleBlur}
-                placeholder="e.g. Instructor I"
-                /* A job title, so the browser does not autofill the email here. */
-                autoComplete="organization-title"
-                maxLength={POSITION_MAX}
-                aria-invalid={Boolean(errorFor('position'))}
-                aria-describedby={describedBy('position', 'reg-position-error')}
+                aria-invalid={Boolean(errorFor('role'))}
+                aria-describedby={describedBy('role', 'reg-role-error', ['reg-role-hint'])}
                 required
-              />
+              >
+                <option value="">Choose your role</option>
+                {REGISTER_ROLE_OPTIONS.map((option) => (
+                  <option key={option.slug} value={option.slug}>{option.label}</option>
+                ))}
+              </select>
             </AuthField>
           </div>
         </AuthSection>

@@ -226,12 +226,12 @@ class RegistrationSecurityTest extends TestCase
         $this->postJson('/api/register', $this->registerPayload([
             'first_name' => '  Nora  ',
             'email' => '  Nora.Applicant@Example.COM ',
-            'position' => '  Instructor I  ',
         ]))->assertCreated();
 
         $user = User::where('email', 'nora.applicant@example.com')->firstOrFail();
         $this->assertSame('Nora Applicant', $user->name);
-        $this->assertSame('Instructor I', $user->position);
+        // Create account no longer asks for a position.
+        $this->assertNull($user->position);
 
         $this->postJson('/api/register', $this->registerPayload(['email' => 'long@example.com', 'first_name' => str_repeat('a', 101)]))
             ->assertStatus(422)->assertJsonValidationErrors('first_name');
@@ -292,7 +292,7 @@ class RegistrationSecurityTest extends TestCase
             'email' => 'Again@Example.com',
             'first_name' => 'Renata',
             'last_name' => 'Resubmit',
-            'position' => 'Instructor II',
+            'role' => 'finance-admin',
             'contact_number' => '09181112222',
             'password' => 'N3w!Secret#Pass',
         ]))->assertCreated();
@@ -306,7 +306,9 @@ class RegistrationSecurityTest extends TestCase
         $this->assertFalse($row->is_active);
         $this->assertNull($row->role_id);
         $this->assertSame('Renata Resubmit', $row->name);
-        $this->assertSame('Instructor II', $row->position);
+        // The old position is cleared; the new request carries the chosen role.
+        $this->assertNull($row->position);
+        $this->assertSame($this->roleId('finance-admin'), (int) $row->requested_role_id);
         $this->assertSame('09181112222', $row->contact_number);
         $this->assertNotSame($oldHash, $row->password);
         $this->assertTrue(Hash::check('N3w!Secret#Pass', $row->password));
@@ -328,8 +330,10 @@ class RegistrationSecurityTest extends TestCase
         $this->assertStringNotContainsString('$2y$', json_encode([$entry->old_values, $entry->new_values]));
         $this->assertSame(0, AuditTrail::where('model_id', $row->id)->where('action', 'updated')->count(), 'no second, automatic entry');
 
-        // It can then be decided again.
-        $this->actingAs($leader)->postJson("/api/program/registrations/{$row->id}/decision", ['decision' => 'approved', 'role' => 'researcher'])->assertOk();
+        // It can then be decided again, with the role chosen this time.
+        $this->actingAs($leader)->postJson("/api/program/registrations/{$row->id}/decision", ['decision' => 'approved'])
+            ->assertOk()
+            ->assertJsonPath('user.role', 'FIN');
     }
 
     public function test_an_active_or_pending_email_gets_one_notice_and_nothing_is_saved(): void
@@ -444,36 +448,29 @@ class RegistrationSecurityTest extends TestCase
             ->assertStatus(429);
     }
 
-    // ---- Position validation -------------------------------------------------
+    // ---- Role on the project ---------------------------------------------------
 
-    public function test_position_is_required_and_must_be_a_job_title_not_an_email(): void
+    public function test_the_role_on_the_project_is_required_and_must_be_an_assignable_role(): void
     {
-        $bad = [
-            '' => User::POSITION_MESSAGE,
-            '   ' => User::POSITION_MESSAGE,
-            'nora@example.com' => User::POSITION_MESSAGE,
-            'a' => 'Position must be 2 to 100 characters.',
-            str_repeat('a', 101) => 'Position must be 2 to 100 characters.',
-            'Instructor <b>' => "Position may use letters, numbers, spaces and . , - ' ( ) / & only.",
-            'Dean; DROP' => "Position may use letters, numbers, spaces and . , - ' ( ) / & only.",
-            'R&D@Officer' => User::POSITION_MESSAGE,
-            '&' => 'Position must be 2 to 100 characters.',
-        ];
-        $i = 0;
-        foreach ($bad as $position => $message) {
+        // Program Leader is never offered (one per system); anything else
+        // that is not a role slug gets the same message.
+        $bad = ['', '   ', 'program-leader', 'admin', 'Researcher', ['researcher']];
+        foreach ($bad as $i => $role) {
             // One IP each, so the per-IP route throttle does not interfere.
             $this->withServerVariables(['REMOTE_ADDR' => "10.3.0.$i"])
-                ->postJson('/api/register', $this->registerPayload(['email' => 'bad' . $i++ . '@example.com', 'position' => (string) $position]))
+                ->postJson('/api/register', $this->registerPayload(['email' => "bad$i@example.com", 'role' => $role]))
                 ->assertStatus(422)
-                ->assertJsonPath('errors.position.0', $message);
+                ->assertJsonPath('errors.role.0', 'Choose your role.');
         }
+        $this->assertSame(0, User::where('email', 'like', 'bad%')->count());
 
-        $good = ['Instructor I', 'Professor VI', 'Asst. Prof. (Part-time)', "Dean's Office Staff / Clerk", 'Señor Researcher, CNSM', 'R&D Officer'];
-        foreach ($good as $j => $position) {
+        foreach (['project-leader', 'researcher', 'research-assistant', 'finance-admin'] as $j => $slug) {
             $this->withServerVariables(['REMOTE_ADDR' => "10.2.0.$j"])
-                ->postJson('/api/register', $this->registerPayload(['email' => "good$j@example.com", 'position' => $position]))
+                ->postJson('/api/register', $this->registerPayload(['email' => "good$j@example.com", 'role' => $slug]))
                 ->assertCreated();
-            $this->assertSame($position, User::where('email', "good$j@example.com")->value('position'));
+            $user = User::where('email', "good$j@example.com")->firstOrFail();
+            $this->assertSame($this->roleId($slug), (int) $user->requested_role_id);
+            $this->assertNull($user->role_id, 'still pending until approved');
         }
     }
 
@@ -542,7 +539,7 @@ class RegistrationSecurityTest extends TestCase
             'email' => 'nora.applicant@example.com',
             'password' => 'Vq7#mLp2!xRt9z',
             'contact_number' => '09171234567',
-            'position' => 'Instructor I',
+            'role' => 'researcher',
             'college' => 'College of Natural Sciences and Mathematics',
             'department' => 'Mathematics',
         ], $overrides);

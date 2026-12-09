@@ -83,11 +83,21 @@ test('position must be a 2-100 character job title, never an email (same rule as
   }
 });
 
-test('the Create account position field uses the rule and is not autofilled with the email', () => {
+test('Create account asks for the role on the project instead of a position', () => {
   const register = readFileSync(new URL('../pages/Register.jsx', import.meta.url), 'utf8');
-  assert.match(register, /case 'position':\s*return positionError\(value\);/);
-  assert.match(register, /autoComplete="organization-title"/);
-  assert.match(register, /maxLength=\{POSITION_MAX\}/);
+  // No Position field, state, check or payload.
+  assert.doesNotMatch(register, /reg-position|positionError|POSITION_MAX|position:|'position'|"Position"/);
+  // A required select with the placeholder first, then the roles from lib/roles.
+  assert.match(register, /id="reg-role"\s+label="Role on the project"\s+required/);
+  assert.match(register, /<option value="">Choose your role<\/option>\s*\{REGISTER_ROLE_OPTIONS\.map/);
+  assert.match(register, /import \{ REGISTER_ROLE_OPTIONS \} from '\.\.\/lib\/roles';/);
+  assert.match(register, /'Your role on the research project\. The Program Leader confirms it when approving\.'/);
+  // The placeholder is not an answer.
+  assert.match(register, /case 'role':[^\n]*\n[^\n]*\n\s*return ROLE_SLUGS\.has\(value\) \? '' : CHOOSE_ROLE;/);
+  assert.match(register, /const CHOOSE_ROLE = 'Choose your role\.';/);
+  // Sent as the role slug, mapped back for server errors.
+  assert.match(register, /role: formData\.role,/);
+  assert.match(register, /role: 'role',/);
 });
 
 test('registration and admin-created accounts accept any valid email address', () => {

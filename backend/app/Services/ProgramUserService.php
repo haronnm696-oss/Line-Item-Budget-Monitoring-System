@@ -68,6 +68,7 @@ class ProgramUserService
         return User::query()
             ->whereNull('role_id')
             ->whereNull('registration_rejected_at')
+            ->with('requestedRole')
             ->orderBy('created_at')
             ->get()
             ->map(fn (User $user) => $this->pendingPayload($user))
@@ -93,6 +94,13 @@ class ProgramUserService
     ): User {
         if ($decision === 'rejected' && trim((string) $remarks) === '') {
             throw ValidationException::withMessages(['remarks' => 'A reason for rejection is required.']);
+        }
+
+        // The applicant chose their role on Create account: approval uses it
+        // (the role can be changed later from Manage). Older requests have
+        // none, so the Program Leader still chooses one ($roleSlug).
+        if ($decision === 'approved') {
+            $roleSlug = $this->approvalRole($user, $roleSlug);
         }
 
         if ($decision === 'approved' && $roleSlug === 'program-leader') {
@@ -233,6 +241,28 @@ class ProgramUserService
             : new AccountRejectedNotification($fresh, trim((string) $remarks)));
 
         return $fresh;
+    }
+
+    /**
+     * The account role an approval gives: the applicant's requested role when
+     * there is one, else the role the Program Leader sent (older requests).
+     * A different role sent with a requested one (an outdated page) is
+     * refused rather than silently ignored.
+     */
+    protected function approvalRole(User $user, ?string $sentSlug): ?string
+    {
+        $requested = self::requestedRolePayload($user);
+        if ($requested === null) {
+            return $sentSlug;
+        }
+
+        if ($sentSlug !== null && $sentSlug !== '' && $sentSlug !== $requested['slug']) {
+            throw ValidationException::withMessages([
+                'role' => 'The applicant chose ' . $requested['label'] . '. Approve that role, or reject the request; you can change the role later from Manage.',
+            ]);
+        }
+
+        return $requested['slug'];
     }
 
     /** The decision is saved already; a mailer failure is logged, never thrown. */
@@ -1171,7 +1201,23 @@ class ProgramUserService
      * "verified" flag either: registration stamps email_verified_at
      * itself, so it proves nothing.
      */
-    public const PENDING_FIELDS = ['id', 'name', 'first_name', 'middle_name', 'last_name', 'email', 'position', 'college', 'department', 'contact_number', 'created_at'];
+    public const PENDING_FIELDS = ['id', 'name', 'first_name', 'middle_name', 'last_name', 'email', 'position', 'requested_role', 'college', 'department', 'contact_number', 'created_at'];
+
+    /**
+     * The role chosen on Create account as { slug, label }, or null (older
+     * requests, and accounts made by the Program Leader).
+     *
+     * @return array{slug: string, label: string}|null
+     */
+    public static function requestedRolePayload(User $user): ?array
+    {
+        $role = $user->requested_role_id ? $user->requestedRole : null;
+        if (! $role) {
+            return null;
+        }
+
+        return ['slug' => $role->slug, 'label' => self::ROLE_LABELS[$role->slug] ?? $role->name];
+    }
 
     protected function pendingPayload(User $user): array
     {
@@ -1182,7 +1228,9 @@ class ProgramUserService
             'middle_name' => $user->middle_name,
             'last_name' => $user->last_name,
             'email' => $user->email,
+            // Null on new requests (Create account asks for the role instead).
             'position' => $user->position,
+            'requested_role' => self::requestedRolePayload($user),
             'college' => $user->college,
             'department' => $user->department,
             'contact_number' => $user->contact_number,

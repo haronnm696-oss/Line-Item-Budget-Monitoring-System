@@ -43,7 +43,7 @@ class PersonNameTest extends TestCase
             'first_name' => 'Ana', 'last_name' => 'Cruz', 'email' => 'user.' . uniqid() . '@s.msumain.edu.ph',
             'password' => 'Str0ng!Pass2026', 'contact_number' => '09171234567',
             'college' => 'College of Business Administration and Accountancy',
-            'department' => 'Accountancy', 'position' => 'Instructor',
+            'department' => 'Accountancy', 'role' => 'researcher',
         ], $extra);
     }
 

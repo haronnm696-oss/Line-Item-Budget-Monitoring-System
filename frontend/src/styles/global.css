@@ -3858,6 +3858,9 @@ button.pp-menu-item{
 .rr-divider{display:flex;align-items:center;gap:10px;margin:6px 0 0;font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--pg-muted)}
 .rr-divider::before,.rr-divider::after{content:"";flex:1;height:1px;background:var(--pg-card-border)}
 .rr-divider::before{flex:0 0 0}
+/* The role the applicant chose (read-only): a maroon pill; the label beside it says what it is. */
+.rr-chosen-role{align-self:flex-start;display:inline-flex;align-items:center;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:700;background:var(--pg-brand);color:var(--pg-on-brand,#fff)}
+.rr-chosen-role:focus-visible{outline:2px solid var(--pg-brand);outline-offset:2px}
 .rr-add{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .rr-add .ld-muted{margin:0;font-size:13px}
 .program-btn.rr-add-btn{border-style:dashed;border-color:var(--pg-brand);color:var(--pg-brand);background:transparent}

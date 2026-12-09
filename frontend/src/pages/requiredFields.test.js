@@ -33,7 +33,7 @@ test('one required marker: FormLabel and the sign-in AuthField both use Required
 test('Create account: every required field has "*", Middle name has none', () => {
   const page = source('pages/Register.jsx');
   const fields = authFields(page);
-  const required = ['reg-first-name', 'reg-last-name', 'reg-email', 'reg-contact', 'reg-position', 'reg-college', 'reg-department', 'reg-office', 'reg-password', 'reg-confirm-password'];
+  const required = ['reg-first-name', 'reg-last-name', 'reg-email', 'reg-contact', 'reg-role', 'reg-college', 'reg-department', 'reg-office', 'reg-password', 'reg-confirm-password'];
   for (const id of required) {
     assert.ok(fields[id], `${id} is on the page`);
     assert.ok(isRequired(fields[id]), `${id} is marked required`);

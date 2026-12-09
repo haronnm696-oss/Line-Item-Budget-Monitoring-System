@@ -34,13 +34,13 @@ class RegistrationService
 
     /** Logged on a resubmission (old and new). Never the password. */
     public const RESUBMIT_FIELDS = [
-        'name', 'first_name', 'middle_name', 'last_name', 'position', 'college', 'department', 'contact_number',
+        'name', 'first_name', 'middle_name', 'last_name', 'position', 'requested_role_id', 'college', 'department', 'contact_number',
         'registration_rejected_at', 'registration_rejection_reason', 'registration_reviewed_by',
     ];
 
     /**
      * @param string $email lowercased, validated
-     * @param array{name: string, first_name: string, middle_name: ?string, last_name: string, password: string, contact_number: ?string, college: ?string, department: ?string, position: string} $fields
+     * @param array{name: string, first_name: string, middle_name: ?string, last_name: string, password: string, contact_number: ?string, college: ?string, department: ?string, position: null, requested_role_id: int} $fields
      *        password is already hashed
      */
     public function submit(string $email, array $fields): string

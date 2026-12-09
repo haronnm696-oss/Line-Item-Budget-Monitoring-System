@@ -34,6 +34,11 @@ export const ROLE_MAP = {
   FIN: { dash: 'finance', slug: 'finance-admin', label: 'Finance/Admin Staff' },
 };
 
+// Create account's "Role on the project": ROLE_MAP's order (Project Leader,
+// Researcher, Research Assistant, Finance/Admin), without Program Leader.
+export const REGISTER_ROLE_OPTIONS = assignableRoleOptions(Object.values(ROLE_MAP))
+  .map(({ slug, label }) => ({ slug, label }));
+
 // Backend slug -> frontend code.
 export const SLUG_TO_CODE = {
   'program-leader': 'PRG',

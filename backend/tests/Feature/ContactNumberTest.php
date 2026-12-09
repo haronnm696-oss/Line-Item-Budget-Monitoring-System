@@ -46,7 +46,7 @@ class ContactNumberTest extends TestCase
             'first_name' => 'Ana', 'last_name' => 'Cruz', 'email' => 'ana.' . uniqid() . '@s.msumain.edu.ph',
             'password' => 'Str0ng!Pass2026', 'employee_id' => $this->nextEmployeeId(),
             'contact_number' => $contact, 'college' => 'College of Business Administration and Accountancy',
-            'department' => 'Accountancy', 'position' => 'Instructor',
+            'department' => 'Accountancy', 'role' => 'researcher',
         ];
     }
 

@@ -49,7 +49,13 @@ class ProgramUserController extends Controller
     {
         $data = $request->validate([
             'decision' => ['required', Rule::in(['approved', 'rejected'])],
-            'role' => ['bail', 'nullable', 'string', 'required_if:decision,approved', 'not_in:program-leader', Rule::in(ProgramUserService::ASSIGNABLE_ROLES)],
+            // Needed only for older requests: a request with a role chosen
+            // on Create account is approved with that role.
+            'role' => [
+                'bail', 'nullable', 'string',
+                Rule::requiredIf(fn () => $request->input('decision') === 'approved' && $user->requested_role_id === null),
+                'not_in:program-leader', Rule::in(ProgramUserService::ASSIGNABLE_ROLES),
+            ],
             'remarks' => ['nullable', 'string', 'max:2000', 'required_if:decision,rejected'],
             'assignments' => ['nullable', 'array', 'max:50'],
             'assignments.*.project_id' => ['required', 'integer', 'exists:projects,id'],
@@ -57,6 +63,7 @@ class ProgramUserController extends Controller
             'assignments.*.role' => ['nullable', 'string'],
         ], [
             'remarks.required_if' => 'A reason for rejection is required.',
+            'role.required' => 'Choose a role for this account.',
             'role.not_in' => ProgramUserService::PROGRAM_LEADER_NOT_ASSIGNABLE,
             'assignments.*.project_id.required' => 'Choose a project.',
             'assignments.*.project_id.exists' => 'This project no longer exists.',
