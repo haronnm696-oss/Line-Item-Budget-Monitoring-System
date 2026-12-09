@@ -11,13 +11,13 @@ use Illuminate\Http\Request;
 /**
  * Project scoping for every route that names a project or a project's record
  * ({project}, {expense}, {payroll}, {payrollBatch}, {purchaseRequest}, {approval}, {tranche},
- * {liquidation}, {document}): only the
+ * {liquidation}, {document}, {libCategory}, {routingStep}): only the
  * Program Leader or a user assigned to that project gets through; everyone
  * else receives 403. Routes without such a parameter pass unchanged.
  */
 class EnsureProjectAccess
 {
-    private const PROJECT_PARAMETERS = ['project', 'expense', 'payroll', 'payrollBatch', 'purchaseRequest', 'approval', 'tranche', 'liquidation', 'document', 'libCategory'];
+    private const PROJECT_PARAMETERS = ['project', 'expense', 'payroll', 'payrollBatch', 'purchaseRequest', 'approval', 'tranche', 'liquidation', 'document', 'libCategory', 'routingStep'];
 
     public function handle(Request $request, Closure $next)
     {

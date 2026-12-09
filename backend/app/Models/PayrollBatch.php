@@ -24,9 +24,24 @@ class PayrollBatch extends Model implements HasDocuments
         'project_id', 'pay_year', 'pay_month', 'period_end_year', 'period_end_month', 'prepared_by',
         'workflow_status', 'submitted_at', 'submitted_by', 'pl_reviewed_by', 'pl_reviewed_at',
         'verified_by', 'verified_at', 'return_reason', 'approval_request_id',
+        'current_office', 'routing_round', 'routed_at', 'check_no', 'date_issued', 'issued_by', 'issued_at',
+        'cancelled_at', 'cancelled_by', 'cancel_reason',
     ];
 
+    /** Routing (DisbursementRoutingService): on its way through the offices, not yet spent. */
+    public const ROUTING = 'routing';
+
+    /** The check was issued: spent through its expenses (one per PS line item), not through its rows. */
+    public const PAID = 'paid';
+
+    public const CANCELLED = 'cancelled';
+
     protected $casts = [
+        'routing_round' => 'integer',
+        'routed_at' => 'datetime',
+        'date_issued' => 'date:Y-m-d',
+        'issued_at' => 'datetime',
+        'cancelled_at' => 'datetime',
         'pay_year' => 'integer',
         'pay_month' => 'integer',
         'period_end_year' => 'integer',
@@ -89,6 +104,23 @@ class PayrollBatch extends Model implements HasDocuments
     public function documents(): MorphMany
     {
         return $this->morphMany(Document::class, 'documentable');
+    }
+
+    /** Every routing step of every round (oldest first). */
+    public function routingSteps(): MorphMany
+    {
+        return $this->morphMany(RoutingStep::class, 'routable')->orderBy('round')->orderBy('sequence')->orderBy('id');
+    }
+
+    /** The expenses its check created (one per PS line item). */
+    public function expenses(): HasMany
+    {
+        return $this->hasMany(Expense::class);
+    }
+
+    public function issuedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'issued_by');
     }
 
     public function isEditable(): bool
@@ -187,8 +219,8 @@ class PayrollBatch extends Model implements HasDocuments
             'uploader_message' => 'Only a Research Assistant or Finance/Admin staff of this project can attach payroll files.',
             'open' => $this->isEditable(),
             'closed_message' => 'Payroll files can be attached only while the payroll is a draft or returned.',
-            'locked' => $this->workflow_status === 'verified',
-            'locked_message' => 'Files of a verified payroll cannot be deleted.',
+            'locked' => in_array($this->workflow_status, ['verified', self::ROUTING, self::PAID], true),
+            'locked_message' => 'Files of a payroll that is in routing, paid or verified cannot be deleted.',
         ];
     }
 }

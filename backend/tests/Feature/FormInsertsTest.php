@@ -14,7 +14,8 @@ use Tests\TestCase;
 
 /**
  * Each set-up step with exactly the fields its form sends, nothing more:
- * New project, line item, release, personnel, expense and purchase request.
+ * New project, line item, release, personnel, expense, purchase request,
+ * payroll, routing steps and the check (which inserts the expenses).
  * Production MySQL runs in strict mode, so an insert that leaves a NOT NULL
  * column without a default unset fails there (SQLSTATE 1364) while SQLite
  * may not notice. Run it on MySQL too, against a scratch database (never
@@ -111,5 +112,30 @@ class FormInsertsTest extends TestCase
         $this->assertSame('2500.50', (string) Expense::where('project_id', $projectId)->value('amount'));
         $this->assertSame('3500.00', (string) PurchaseRequest::where('project_id', $projectId)->value('estimated_amount'));
         $this->assertSame('3500.00', (string) \App\Models\PurchaseRequestItem::query()->value('estimated_cost'));
+
+        // Routing (routing step and check dialogs): the purchase request through
+        // the offices with no remarks, then the check, which inserts the expense.
+        config(['app.routing_enabled' => true]);
+        $request = PurchaseRequest::where('project_id', $projectId)->firstOrFail();
+        $request->documents()->create([
+            'uploaded_by' => $this->assistant->id, 'document_type' => 'quotation', 'file_name' => 'quote.pdf',
+            'file_path' => 'documents/purchase-requests/' . $request->id . '/quote.pdf', 'disk' => 'local',
+            'size' => 1024, 'mime' => 'application/pdf', 'uploaded_at' => now(),
+        ]);
+        $day = now()->toDateString();
+        foreach (['OP', 'OVCRED', 'BUDGET', 'ACCOUNTING', 'CASHIER'] as $office) {
+            $this->postJson("/api/purchase-requests/{$request->id}/routing-steps", ['office' => $office, 'received_at' => $day, 'remarks' => null])->assertSuccessful();
+        }
+        $this->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-0001', 'date_issued' => $day])->assertOk();
+        $this->assertSame('3500.00', (string) Expense::where('purchase_request_id', $request->id)->value('amount'));
+
+        // Payroll (PayrollPrepare) through the offices, then its check.
+        $this->postJson("/api/projects/{$projectId}/payroll", ['month' => '2026-03', 'to' => '2026-03', 'lib_category_id' => $ps])->assertCreated();
+        $batch = \App\Models\PayrollBatch::where('project_id', $projectId)->firstOrFail();
+        foreach (['OVCRED', 'BUDGET', 'ACCOUNTING', 'CASHIER'] as $office) {
+            $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => $office, 'received_at' => $day, 'remarks' => null])->assertSuccessful();
+        }
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-0002', 'date_issued' => $day])->assertOk();
+        $this->assertSame('8800.00', (string) Expense::where('payroll_batch_id', $batch->id)->value('amount'));
     }
 }

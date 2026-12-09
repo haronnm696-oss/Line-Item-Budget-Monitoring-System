@@ -24,6 +24,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Document routing (temporary switch)
+    |--------------------------------------------------------------------------
+    |
+    | The routing of purchase requests and payroll through the offices, and
+    | the check that turns them into expenses (DisbursementRoutingService).
+    | Off until the screens use it, so nobody can route around the current
+    | approvals in the meantime. The read-only lists (disbursements, routing)
+    | work either way. Removed once the old approvals are gone.
+    */
+    'routing_enabled' => (bool) env('LIB_ROUTING_ENABLED', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
     |

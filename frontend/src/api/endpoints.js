@@ -227,6 +227,28 @@
  *   GET  /api/projects/:id/budget-summary    -> { project, kpis, monthly_expenses, category_summary, line_items, transactions }
  *   A verified expense with no receipt accepts one late receipt (POST /api/expenses/:id/documents, receipt only).
  *
+ * Document routing (not used by any page yet; actions answer 403 until the
+ * backend sets LIB_ROUTING_ENABLED). The Research Assistant records each office
+ * in order (purchase request: OP, OVCRED, BUDGET, ACCOUNTING, CASHIER; payroll
+ * from OVCRED), then the Cashier's check, which creates verified expenses:
+ *   POST   /api/purchase-requests/:id/routing-steps { office, received_at, remarks? }
+ *   POST   /api/payroll-batches/:id/routing-steps   { office, received_at, remarks? }
+ *          -> 201 (routing started) | 200 { message, routing }
+ *   PATCH  /api/routing-steps/:id { received_at, remarks? } -> { routing } (last step only)
+ *   DELETE /api/routing-steps/:id                           -> { routing } (last step, not the first)
+ *   POST   /api/purchase-requests/:id/back-to-draft  { remarks }   (also /payroll-batches/:id/back-to-draft)
+ *   POST   /api/purchase-requests/:id/cancel-routing { reason }    (also /payroll-batches/:id/cancel; the maker only)
+ *   POST   /api/purchase-requests/:id/issue-check    { check_no, date_issued } (also /payroll-batches/:id/issue-check)
+ *          -> { message, routing, expenses }
+ *   routing: { kind, workflow_status, status_label, route, current_office(_label), next_office(_label),
+ *              round, steps, history, return_reason, check_no, date_issued, issued_by, cancel_reason }
+ *   GET /api/projects/:id/routing -> { routing: [...] } (in routing; RA, PL, FIN, Program Leader)
+ *   GET /api/projects/:id/disbursements?year=&month=&quarter=&line_item=
+ *       -> { disbursements: [{ date, check_no, payee, purpose, line_item, amount, prepared_by, kind, source,
+ *            purchase_request_id, payroll_batch_id, reference, people? }], meta, line_items }
+ *       (any project member; `people` only for those who may see personnel pay, not Researchers)
+ *   GET /api/projects/:id/balancing also returns in_routing and available_for_new per line item.
+ *
  * All list endpoints accept `page` / `per_page` and return Laravel's default
  * paginator shape ({ data, meta, links }).
  */
@@ -366,6 +388,12 @@ export const ENDPOINTS = {
   purchaseRequestDocuments: (id) => `/api/purchase-requests/${id}/documents`,
   purchaseRequestForm: (id) => `/api/purchase-requests/${id}/form`,
   purchaseRequestFormCsv: (id) => `/api/purchase-requests/${id}/form/csv`,
+  // Document routing and the Cashier's check (not used by any page yet). The
+  // actions use purchaseRequestStep / payrollBatchStep with routing-steps,
+  // back-to-draft, cancel-routing (cancel for payroll) or issue-check.
+  routingStep: (id) => `/api/routing-steps/${id}`,
+  projectRouting: (projectId) => `/api/projects/${projectId}/routing`,
+  disbursements: (projectId) => `/api/projects/${projectId}/disbursements`,
   budgetRequests: (projectId) => `/api/projects/${projectId}/budget-requests`,
   resubmitBudgetRequest: (id) => `/api/budget-requests/${id}/resubmit`,
   withdrawBudgetRequest: (id) => `/api/budget-requests/${id}/withdraw`,

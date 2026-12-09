@@ -259,13 +259,25 @@ class ProjectFinancialService
      */
     public static function withReceipt($expenses)
     {
-        return $expenses->whereHas('receipts');
+        // An expense created by a purchase request's check counts as having
+        // a receipt when the purchase request has a document.
+        return $expenses->where(fn ($q) => $q->whereHas('receipts')
+            ->orWhere(fn ($pr) => $pr->where('source', Expense::SOURCE_PURCHASE_REQUEST)->whereHas('purchaseRequest.documents')));
     }
 
-    /** Verified expenses that have no receipt document. */
+    /**
+     * The expenses receipt compliance is measured on: every expense except
+     * those created by a payroll check (payroll has no receipts).
+     */
+    public static function receiptScope($expenses)
+    {
+        return $expenses->where(fn ($q) => $q->whereNull('source')->orWhere('source', '!=', Expense::SOURCE_PAYROLL));
+    }
+
+    /** Verified expenses that have no receipt (withReceipt()), payroll left out. */
     public static function missingReceipt($expenses)
     {
-        return self::onlySpent($expenses)->whereDoesntHave('receipts');
+        return self::receiptScope(self::onlySpent($expenses))->whereNotIn('id', self::withReceipt(Expense::query())->select('id'));
     }
 
     /**
@@ -296,14 +308,21 @@ class ProjectFinancialService
         return round($this->spentExpenses($project) + $this->spentPayroll($project), 2);
     }
 
+    /** Verified expenses, except those a payroll check created (they are payroll). */
     public function spentExpenses(Project $project): float
     {
-        return round((float) self::onlySpent($project->expenses())->sum('amount'), 2);
+        return round((float) self::onlySpent($project->expenses())->where('source', '!=', Expense::SOURCE_PAYROLL)->sum('amount'), 2);
     }
 
+    /**
+     * Verified payroll rows (batches verified before routing) plus the
+     * expenses a payroll check created (paid batches; their rows are not
+     * counted, so nothing is counted twice).
+     */
     public function spentPayroll(Project $project): float
     {
-        return round((float) self::onlySpentPayroll($project->payrolls())->sum('gross_pay'), 2);
+        return round((float) self::onlySpentPayroll($project->payrolls())->sum('gross_pay')
+            + (float) self::onlySpent($project->expenses())->where('source', Expense::SOURCE_PAYROLL)->sum('amount'), 2);
     }
 
     /**
@@ -319,8 +338,8 @@ class ProjectFinancialService
         $spentPayroll = $this->spentPayroll($project);
         $spent = round($spentExpenses + $spentPayroll, 2);
         $expenseCount = (int) $project->expenses()->count();
-        $verifiedCount = (int) self::onlySpent($project->expenses())->count();
-        $receiptsCount = (int) self::withReceipt(self::onlySpent($project->expenses()))->count();
+        $verifiedCount = (int) self::receiptScope(self::onlySpent($project->expenses()))->count();
+        $receiptsCount = (int) self::withReceipt(self::receiptScope(self::onlySpent($project->expenses())))->count();
 
         return [
             'budget' => $budget,
@@ -425,13 +444,17 @@ class ProjectFinancialService
             ->mapWithKeys(fn ($total, $id) => [$id . ':' . self::PAYROLL_SOURCE => round((float) $total, 2)]);
         $spentPayroll = $payrollSums(self::onlySpentPayroll(Payroll::query()));
         $pendingPayroll = $payrollSums(self::onlyPendingPayroll(Payroll::query()));
+        // Paid payroll is spent through its expenses (already in $spent);
+        // shown as payroll too, never added a second time.
+        $paidPayroll = $sums(self::onlySpent(Expense::query())->where('source', Expense::SOURCE_PAYROLL), 'amount');
+        $inRouting = self::routingAmounts($project->id);
         $honoraria = self::honorariaLineIds($project->id);
 
         $rows = $project->libCategories()
             ->when($lineItemId, fn ($q) => $q->whereKey($lineItemId))
             ->orderBy('category_type')->orderBy('id')
             ->get()
-            ->map(function (LibCategory $item) use ($spent, $pendingExpenses, $pendingRequests, $spentPayroll, $pendingPayroll, $honoraria) {
+            ->map(function (LibCategory $item) use ($spent, $pendingExpenses, $pendingRequests, $spentPayroll, $pendingPayroll, $paidPayroll, $inRouting, $honoraria) {
                 $sources = [];
                 foreach (LibCategory::SOURCES as $source) {
                     $key = $item->id . ':' . $source;
@@ -442,15 +465,20 @@ class ProjectFinancialService
                     $fromRequests = $pendingRequests[$key] ?? 0.0;
                     $payrollWaiting = $pendingPayroll[$key] ?? 0.0;
                     $pending = round($fromExpenses + $fromRequests + $payrollWaiting, 2);
+                    $available = round($allocated - $itemSpent - $pending, 2);
+                    $routing = $inRouting[$key] ?? 0.0;
                     $sources[$source] = [
                         'allocated' => $allocated,
                         'spent' => $itemSpent,
-                        'spent_payroll' => $fromPayroll,
+                        'spent_payroll' => round($fromPayroll + ($paidPayroll[$key] ?? 0.0), 2),
                         'pending_expenses' => $fromExpenses,
                         'pending_purchase_requests' => $fromRequests,
                         'pending_payroll' => $payrollWaiting,
                         'pending' => $pending,
-                        'available' => round($allocated - $itemSpent - $pending, 2),
+                        'available' => $available,
+                        // Not shown as committed; only what a new request may still use.
+                        'in_routing' => $routing,
+                        'available_for_new' => round($available - $routing, 2),
                     ];
                 }
                 $sum = fn (string $key) => round(array_sum(array_column($sources, $key)), 2);
@@ -471,6 +499,8 @@ class ProjectFinancialService
                     'pending_payroll' => $sum('pending_payroll'),
                     'pending' => $sum('pending'),
                     'available' => $sum('available'),
+                    'in_routing' => $sum('in_routing'),
+                    'available_for_new' => $sum('available_for_new'),
                     'has_counterpart' => $item->hasCounterpart(),
                     // Personnel are linked to it: paid through Payroll, never recorded as an expense.
                     'honoraria' => in_array((int) $item->id, $honoraria, true),
@@ -490,8 +520,53 @@ class ProjectFinancialService
                 'pending' => $total('pending'),
                 'pending_payroll' => $total('pending_payroll'),
                 'available' => $total('available'),
+                'in_routing' => $total('in_routing'),
+                'available_for_new' => $total('available_for_new'),
             ],
         ];
+    }
+
+    /**
+     * Money of purchase requests and payroll batches in routing, per
+     * "lineId:source": the open items of each request in routing (an item
+     * already paid by an older expense is not counted again) and the gross
+     * pay of each batch in routing (funder). Not spent and not shown as
+     * committed; a new request or batch may not use it (available_for_new).
+     * $except: ['purchase_request' => id] or ['payroll' => id], left out.
+     *
+     * @return Collection<string, float>
+     */
+    public static function routingAmounts(int $projectId, array $except = []): Collection
+    {
+        $totals = [];
+        PurchaseRequest::query()
+            ->where('project_id', $projectId)
+            ->where('workflow_status', PurchaseRequest::ROUTING)
+            ->when($except['purchase_request'] ?? null, fn ($q, $id) => $q->whereKeyNot($id))
+            ->with('items')
+            ->get()
+            ->each(function (PurchaseRequest $request) use (&$totals) {
+                foreach ($request->lineItems() as $item) {
+                    if ($item->expense_id) {
+                        continue;
+                    }
+                    $key = $item->lib_category_id . ':' . self::source($item->funding_source);
+                    $totals[$key] = round(($totals[$key] ?? 0.0) + (float) $item->estimated_cost, 2);
+                }
+            });
+
+        Payroll::query()
+            ->where('project_id', $projectId)
+            ->where('workflow_status', PayrollBatch::ROUTING)
+            ->when($except['payroll'] ?? null, fn ($q, $id) => $q->where('payroll_batch_id', '!=', $id))
+            ->selectRaw('lib_category_id, SUM(gross_pay) as total')->groupBy('lib_category_id')
+            ->get()
+            ->each(function ($row) use (&$totals) {
+                $key = $row->lib_category_id . ':' . self::PAYROLL_SOURCE;
+                $totals[$key] = round(($totals[$key] ?? 0.0) + (float) $row->total, 2);
+            });
+
+        return collect($totals);
     }
 
     /**
@@ -618,12 +693,12 @@ class ProjectFinancialService
      * payroll). The counterpart is not limited by releases: that money does
      * not come from the funder.
      */
-    public function funderCommitted(Project $project): float
+    public function funderCommitted(Project $project, bool $withRouting = false): float
     {
         $total = 0.0;
         foreach ($this->balancing($project)['line_items'] as $row) {
             $funder = $row['sources'][LibCategory::SOURCE_FUNDER];
-            $total += $funder['spent'] + $funder['pending'];
+            $total += $funder['spent'] + $funder['pending'] + ($withRouting ? $funder['in_routing'] : 0.0);
         }
 
         return round($total, 2);
@@ -666,14 +741,15 @@ class ProjectFinancialService
      * any release, and when funderCommitted() + $amount would pass the
      * released total. $alreadyCounted is the part of $amount that
      * funderCommitted() already holds (a pending record checked again, an
-     * expense that took over a purchase request's money). Run it inside the
-     * action's transaction so the project row lock keeps two requests from
-     * both passing.
+     * expense that took over a purchase request's money). Money in routing
+     * counts too (it will be spent once its check is issued), so a new
+     * request cannot use it. Run it inside the action's transaction so the
+     * project row lock keeps two requests from both passing.
      */
     public function requireWithinReleased(Project $project, float $amount, float $alreadyCounted = 0.0, string $field = 'amount'): void
     {
         $released = $this->requireReleased($project, $field);
-        $total = round($this->funderCommitted($project) - $alreadyCounted + $amount, 2);
+        $total = round($this->funderCommitted($project, true) - $alreadyCounted + $amount, 2);
         if ($total > $released + 0.004) {
             throw ValidationException::withMessages([$field => [sprintf(
                 'This would bring spending to ₱%s, more than the ₱%s released so far. Ask the Project Leader to request the next release.',
@@ -870,12 +946,14 @@ class ProjectFinancialService
      */
     public function compliance(Project $project): array
     {
-        $expenses = $project->expenses()
+        // Payroll checks have no receipts: left out (receiptScope()).
+        $expenses = self::receiptScope($project->expenses())
             ->with(['libCategory', 'verifiedBy'])
             ->withCount('receipts')
             ->get();
+        $byDocument = self::withReceipt(self::receiptScope($project->expenses()))->pluck('id')->flip();
 
-        $hasReceipt = fn ($e) => $e->receipts_count > 0;
+        $hasReceipt = fn ($e) => $e->receipts_count > 0 || $byDocument->has($e->id);
         $isVerified = fn ($e) => $e->status === self::SPENT_STATUS;
 
         $total = $expenses->count();

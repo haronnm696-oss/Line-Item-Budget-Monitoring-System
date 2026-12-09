@@ -61,6 +61,10 @@ class PayrollService
         'endorsed' => 'Approved by Project Leader',
         'returned' => 'Returned',
         'verified' => 'Verified',
+        // Document routing (DisbursementRoutingService).
+        'routing' => 'In routing',
+        'paid' => 'Paid (check issued)',
+        'cancelled' => 'Cancelled',
     ];
 
     private const ENCODERS = ['research-assistant', 'finance-admin'];
@@ -101,7 +105,8 @@ class PayrollService
                 continue;
             }
             $amount = round((float) $rows->sum('gross_pay'), 2);
-            $available = round((float) $line['sources'][ProjectFinancialService::PAYROLL_SOURCE]['available'] + ($isPending ? $amount : 0), 2);
+            // Money in routing is held for its check: not available here either.
+            $available = round((float) $line['sources'][ProjectFinancialService::PAYROLL_SOURCE]['available_for_new'] + ($isPending ? $amount : 0), 2);
             if ($amount > $available + 0.004) {
                 $messages[] = sprintf(
                     'The %s payroll charges ₱%s to %s, more than the ₱%s available%s. Ask the Project Leader for a realignment, or take people out of this payroll.',
@@ -140,7 +145,10 @@ class PayrollService
     /** The project's batch whose period includes the month, if any. */
     public function batchFor(Project $project, int $year, int $month): ?PayrollBatch
     {
-        return $this->batches($project)->first(fn (PayrollBatch $batch) => $batch->coversMonth($year, $month));
+        // A cancelled batch only when no other batch covers the month.
+        return $this->batches($project)
+            ->sortBy(fn (PayrollBatch $batch) => $batch->workflow_status === PayrollBatch::CANCELLED ? 1 : 0)
+            ->first(fn (PayrollBatch $batch) => $batch->coversMonth($year, $month));
     }
 
     /**
@@ -151,8 +159,9 @@ class PayrollService
      */
     public function overlapping(Project $project, Carbon $from, Carbon $to, ?int $exceptId = null): Collection
     {
+        // A cancelled batch pays nothing, so it never blocks its months.
         return $this->batches($project)
-            ->filter(fn (PayrollBatch $batch) => (int) $batch->id !== (int) $exceptId && $batch->overlaps($from, $to))
+            ->filter(fn (PayrollBatch $batch) => (int) $batch->id !== (int) $exceptId && $batch->workflow_status !== PayrollBatch::CANCELLED && $batch->overlaps($from, $to))
             ->values();
     }
 
@@ -192,7 +201,7 @@ class PayrollService
         [$from, $to] = $this->requirePeriod($from, $to);
         $label = PayrollBatch::periodLabel($from, $to);
 
-        $existingBatch = $this->batches($project)->first(fn (PayrollBatch $batch) => $batch->periodStart()->eq($from) && $batch->periodEnd()->eq($to));
+        $existingBatch = $this->batches($project)->first(fn (PayrollBatch $batch) => $batch->workflow_status !== PayrollBatch::CANCELLED && $batch->periodStart()->eq($from) && $batch->periodEnd()->eq($to));
         if ($overlap = $this->overlapMessage($project, $from, $to, $existingBatch?->id)) {
             throw ValidationException::withMessages(['period' => [$overlap]]);
         }
@@ -227,6 +236,9 @@ class PayrollService
                 ]
             );
             $batch = $this->lockRecord($batch);
+            if ($batch->workflow_status === PayrollBatch::CANCELLED) {
+                $batch = $this->reopenCancelled($batch, $from, $to, $actor);
+            }
             $this->requireState($batch, PayrollBatch::EDITABLE, 'changed');
             // The batch (draft, not counted yet) with the new rows must fit what has been released.
             $this->requireReleasedFunds($batch, false, round((float) $toCreate->sum(fn (array $payee) => (float) $payee['result']['gross']), 2));
@@ -256,6 +268,37 @@ class PayrollService
                 return $payroll->fresh();
             });
         });
+    }
+
+    /**
+     * A cancelled batch starting in the same month (one batch per project
+     * and first month) is used again for the new period: back to draft with
+     * the new last month, its old rows taken out (one "deleted" audit entry
+     * each; they never paid anything) and one "reopened" entry. Its routing
+     * steps stay as history. Runs inside createPeriod()'s transaction.
+     */
+    private function reopenCancelled(PayrollBatch $batch, Carbon $from, Carbon $to, User $actor): PayrollBatch
+    {
+        foreach ($batch->rows()->get() as $row) {
+            $old = $this->money($row);
+            $row->deductions()->delete();
+            $row->delete();
+            AuditLogger::write('deleted', $row, $old, [], $actor);
+        }
+
+        $oneMonth = $from->eq($to);
+        $old = $batch->only(['workflow_status', 'period_end_year', 'period_end_month', 'prepared_by']);
+        $batch->update([
+            'workflow_status' => 'draft',
+            'period_end_year' => $oneMonth ? null : $to->year,
+            'period_end_month' => $oneMonth ? null : $to->month,
+            'prepared_by' => $actor->id,
+            'current_office' => null,
+            'return_reason' => null,
+        ]);
+        AuditLogger::write('reopened', $batch, $old, $batch->fresh()->only(array_keys($old)), $actor, 'A new payroll for ' . PayrollBatch::periodLabel($from, $to) . ' uses the cancelled batch of the same first month.');
+
+        return $batch->fresh();
     }
 
     /**

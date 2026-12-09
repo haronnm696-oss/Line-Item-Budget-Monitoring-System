@@ -41,7 +41,14 @@ class PurchaseRequest extends Model implements HasDocuments
         'workflow_status', 'submitted_at', 'pl_reviewed_by', 'pl_reviewed_at', 'return_reason',
         'fulfilled_at', 'fulfilled_by', 'cancelled_at', 'cancelled_by', 'cancel_reason',
         'pr_no', 'pr_date', 'sai_no', 'sai_date', 'alobs_no', 'alobs_date',
+        'current_office', 'routing_round', 'routed_at', 'check_no', 'date_issued', 'issued_by', 'issued_at',
     ];
+
+    /** Routing (DisbursementRoutingService): on its way through the offices, not yet spent. */
+    public const ROUTING = 'routing';
+
+    /** The check was issued: its expenses are spent. */
+    public const PAID = 'paid';
 
     /** Document numbers Finance/Admin fills in on an approved request. */
     public const NUMBER_FIELDS = ['pr_no', 'pr_date', 'sai_no', 'sai_date', 'alobs_no', 'alobs_date'];
@@ -56,7 +63,22 @@ class PurchaseRequest extends Model implements HasDocuments
         'pr_date' => 'date:Y-m-d',
         'sai_date' => 'date:Y-m-d',
         'alobs_date' => 'date:Y-m-d',
+        'routing_round' => 'integer',
+        'routed_at' => 'datetime',
+        'date_issued' => 'date:Y-m-d',
+        'issued_at' => 'datetime',
     ];
+
+    /** Every routing step of every round (oldest first). */
+    public function routingSteps(): MorphMany
+    {
+        return $this->morphMany(RoutingStep::class, 'routable')->orderBy('round')->orderBy('sequence')->orderBy('id');
+    }
+
+    public function issuedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'issued_by');
+    }
 
     public function project(): BelongsTo
     {
@@ -215,8 +237,8 @@ class PurchaseRequest extends Model implements HasDocuments
             'uploader_message' => 'Only a Research Assistant or Finance/Admin staff of this project can attach documents.',
             'open' => in_array($this->workflow_status, ['draft', 'returned'], true),
             'closed_message' => 'Documents can be attached only while the purchase request is a draft or returned.',
-            'locked' => in_array($this->workflow_status, ['endorsed', 'fulfilled', 'cancelled'], true),
-            'locked_message' => 'Documents of an approved, fulfilled or cancelled purchase request cannot be deleted.',
+            'locked' => in_array($this->workflow_status, ['endorsed', 'fulfilled', 'cancelled', self::ROUTING, self::PAID], true),
+            'locked_message' => 'Documents of a purchase request that is approved, in routing, paid, fulfilled or cancelled cannot be deleted.',
         ];
     }
 }
