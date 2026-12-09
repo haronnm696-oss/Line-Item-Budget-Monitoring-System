@@ -132,8 +132,9 @@ trait BuildsExpenseWorkflow
 
         return AuditLogger::muted(fn () => ProjectTranche::create([
             'project_id' => $project->id,
-            // Far from the sequences tests give their own tranches (1, 2, ...).
-            'sequence' => max(900, (int) ProjectTranche::where('project_id', $project->id)->max('sequence')) + 1,
+            // Far from the sequences tests give their own tranches (1, 2, ...),
+            // and within the column (unsigned tinyint, at most 255 on MySQL).
+            'sequence' => max(200, (int) ProjectTranche::where('project_id', $project->id)->max('sequence')) + 1,
             'name' => 'Released funds', 'amount' => $amount, 'status' => 'released',
             'planned_release_date' => '2026-01-05', 'released_at' => '2026-01-05',
         ]));

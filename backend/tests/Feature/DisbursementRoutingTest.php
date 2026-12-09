@@ -1,0 +1,458 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AuditTrail;
+use App\Models\Expense;
+use App\Models\LibCategory;
+use App\Models\Payroll;
+use App\Models\PayrollBatch;
+use App\Models\PurchaseRequest;
+use App\Models\PurchaseRequestItem;
+use App\Models\RoutingStep;
+use App\Models\User;
+use App\Services\AuditLogger;
+use App\Services\ProjectFinancialService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Tests\Feature\Concerns\BuildsExpenseWorkflow;
+use Tests\TestCase;
+
+/**
+ * Document routing (DisbursementRoutingService): the Research Assistant
+ * records each office in order, then the Cashier's check, which creates
+ * verified expenses. Nothing is spent while in routing, but a new request
+ * may not use money in routing.
+ */
+class DisbursementRoutingTest extends TestCase
+{
+    use RefreshDatabase;
+    use BuildsExpenseWorkflow;
+
+    private const PR_ROUTE = ['OP', 'OVCRED', 'BUDGET', 'ACCOUNTING', 'CASHIER'];
+    private const PAYROLL_ROUTE = ['OVCRED', 'BUDGET', 'ACCOUNTING', 'CASHIER'];
+
+    private LibCategory $ps;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['documents.disk' => 'local', 'app.routing_enabled' => true]);
+        Storage::fake('local');
+        $this->buildWorkflowFixtures();
+        $this->releaseFunds();
+        $this->ps = AuditLogger::muted(fn () => LibCategory::create([
+            'project_id' => $this->project->id, 'category_type' => 'PS',
+            'line_item_name' => 'Salaries of project staff', 'allocated_amount' => 900000,
+        ]));
+    }
+
+    // ------------------------------------------------------------ purchase request
+
+    public function test_actions_are_refused_while_routing_is_switched_off(): void
+    {
+        config(['app.routing_enabled' => false]);
+        $request = $this->draftRequest();
+
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP'))
+            ->assertForbidden();
+        // The read-only lists still work.
+        $this->getJson("/api/projects/{$this->project->id}/disbursements")->assertOk();
+        $this->getJson("/api/projects/{$this->project->id}/routing")->assertOk();
+    }
+
+    public function test_a_purchase_request_goes_through_the_offices_and_the_check_makes_it_spent(): void
+    {
+        $request = $this->draftRequest([[$this->lineItem->id, 3, 1500]]);
+        $finance = app(ProjectFinancialService::class);
+        $spentBefore = $finance->spent($this->project);
+
+        $audit = AuditTrail::count();
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP', 6, 'Hand-carried'))
+            ->assertCreated()
+            ->assertJsonPath('routing.workflow_status', 'routing')
+            ->assertJsonPath('routing.current_office', 'OP')
+            ->assertJsonPath('routing.next_office', 'OVCRED')
+            ->assertJsonPath('routing.round', 1);
+        $this->assertSame($audit + 1, AuditTrail::count());
+        $this->assertSame('routed', AuditTrail::latest('id')->value('action'));
+        $this->assertNotifiedOnly('routing_started', $request->id, [$this->projectLeader, $this->finance, $this->finance2]);
+
+        // In routing: not spent, not shown as committed, but held for new requests.
+        $balance = $finance->sourceBalance($this->project, $this->lineItem->id, 'funder');
+        $this->assertSame(500000.0, $balance['available']);
+        $this->assertSame(4500.0, $balance['in_routing']);
+        $this->assertSame(495500.0, $balance['available_for_new']);
+        $this->assertSame($spentBefore, $finance->spent($this->project));
+
+        foreach (['OVCRED', 'BUDGET', 'ACCOUNTING'] as $days => $office) {
+            $this->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step($office, 5 - $days))->assertOk();
+        }
+        $this->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-1', 'date_issued' => $this->day(1)])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('check_no');
+        $this->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('CASHIER', 2))->assertOk();
+
+        $audit = AuditTrail::count();
+        DB::table('notifications')->delete();
+        $response = $this->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-0001', 'date_issued' => $this->day(1)])
+            ->assertOk()
+            ->assertJsonPath('routing.workflow_status', 'paid')
+            ->assertJsonPath('routing.check_no', 'CHK-0001');
+        $this->assertCount(1, $response->json('expenses'));
+        // One "created" for the expense, one "check_issued" for the request.
+        $this->assertSame(['created', 'check_issued'], AuditTrail::where('id', '>', $audit)->orderBy('id')->pluck('action')->all());
+        $this->assertNotifiedOnly('check_issued', $request->id, [$this->projectLeader, $this->finance, $this->finance2]);
+
+        $expense = Expense::where('purchase_request_id', $request->id)->firstOrFail();
+        $this->assertSame(['verified', 'verified', 'purchase_request', 'CHK-0001', 'Iligan Lab Supply', 'Laboratory glassware set', 4500.0, $this->day(1), $this->assistant->id],
+            [$expense->workflow_status, $expense->status, $expense->source, $expense->check_no, $expense->payee, $expense->description, (float) $expense->amount, $expense->date_issued->toDateString(), (int) $expense->recorded_by]);
+        $this->assertSame($expense->id, (int) $request->items()->first()->expense_id);
+        $this->assertSame(round($spentBefore + 4500, 2), $finance->spent($this->project));
+        $this->assertSame(0.0, $finance->sourceBalance($this->project, $this->lineItem->id, 'funder')['in_routing']);
+        $this->assertSame('Paid (check issued)', \App\Services\PurchaseRequestService::label($request->fresh()));
+    }
+
+    public function test_one_check_creates_one_expense_per_line_item_with_the_same_number(): void
+    {
+        $travel = AuditLogger::muted(fn () => LibCategory::create(['project_id' => $this->project->id, 'category_type' => 'MOOE', 'line_item_name' => 'Travel', 'allocated_amount' => 100000]));
+        $request = $this->draftRequest([[$this->lineItem->id, 2, 1000], [$travel->id, 1, 3000], [$this->lineItem->id, 1, 500]]);
+        $this->routeTo($request, 'CASHIER');
+
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-77', 'date_issued' => $this->day(0)])->assertOk();
+
+        $expenses = Expense::where('purchase_request_id', $request->id)->orderBy('lib_category_id')->get();
+        $this->assertSame([[$this->lineItem->id, 2500.0, 'CHK-77'], [$travel->id, 3000.0, 'CHK-77']],
+            $expenses->map(fn ($e) => [(int) $e->lib_category_id, (float) $e->amount, $e->check_no])->all());
+    }
+
+    public function test_offices_follow_in_order_and_dates_never_go_back_or_into_the_future(): void
+    {
+        $request = $this->draftRequest();
+        $url = "/api/purchase-requests/{$request->id}/routing-steps";
+
+        $this->actingAs($this->assistant)->postJson($url, $this->step('OVCRED'))->assertStatus(422)
+            ->assertJsonPath('errors.office.0', 'The next office is Office of the President. Offices follow in order; none is skipped.');
+        $this->postJson($url, ['office' => 'OP', 'received_at' => now()->addDay()->toDateString()])->assertStatus(422)->assertJsonValidationErrors('received_at');
+        $this->postJson($url, $this->step('OP', 3))->assertCreated();
+        $this->postJson($url, $this->step('BUDGET', 2))->assertStatus(422)->assertJsonValidationErrors('office');
+        $this->postJson($url, $this->step('OVCRED', 4))->assertStatus(422)->assertJsonValidationErrors('received_at');
+        $this->postJson($url, $this->step('OVCRED', 3))->assertOk();
+    }
+
+    public function test_only_a_research_assistant_records_steps_and_the_check(): void
+    {
+        $request = $this->draftRequest();
+        foreach ([$this->projectLeader, $this->finance, $this->researcher, $this->programLeader] as $user) {
+            $this->actingAs($user)->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP'))->assertForbidden();
+        }
+        $this->actingAs($this->outsider)->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP'))->assertForbidden();
+
+        $this->routeTo($request, 'CASHIER');
+        foreach ([$this->projectLeader, $this->finance] as $user) {
+            $this->actingAs($user)->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'X', 'date_issued' => $this->day(0)])->assertForbidden();
+        }
+    }
+
+    public function test_a_quotation_is_needed_before_routing(): void
+    {
+        $request = $this->draftRequest(null, false);
+
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP'))
+            ->assertStatus(422)
+            ->assertJsonPath('errors.documents.0', 'Attach a quotation or invoice before routing.');
+    }
+
+    public function test_money_in_routing_cannot_be_used_by_another_request(): void
+    {
+        $this->setAllocation($this->lineItem, 10000);
+        $first = $this->draftRequest([[$this->lineItem->id, 1, 7000]]);
+        $this->routeTo($first, 'OP');
+        $second = $this->draftRequest([[$this->lineItem->id, 1, 4000]]);
+
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$second->id}/routing-steps", $this->step('OP'))
+            ->assertStatus(422)
+            ->assertJsonPath('errors.amount.0', '₱4,000.00 on Supplies is more than the ₱3,000.00 still available (₱7,000.00 is in routing). Lower the amounts or ask the Project Leader for a realignment.');
+        $this->assertSame('draft', $second->fresh()->workflow_status);
+    }
+
+    public function test_the_check_is_refused_when_the_line_item_no_longer_has_the_money(): void
+    {
+        $request = $this->draftRequest([[$this->lineItem->id, 1, 8000]]);
+        $this->routeTo($request, 'CASHIER');
+        // A realignment lowered the line item while the request was in routing.
+        $this->setAllocation($this->lineItem, 5000);
+
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-9', 'date_issued' => $this->day(0)])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.amount.0', '₱8,000.00 on Supplies is more than the ₱5,000.00 left on it. The check cannot be recorded. Ask the Project Leader for a realignment first.');
+        $this->assertSame('routing', $request->fresh()->workflow_status);
+        $this->assertSame(0, Expense::where('purchase_request_id', $request->id)->count());
+    }
+
+    public function test_a_check_number_is_used_once_per_project(): void
+    {
+        $first = $this->draftRequest();
+        $this->routeTo($first, 'CASHIER');
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$first->id}/issue-check", ['check_no' => 'CHK-5', 'date_issued' => $this->day(0)])->assertOk();
+
+        $second = $this->draftRequest();
+        $this->routeTo($second, 'CASHIER');
+        $this->postJson("/api/purchase-requests/{$second->id}/issue-check", ['check_no' => 'CHK-5', 'date_issued' => $this->day(0)])
+            ->assertStatus(422)->assertJsonValidationErrors('check_no');
+    }
+
+    public function test_back_to_draft_needs_remarks_keeps_the_steps_and_routing_starts_again(): void
+    {
+        $request = $this->draftRequest();
+        $this->routeTo($request, 'BUDGET');
+
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/back-to-draft", ['remarks' => ' '])
+            ->assertStatus(422)->assertJsonValidationErrors('reason');
+        $this->postJson("/api/purchase-requests/{$request->id}/back-to-draft", ['remarks' => 'Budget asked for a second quotation.'])
+            ->assertOk()
+            ->assertJsonPath('routing.workflow_status', 'draft')
+            ->assertJsonPath('routing.return_reason', 'Budget asked for a second quotation.');
+        $this->assertSame(3, RoutingStep::count());
+        $this->assertSame(0.0, app(ProjectFinancialService::class)->sourceBalance($this->project, $this->lineItem->id, 'funder')['in_routing']);
+
+        // Editable again, then routed from the first office in a new round.
+        $this->patchJson("/api/purchase-requests/{$request->id}", ['supplier' => 'Another supplier'])->assertOk();
+        $response = $this->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP'))
+            ->assertCreated()->assertJsonPath('routing.round', 2);
+        $this->assertCount(1, $response->json('routing.steps'));
+        $this->assertCount(3, $response->json('routing.history'));
+    }
+
+    public function test_only_the_research_assistant_who_made_it_cancels_with_a_reason(): void
+    {
+        $request = $this->draftRequest();
+        $this->routeTo($request, 'OVCRED');
+        $otherAssistant = $this->member('research-assistant');
+
+        $this->actingAs($otherAssistant)->postJson("/api/purchase-requests/{$request->id}/cancel-routing", ['reason' => 'No longer needed'])->assertForbidden();
+        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$request->id}/cancel-routing", ['reason' => 'No longer needed'])->assertForbidden();
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/cancel-routing", ['reason' => ''])->assertStatus(422);
+        $this->postJson("/api/purchase-requests/{$request->id}/cancel-routing", ['reason' => 'No longer needed'])
+            ->assertOk()->assertJsonPath('routing.workflow_status', 'cancelled');
+        $this->assertSame('No longer needed', $request->fresh()->cancel_reason);
+        $this->assertSame(0.0, app(ProjectFinancialService::class)->sourceBalance($this->project, $this->lineItem->id, 'funder')['in_routing']);
+    }
+
+    public function test_the_last_step_can_be_corrected_or_taken_back_but_not_the_first(): void
+    {
+        $request = $this->draftRequest();
+        $this->routeTo($request, 'OVCRED');
+        [$op, $ovcred] = RoutingStep::orderBy('id')->get()->all();
+
+        $this->actingAs($this->assistant)->patchJson("/api/routing-steps/{$op->id}", ['received_at' => $this->day(5)])->assertStatus(422);
+        $this->patchJson("/api/routing-steps/{$ovcred->id}", ['received_at' => $this->day(2), 'remarks' => 'Date fixed'])->assertOk();
+        $this->assertSame([$this->day(2), 'Date fixed'], [$ovcred->fresh()->received_at->toDateString(), $ovcred->fresh()->remarks]);
+        $this->assertSame('step_corrected', AuditTrail::latest('id')->value('action'));
+
+        $this->deleteJson("/api/routing-steps/{$ovcred->id}")->assertOk()->assertJsonPath('routing.current_office', 'OP');
+        $this->assertSame('step_undone', AuditTrail::latest('id')->value('action'));
+        $this->deleteJson("/api/routing-steps/{$op->id}")->assertStatus(422);
+        $this->actingAs($this->projectLeader)->patchJson("/api/routing-steps/{$op->id}", ['received_at' => $this->day(1)])->assertForbidden();
+        $this->actingAs($this->outsider)->deleteJson("/api/routing-steps/{$op->id}")->assertForbidden();
+    }
+
+    // ------------------------------------------------------------ payroll
+
+    public function test_a_payroll_check_makes_one_expense_per_ps_line_item_at_gross_and_counts_once(): void
+    {
+        $batch = $this->draftBatch();
+        $gross = round((float) $batch->rows()->sum('gross_pay'), 2);
+        $finance = app(ProjectFinancialService::class);
+
+        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/routing-steps", $this->step('OP'))->assertStatus(422);
+        $this->routeTo($batch, 'CASHIER');
+        $this->assertSame($gross, $finance->sourceBalance($this->project, $this->ps->id, 'funder')['in_routing']);
+        $this->assertSame('routing', Payroll::where('payroll_batch_id', $batch->id)->value('workflow_status'));
+
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'PAY-CHK-1', 'date_issued' => $this->day(0)])
+            ->assertOk()->assertJsonPath('routing.workflow_status', 'paid');
+
+        $expense = Expense::where('payroll_batch_id', $batch->id)->sole();
+        $this->assertSame(['payroll', $this->ps->id, $gross, 'PAY-CHK-1', 'funder'], [$expense->source, (int) $expense->lib_category_id, (float) $expense->amount, $expense->check_no, $expense->funding_source]);
+        $this->assertSame(['paid', 'released'], [Payroll::where('payroll_batch_id', $batch->id)->value('workflow_status'), Payroll::where('payroll_batch_id', $batch->id)->value('status')]);
+
+        // Counted once: as the expense, not again through the rows.
+        $this->assertSame($gross, $finance->spent($this->project));
+        $this->assertSame($gross, $finance->financials($this->project)['spent_payroll']);
+        $this->assertSame(0.0, $finance->financials($this->project)['spent_expenses']);
+        $row = $finance->sourceBalance($this->project, $this->ps->id, 'funder');
+        $this->assertSame([$gross, $gross, 0.0], [$row['spent'], $row['spent_payroll'], $row['in_routing']]);
+    }
+
+    public function test_a_cancelled_payroll_frees_its_months(): void
+    {
+        $batch = $this->draftBatch();
+        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/cancel", ['reason' => 'Wrong months'])->assertOk();
+        $this->assertSame('cancelled', $batch->fresh()->workflow_status);
+
+        // The same first month again: the cancelled batch is used again, as a draft.
+        $this->postJson("/api/projects/{$this->project->id}/payroll", ['month' => '2026-10', 'to' => '2026-10', 'lib_category_id' => $this->ps->id])->assertCreated();
+        $this->assertSame(['draft', null], [$batch->fresh()->workflow_status, $batch->fresh()->period_end_month]);
+        $this->assertSame('reopened', AuditTrail::where('model_type', 'PayrollBatch')->latest('id')->value('action'));
+    }
+
+    // ------------------------------------------------------------ lists
+
+    public function test_the_list_of_disbursements_shows_old_and_new_records_with_filters(): void
+    {
+        $this->expenseIn('verified', null, true, ['expense_date' => '2026-02-10', 'payee' => 'Old supplier', 'description' => 'Older verified expense', 'amount' => 1000]);
+        $request = $this->draftRequest();
+        $this->routeTo($request, 'CASHIER');
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-100', 'date_issued' => $this->day(0)])->assertOk();
+        $batch = $this->draftBatch();
+        $this->routeTo($batch, 'CASHIER');
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-101', 'date_issued' => $this->day(0)])->assertOk();
+
+        $url = "/api/projects/{$this->project->id}/disbursements";
+        $all = $this->actingAs($this->projectLeader)->getJson($url)->assertOk();
+        $this->assertSame(3, $all->json('meta.count'));
+        $old = collect($all->json('disbursements'))->firstWhere('payee', 'Old supplier');
+        $this->assertSame([null, '2026-02-10', 'Older verified expense'], [$old['check_no'], $old['date'], $old['purpose']]);
+        $pr = collect($all->json('disbursements'))->firstWhere('check_no', 'CHK-100');
+        $this->assertSame([$this->assistant->name, 'Supplies', 4500], [$pr['prepared_by'], $pr['line_item'], $pr['amount']]);
+        $payroll = collect($all->json('disbursements'))->firstWhere('check_no', 'CHK-101');
+        $this->assertSame([$this->assistant->name], $payroll['people']);
+
+        // Filters: calendar quarter / month / year by date issued (expense date for older records).
+        $this->getJson("{$url}?year=2026&quarter=1")->assertOk()->assertJsonPath('meta.count', 1);
+        $this->getJson("{$url}?year=2026&month=2")->assertOk()->assertJsonPath('meta.count', 1);
+        $this->getJson("{$url}?year=2025")->assertOk()->assertJsonPath('meta.count', 0);
+        $this->getJson("{$url}?month=2&quarter=1")->assertStatus(422);
+        $this->getJson("{$url}?line_item={$this->ps->id}")->assertOk()->assertJsonPath('meta.count', 1);
+
+        // A Researcher sees payroll as a total only; Finance/Admin and the Program Leader see the names.
+        $researcher = collect($this->actingAs($this->researcher)->getJson($url)->assertOk()->json('disbursements'))->firstWhere('check_no', 'CHK-101');
+        $this->assertArrayNotHasKey('people', $researcher);
+        foreach ([$this->finance, $this->programLeader] as $user) {
+            $row = collect($this->actingAs($user)->getJson($url)->assertOk()->json('disbursements'))->firstWhere('check_no', 'CHK-101');
+            $this->assertSame([$this->assistant->name], $row['people']);
+        }
+        $this->actingAs($this->outsider)->getJson($url)->assertForbidden();
+    }
+
+    public function test_the_routing_list_shows_where_each_document_is(): void
+    {
+        $request = $this->draftRequest();
+        $this->routeTo($request, 'BUDGET');
+        $batch = $this->draftBatch();
+        $this->routeTo($batch, 'OVCRED');
+
+        $rows = collect($this->actingAs($this->projectLeader)->getJson("/api/projects/{$this->project->id}/routing")->assertOk()->json('routing'));
+        $this->assertSame(['BUDGET', 'OVCRED'], [$rows->firstWhere('kind', 'purchase_request')['current_office'], $rows->firstWhere('kind', 'payroll')['current_office']]);
+        $this->assertCount(3, $rows->firstWhere('kind', 'purchase_request')['steps']);
+        $this->actingAs($this->finance)->getJson("/api/projects/{$this->project->id}/routing")->assertOk();
+        $this->actingAs($this->researcher)->getJson("/api/projects/{$this->project->id}/routing")->assertForbidden();
+    }
+
+    public function test_receipt_compliance_counts_a_purchase_request_document_and_leaves_payroll_out(): void
+    {
+        $request = $this->draftRequest();
+        $this->routeTo($request, 'CASHIER');
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-200', 'date_issued' => $this->day(0)])->assertOk();
+        $batch = $this->draftBatch();
+        $this->routeTo($batch, 'CASHIER');
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-201', 'date_issued' => $this->day(0)])->assertOk();
+
+        $finance = app(ProjectFinancialService::class);
+        $metrics = $finance->financials($this->project);
+        $this->assertSame([1, 1, 100.0], [$metrics['verified_count'], $metrics['receipts_count'], $metrics['receipt_compliance_pct']]);
+        $this->assertSame([1, 0], [$finance->compliance($this->project)['verified'], $finance->compliance($this->project)['missing_receipt']]);
+        $this->assertSame(0, ProjectFinancialService::missingReceipt($this->project->expenses())->count());
+    }
+
+    // ------------------------------------------------------------ helpers
+
+    /**
+     * A draft purchase request by the Research Assistant with items
+     * [lineItemId, quantity, unitCost] and (by default) a quotation.
+     */
+    private function draftRequest(?array $items = null, bool $withQuotation = true): PurchaseRequest
+    {
+        $items ??= [[$this->lineItem->id, 3, 1500]];
+
+        return AuditLogger::muted(function () use ($items, $withQuotation) {
+            $total = array_sum(array_map(fn ($i) => $i[1] * $i[2], $items));
+            $request = PurchaseRequest::create([
+                'project_id' => $this->project->id,
+                'requested_by' => $this->assistant->id,
+                'lib_category_id' => $items[0][0],
+                'description' => 'Laboratory glassware set',
+                'supplier' => 'Iligan Lab Supply',
+                'quantity' => array_sum(array_column($items, 1)),
+                'estimated_amount' => $total,
+                'workflow_status' => 'draft',
+            ]);
+            foreach ($items as $index => [$line, $quantity, $cost]) {
+                PurchaseRequestItem::create([
+                    'purchase_request_id' => $request->id, 'lib_category_id' => $line, 'funding_source' => 'funder',
+                    'quantity' => $quantity, 'unit' => 'pc', 'description' => 'Item ' . ($index + 1),
+                    'unit_cost' => $cost, 'estimated_cost' => $quantity * $cost, 'sort_order' => $index,
+                ]);
+            }
+            if ($withQuotation) {
+                $request->documents()->create([
+                    'uploaded_by' => $this->assistant->id, 'document_type' => 'quotation', 'file_name' => 'quote.pdf',
+                    'file_path' => 'documents/purchase-requests/' . $request->id . '/quote.pdf', 'disk' => 'local',
+                    'size' => 1024, 'mime' => 'application/pdf', 'uploaded_at' => now(),
+                ]);
+            }
+
+            return $request->fresh();
+        });
+    }
+
+    /** A draft October 2026 payroll for the Research Assistant (₱10,000 a month). */
+    private function draftBatch(): PayrollBatch
+    {
+        $this->setHonorarium($this->assistant, 10000);
+        $this->actingAs($this->assistant)
+            ->postJson("/api/projects/{$this->project->id}/payroll", ['month' => '2026-10', 'to' => '2026-10', 'lib_category_id' => $this->ps->id])
+            ->assertCreated();
+
+        return PayrollBatch::where('project_id', $this->project->id)->where('workflow_status', 'draft')->latest('id')->firstOrFail();
+    }
+
+    /** Record every office up to and including $office, a day apart. */
+    private function routeTo(PurchaseRequest|PayrollBatch $record, string $office): void
+    {
+        $route = $record instanceof PurchaseRequest ? self::PR_ROUTE : self::PAYROLL_ROUTE;
+        $url = ($record instanceof PurchaseRequest ? '/api/purchase-requests/' : '/api/payroll-batches/') . $record->id . '/routing-steps';
+        $days = count($route);
+        foreach ($route as $index => $step) {
+            $this->actingAs($this->assistant)->postJson($url, $this->step($step, $days - $index))->assertSuccessful();
+            if ($step === $office) {
+                return;
+            }
+        }
+    }
+
+    private function step(string $office, int $daysAgo = 3, ?string $remarks = null): array
+    {
+        return array_filter(['office' => $office, 'received_at' => $this->day($daysAgo), 'remarks' => $remarks]);
+    }
+
+    private function day(int $daysAgo): string
+    {
+        return now()->subDays($daysAgo)->toDateString();
+    }
+
+    private function setAllocation(LibCategory $item, float $amount): void
+    {
+        AuditLogger::muted(fn () => $item->update(['allocated_amount' => $amount, 'funder_amount' => $amount, 'implementing_agency_amount' => 0]));
+    }
+
+    /** @param array<int, User> $users */
+    private function assertNotifiedOnly(string $event, int $requestId, array $users): void
+    {
+        $rows = DB::table('notifications')->get()->map(fn ($n) => [(int) $n->notifiable_id, json_decode($n->data, true)])
+            ->filter(fn ($n) => ($n[1]['event'] ?? null) === $event && (int) ($n[1]['purchase_request_id'] ?? 0) === $requestId);
+        $this->assertEqualsCanonicalizing(array_map(fn (User $u) => $u->id, $users), $rows->pluck(0)->all());
+    }
+}

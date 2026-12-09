@@ -28,7 +28,7 @@ class Expense extends Model implements HasDocuments
     ];
 
     /** Funder by default; implementing_agency draws on the counterpart share. */
-    protected $attributes = ['funding_source' => 'funder'];
+    protected $attributes = ['funding_source' => 'funder', 'source' => 'manual'];
 
     protected $fillable = [
         'project_id', 'lib_category_id', 'funding_source', 'purchase_request_id', 'recorded_by', 'verified_by',
@@ -36,10 +36,20 @@ class Expense extends Model implements HasDocuments
         'attachment_path', 'status', 'remarks', 'verified_at',
         'workflow_status', 'submitted_at', 'pl_reviewed_by', 'pl_reviewed_at', 'return_reason',
         'approval_request_id',
+        'source', 'check_no', 'date_issued', 'payroll_batch_id',
     ];
+
+    /** Recorded by hand (every expense before routing). */
+    public const SOURCE_MANUAL = 'manual';
+    /** Created when the check of a purchase request was issued. */
+    public const SOURCE_PURCHASE_REQUEST = 'purchase_request';
+    /** Created when the check of a payroll batch was issued (one per PS line item). */
+    public const SOURCE_PAYROLL = 'payroll';
 
     protected $casts = [
         'amount' => 'decimal:2',
+        'date_issued' => 'date:Y-m-d',
+        'payroll_batch_id' => 'integer',
         'purchase_request_id' => 'integer',
         'expense_date' => 'date',
         'verified_at' => 'datetime',
@@ -66,6 +76,12 @@ class Expense extends Model implements HasDocuments
     public function libCategory()
     {
         return $this->belongsTo(LibCategory::class);
+    }
+
+    /** The paid payroll batch this expense comes from (source = payroll). */
+    public function payrollBatch()
+    {
+        return $this->belongsTo(PayrollBatch::class);
     }
 
     /** The latest escalation of the verify step to the Program Leader. */

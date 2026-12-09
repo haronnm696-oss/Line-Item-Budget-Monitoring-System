@@ -64,6 +64,9 @@ class PurchaseRequestService
         'returned' => 'Returned',
         'fulfilled' => 'Fulfilled',
         'cancelled' => 'Cancelled',
+        // Document routing (DisbursementRoutingService).
+        'routing' => 'In routing',
+        'paid' => 'Paid (check issued)',
     ];
 
     /** Label of an endorsed request that skipped the Project Leader step (made by the Project Leader). */
@@ -623,7 +626,8 @@ class PurchaseRequestService
             if (! $balance) {
                 continue;
             }
-            $available = round((float) $balance['available'], 2);
+            // Money in routing is held for its check: not available here either.
+            $available = round((float) $balance['available_for_new'], 2);
             if ($row['amount'] > $available) {
                 $problems[] = sprintf(
                     'The items charged to %s total ₱%s, more than the ₱%s available.',

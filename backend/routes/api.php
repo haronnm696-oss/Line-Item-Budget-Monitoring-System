@@ -10,6 +10,7 @@ use App\Http\Controllers\BudgetRequestController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ProjectDocumentController;
+use App\Http\Controllers\DisbursementController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\LibController;
@@ -121,6 +122,24 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
     // MSU Purchase Request form (PDF print view and CSV); not for Researchers.
     Route::get('/purchase-requests/{purchaseRequest}/form', [PurchaseRequestController::class, 'form']);
     Route::get('/purchase-requests/{purchaseRequest}/form/csv', [PurchaseRequestController::class, 'formCsv']);
+
+    // Document routing (DisbursementRoutingService): the Research Assistant
+    // records each office (PR: OP -> OVCRED -> Budget -> Accounting ->
+    // Cashier; payroll from OVCRED), then the Cashier's check, which creates
+    // the verified expenses. Actions answer 403 until LIB_ROUTING_ENABLED.
+    Route::post('/purchase-requests/{purchaseRequest}/routing-steps', [DisbursementController::class, 'stepForRequest']);
+    Route::post('/purchase-requests/{purchaseRequest}/back-to-draft', [DisbursementController::class, 'requestBackToDraft']);
+    Route::post('/purchase-requests/{purchaseRequest}/cancel-routing', [DisbursementController::class, 'cancelRequest']);
+    Route::post('/purchase-requests/{purchaseRequest}/issue-check', [DisbursementController::class, 'issueForRequest']);
+    Route::post('/payroll-batches/{payrollBatch}/routing-steps', [DisbursementController::class, 'stepForBatch']);
+    Route::post('/payroll-batches/{payrollBatch}/back-to-draft', [DisbursementController::class, 'batchBackToDraft']);
+    Route::post('/payroll-batches/{payrollBatch}/cancel', [DisbursementController::class, 'cancelBatch']);
+    Route::post('/payroll-batches/{payrollBatch}/issue-check', [DisbursementController::class, 'issueForBatch']);
+    Route::patch('/routing-steps/{routingStep}', [DisbursementController::class, 'correctStep']);
+    Route::delete('/routing-steps/{routingStep}', [DisbursementController::class, 'undoStep']);
+    // Read-only: what is in routing, and the List of disbursements.
+    Route::get('/projects/{project}/routing', [DisbursementController::class, 'routing']);
+    Route::get('/projects/{project}/disbursements', [DisbursementController::class, 'index']);
 
     // Budget requests from the Project Leader to the Program Leader.
     Route::get('/projects/{project}/budget-requests', [BudgetRequestController::class, 'index']);

@@ -26,6 +26,10 @@ class Payroll extends Model
         'endorsed' => 'draft',
         'returned' => 'draft',
         'verified' => 'approved',
+        'routing' => 'draft',
+        'cancelled' => 'draft',
+        // Check issued: spent through the batch's expenses, never through the rows.
+        'paid' => 'released',
     ];
 
     /** status -> workflow_status for rows written with a status only. */

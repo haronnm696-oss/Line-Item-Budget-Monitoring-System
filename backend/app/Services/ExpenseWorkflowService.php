@@ -304,7 +304,8 @@ class ExpenseWorkflowService
         if (! $row) {
             return;
         }
-        $available = round((float) $row['available'] + ($expense->purchase_request_id ? (float) $expense->amount : 0), 2);
+        // Money in routing is held for its check: not available here either.
+        $available = round((float) $row['available_for_new'] + ($expense->purchase_request_id ? (float) $expense->amount : 0), 2);
         if (round((float) $expense->amount, 2) > $available) {
             // Name the share only when the item has two sources.
             $labels = ProjectFinancialService::sourceLabels($expense->project);
