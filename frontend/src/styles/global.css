@@ -3600,15 +3600,30 @@ button.pp-menu-item{
 /* Project line under a page title, with "Switch project ▾" (components/ProjectLine.jsx). */
 .project-line{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px;row-gap:2px}
 .project-line > span{min-width:0}
-.project-switch-btn{
-  display:inline-flex;align-items:center;gap:4px;min-height:44px;margin:-12px 0;padding:0 6px;
-  border:0;border-radius:8px;background:none;font:inherit;font-size:13px;font-weight:600;
-  color:#6F1D2A;white-space:nowrap;cursor:pointer;
+/* Group headings inside an ActionMenu ({ heading }): "Your projects", "Past projects". */
+.pu-menu-heading{padding:8px 12px 4px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6B6060}
+/* Workspace switcher in the top bar (components/WorkspaceSwitcher.jsx): project + role. */
+.ws-switch-btn,.ws-switch-static{
+  display:inline-flex;align-items:center;gap:6px;min-height:44px;max-width:min(320px,30vw);padding:0 12px;
+  border:1px solid var(--pg2-border,#E1D9CD);border-radius:11px;background:#fff;
+  font:inherit;font-size:13px;color:#2B2023;white-space:nowrap;
 }
-.project-switch-btn:hover{text-decoration:underline}
-.project-switch-btn:focus-visible{outline:3px solid rgba(111,29,42,.4);outline-offset:2px}
-.project-switch-menu{width:min(360px, calc(100vw - 16px))}
-.project-switch-option{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-switch-btn{cursor:pointer}
+.ws-switch-btn:hover{background:#FAF7F2;border-color:#DCD3C4}
+.ws-switch-btn:focus-visible{outline:3px solid rgba(111,29,42,.4);outline-offset:2px}
+.ws-switch-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ws-switch-label{color:#6B6060}
+.ws-switch-caret{flex:0 0 16px;width:16px;height:16px}
+.ws-switch-menu{width:min(380px, calc(100vw - 16px))}
+.ws-option{display:flex;align-items:center;gap:10px;min-width:0}
+.ws-option-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-option-title{color:#4A4040}
+.ws-option .pu-role{flex:0 0 auto}
+@media (max-width: 640px){
+  /* Mobile (390px): the code only on the button; the menu stays whole. */
+  .ws-switch-label,.ws-switch-role{display:none}
+  .ws-switch-btn,.ws-switch-static{max-width:120px;padding:0 10px}
+}
 /* Row "⋯" actions menu (components/ActionMenu.jsx RowMenu). */
 .program-btn.sm.pd-row-menu,.program-shell .program-btn.sm.pd-row-menu{min-height:44px;min-width:44px;padding:0 10px;font-size:18px;line-height:1}
 .pd-row-menu-list{min-width:200px}
@@ -4258,7 +4273,7 @@ button.pp-menu-item{
 .btn,
 .auth-btn,
 .link-btn,
-.project-switch-btn,
+.ws-switch-btn,
 .file-field-button{
   transition:background-color var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease),box-shadow var(--dur-fast) var(--ease),
@@ -4293,7 +4308,7 @@ button.pp-menu-item{
   .program-shell .program-tab:active,
   .btn:active:not(:disabled),
   .auth-btn:active:not(:disabled),
-  .project-switch-btn:active:not(:disabled),
+  .ws-switch-btn:active:not(:disabled),
   .file-field-button:active:not(:disabled){transform:scale(.98)}
 
   /* Clickable cards lift with a softer shadow. */
@@ -4366,7 +4381,7 @@ button.pp-menu-item{
   .btn,
   .auth-btn,
   .link-btn,
-  .project-switch-btn,
+  .ws-switch-btn,
   .file-field-button,
   .program-shell .program-table tbody tr,
   .program-pill,

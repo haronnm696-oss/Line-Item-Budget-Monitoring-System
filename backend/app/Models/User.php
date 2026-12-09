@@ -279,6 +279,50 @@ class User extends Authenticatable
     }
 
     /**
+     * The workspace switcher (GET /api/me): one row per project the user is
+     * assigned to, with their role there. Active projects first, then the
+     * completed and terminated ones (`past`), each group by code. Empty for
+     * the Program Leader (program-wide) and for a pending account.
+     *
+     * @return array<int, array{project_id: int, code: ?string, title: string, status: string, role_slug: string, role_label: string, past: bool}>
+     */
+    public function workspaces(): array
+    {
+        if ($this->role_id === null || $this->isProgramLeader()) {
+            return [];
+        }
+
+        $labels = \App\Services\ProgramUserService::ROLE_LABELS;
+        $accountRole = $this->primaryRole?->slug;
+
+        return $this->projectUsers()
+            ->with(['role', 'project'])
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (ProjectUser $row) => $row->project !== null && $row->role !== null)
+            ->groupBy('project_id')
+            ->map(function ($rows) use ($labels, $accountRole) {
+                $project = $rows->first()->project;
+                // One role per project; older data with two rows shows one (see roleOn()).
+                $slug = self::displayRole($rows->map(fn (ProjectUser $row) => $row->role->slug)->unique()->values()->all(), $accountRole);
+                $past = $project->isClosed();
+
+                return [
+                    'project_id' => (int) $project->id,
+                    'code' => $project->code,
+                    'title' => $project->title,
+                    'status' => Project::statusLabel($project->lifecycleStatus()),
+                    'role_slug' => $slug,
+                    'role_label' => $labels[$slug] ?? $slug,
+                    'past' => $past,
+                ];
+            })
+            ->sortBy(fn (array $row) => [$row['past'] ? 1 : 0, (string) $row['code'], $row['project_id']])
+            ->values()
+            ->all();
+    }
+
+    /**
      * Project scoping: the Program Leader sees every project; everyone else
      * only the projects they are assigned to. Null means "all projects".
      *

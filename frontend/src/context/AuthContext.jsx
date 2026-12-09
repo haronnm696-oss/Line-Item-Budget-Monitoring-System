@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import {
   login as loginApi,
   logout as logoutApi,
@@ -9,6 +9,7 @@ import {
   verifyResetCode as verifyResetCodeApi,
 } from '../api/auth';
 import { ROLE_MAP, normalizeRole } from '../lib/roles';
+import { activeHome, findWorkspace, initialActive, rememberWorkspace, validActive, workspaceHome, workspaceList } from '../lib/workspaces';
 
 const AuthContext = createContext(null);
 
@@ -49,7 +50,10 @@ export function AuthProvider({ children }) {
   const signIn = useCallback(async (email, password, remember = false) => {
     const u = await loginApi(email, password, remember);
     persistUser(u);
-    return withNormalizedRole(u);
+    const normalized = withNormalizedRole(u);
+    // Where to land: the last chosen workspace, else the account role's home.
+    const start = initialActive(normalized?.id, normalizeRole(normalized), workspaceList(normalized));
+    return { ...normalized, home: activeHome(start) };
   }, []);
 
   const signOut = useCallback(async () => {
@@ -88,12 +92,51 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('lib:unauthorized', onUnauthorized);
   }, []);
 
-  const roleCode = normalizeRole(user);
+  // The workspace (project + role) the shell works in (lib/workspaces.js).
+  // Kept with the user id, so another sign-in starts from its own choice.
+  const [chosen, setChosen] = useState(null);
+  const accountRole = normalizeRole(user);
+  const userId = user?.id ?? null;
+  const workspaces = useMemo(() => workspaceList(user), [user]);
+  const active = useMemo(() => {
+    if (!user) return null;
+    if (chosen && chosen.userId === userId && validActive(chosen, accountRole, workspaces)) {
+      return { role: chosen.role, projectId: chosen.projectId };
+    }
+    return initialActive(userId, accountRole, workspaces);
+  }, [user, chosen, userId, accountRole, workspaces]);
+
+  // Work in this state ({ role, projectId }); a project one is remembered.
+  const setActiveWorkspace = useCallback((next) => {
+    if (!next?.role) return;
+    const workspace = findWorkspace(workspaces, next.projectId, next.role);
+    if (workspace) rememberWorkspace(userId, workspace);
+    setChosen({ role: next.role, projectId: next.projectId ?? null, userId });
+  }, [workspaces, userId]);
+
+  /** The switcher: work in this workspace; returns its home to navigate to. */
+  const switchWorkspace = useCallback((workspace) => {
+    setActiveWorkspace({ role: workspace.role, projectId: workspace.project_id });
+    return workspaceHome(workspace);
+  }, [setActiveWorkspace]);
+
+  // Every page reads user.role: it is the ACTIVE workspace's role, so the
+  // sidebar, badges and pages follow the switcher. account_role keeps the
+  // account role (the default role).
+  const effectiveUser = useMemo(() => (
+    user && active?.role ? { ...user, role: active.role, account_role: accountRole, workspaces } : user
+  ), [user, active, accountRole, workspaces]);
+
+  const roleCode = normalizeRole(effectiveUser);
   const roleInfo = roleCode ? ROLE_MAP[roleCode] : null;
+  const workspace = active ? findWorkspace(workspaces, active.projectId, active.role) : null;
 
   return (
     <AuthContext.Provider
-      value={{ user, roleInfo, checking, signIn, signOut, signUp, requestPasswordReset, verifyResetCode, resetPassword, updateUser }}
+      value={{
+        user: effectiveUser, roleInfo, checking, signIn, signOut, signUp, requestPasswordReset, verifyResetCode, resetPassword, updateUser,
+        workspaces, active, workspace, homePath: activeHome(active), setActiveWorkspace, switchWorkspace,
+      }}
     >
       {children}
     </AuthContext.Provider>

@@ -509,14 +509,9 @@ class DashboardService
 
     protected function projectLeader(Project $project): ?\App\Models\User
     {
-        $leader = $project->usersWithRole('project-leader')->first();
-        if ($leader) {
-            return $leader;
-        }
-
-        return $project->users()
-            ->whereHas('primaryRole', fn ($q) => $q->where('slug', 'project-leader'))
-            ->first();
+        // The project role only: a member whose ACCOUNT role is Project
+        // Leader may work here as a Researcher (one account, many projects).
+        return $project->usersWithRole('project-leader')->first();
     }
 
     protected function period(Project $project): string

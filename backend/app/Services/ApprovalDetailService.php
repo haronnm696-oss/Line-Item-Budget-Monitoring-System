@@ -60,7 +60,8 @@ class ApprovalDetailService
             'requested_by' => $approval->requestedBy ? [
                 'id' => $approval->requestedBy->id,
                 'name' => $approval->requestedBy->name,
-                'role' => $approval->requestedBy->primaryRole?->name,
+                // Their role on this project (it may differ from their account role).
+                'role' => $this->roleOnProject($approval->requestedBy, $approval->project_id),
             ] : null,
             'created_at' => $approval->created_at?->toIso8601String(),
             'resubmitted_at' => $approval->resubmitted_at?->toIso8601String(),
@@ -80,6 +81,15 @@ class ApprovalDetailService
             'can_decide' => $canDecide,
             'blocked_text' => $blocked,
         ];
+    }
+
+    /** The requester's role name on the project, else their account role's (older or removed rows). */
+    private function roleOnProject(User $user, $projectId): ?string
+    {
+        $slug = $projectId ? $user->roleOn((int) $projectId) : null;
+        $name = $slug ? \App\Models\Role::where('slug', $slug)->value('name') : null;
+
+        return $name ?? $user->primaryRole?->name;
     }
 
     /** @return array{0: bool, 1: ?string} */

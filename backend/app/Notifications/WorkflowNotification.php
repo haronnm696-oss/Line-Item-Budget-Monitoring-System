@@ -42,6 +42,12 @@ class WorkflowNotification extends Notification
         $data = $this->data;
         unset($data['email']);
 
+        // The recipient's role on that project: the bell opens the right
+        // workspace (one account can hold different roles on different projects).
+        if (! empty($data['project_id']) && ! isset($data['role']) && $notifiable instanceof \App\Models\User) {
+            $data['role'] = $notifiable->roleOn((int) $data['project_id']);
+        }
+
         return $data;
     }
 

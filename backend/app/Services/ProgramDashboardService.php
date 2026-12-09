@@ -413,7 +413,7 @@ class ProgramDashboardService
         $today = now()->startOfDay();
 
         $query = ApprovalRequest::query()
-            ->with(['project.fundingAgency', 'requestedBy.primaryRole', 'reviewedBy', 'tranche', 'liquidation'])
+            ->with(['project.fundingAgency', 'requestedBy.primaryRole', 'requestedBy.projectUsers.role', 'reviewedBy', 'tranche', 'liquidation'])
             ->withCount('documents')
             // Same project scope as the Overview (soft-deleted projects are
             // excluded there), so the Pending count matches its KPI.
@@ -478,6 +478,23 @@ class ProgramDashboardService
     /**
      * @return array<string, mixed>
      */
+    /** The requester's role name on the request's project (loaded rows), else their account role's. */
+    protected function requesterRole(ApprovalRequest $approval): ?string
+    {
+        $user = $approval->requestedBy;
+        if (! $user) {
+            return null;
+        }
+        $roles = $user->projectUsers
+            ->where('project_id', $approval->project_id)
+            ->map(fn ($row) => $row->role)
+            ->filter()
+            ->keyBy('slug');
+        $slug = User::displayRole($roles->keys()->all(), $user->primaryRole?->slug);
+
+        return $slug ? $roles->get($slug)?->name : $user->primaryRole?->name;
+    }
+
     protected function approvalListRow(ApprovalRequest $approval, Carbon $today): array
     {
         $kind = 'other';
@@ -509,7 +526,8 @@ class ProgramDashboardService
             'amount' => $approval->amount !== null ? (float) $approval->amount : null,
             'requested_by' => $approval->requestedBy?->name,
             'requested_by_id' => $approval->requested_by,
-            'requested_by_role' => $approval->requestedBy?->primaryRole?->name,
+            // Their role on this project (one account can hold other roles elsewhere).
+            'requested_by_role' => $this->requesterRole($approval),
             'days_waiting' => max(0, (int) $created->diffInDays($today)),
             // pending | approved | returned | withdrawn
             'status' => $approval->displayStatus(),

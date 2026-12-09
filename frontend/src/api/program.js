@@ -165,15 +165,6 @@ export async function assignToProject(payload) {
   return response.data;
 }
 
-/**
- * "Fix": set the person's role on the project to their account role (the
- * only role a project row may hold). No role is sent.
- */
-export async function fixProjectAssignment(userId, projectId, reason = null) {
-  const response = await client.patch(ENDPOINTS.programAssignment(userId, projectId), { reason });
-  return response.data;
-}
-
 export async function removeProjectAssignment(userId, projectId, reason = null) {
   const response = await client.delete(ENDPOINTS.programAssignment(userId, projectId), { data: { reason } });
   return response.data;

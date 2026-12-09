@@ -61,8 +61,9 @@ class ProgramUsersDirectoryTest extends TestCase
         $this->assertSame('Research Assistant', $rows['Norjannah Haron']['role_label']);
         $this->assertSame([
             ['project_id' => $this->urban->id, 'project' => 'Enhancing Urban Mobility in Marawi City', 'project_code' => 'MOST-RD-2026-001', 'role_slug' => 'research-assistant', 'role_label' => 'Research Assistant', 'role_mismatch' => false],
-            // Older data: Researcher on a project while the account is a Research Assistant.
-            ['project_id' => $this->goat->id, 'project' => 'Halal Goat Value Chain Development', 'project_code' => 'MOST-RD-2026-002', 'role_slug' => 'researcher', 'role_label' => 'Researcher', 'role_mismatch' => true],
+            // Researcher on another project while the account is a Research
+            // Assistant: one account, a role per project (not flagged).
+            ['project_id' => $this->goat->id, 'project' => 'Halal Goat Value Chain Development', 'project_code' => 'MOST-RD-2026-002', 'role_slug' => 'researcher', 'role_label' => 'Researcher', 'role_mismatch' => false],
         ], $rows['Norjannah Haron']['assignments']);
         $this->assertFalse($rows['Norjannah Haron']['program_wide']);
         $this->assertSame($assistant->id, $rows['Norjannah Haron']['id']);
@@ -503,9 +504,10 @@ class ProgramUsersDirectoryTest extends TestCase
 
     // ------------------------------------------- edit project assignments
 
-    public function test_fix_sets_a_mismatched_project_role_to_the_account_role_with_one_entry(): void
+    public function test_fix_sets_a_project_role_to_the_account_role_with_one_entry(): void
     {
-        // Older data: a Research Assistant account holding a Researcher row.
+        // A Research Assistant account holding a Researcher row. The older
+        // "Fix" endpoint (older clients) still sets the account role.
         $person = AuditLogger::muted(function () {
             $person = $this->person('research-assistant', 'Sittie Dimaporo', 'MSU-11048');
             $this->assign($person, $this->urban, 'researcher');
@@ -514,7 +516,7 @@ class ProgramUsersDirectoryTest extends TestCase
         });
 
         $row = collect($this->list()['users'])->firstWhere('id', $person->id);
-        $this->assertTrue($row['assignments'][0]['role_mismatch']);
+        $this->assertFalse($row['assignments'][0]['role_mismatch']);
 
         // A role other than the account role is refused.
         $this->actingAs($this->leader)

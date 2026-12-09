@@ -156,7 +156,7 @@ class ProgramUsersTest extends TestCase
                 'role' => 'researcher',
             ])
             ->assertStatus(422)
-            ->assertJsonPath('message', 'This user already has a role on that project. Edit their role instead.');
+            ->assertJsonPath('message', $user->name . ' is already on ' . $project->code . ' as Researcher. A person has one role per project.');
 
         $this->assertSame(1, ProjectUser::where('user_id', $user->id)->where('project_id', $project->id)->count());
     }

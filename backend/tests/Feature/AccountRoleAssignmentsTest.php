@@ -15,7 +15,10 @@ use Illuminate\Support\Facades\Notification;
 use Tests\Feature\Concerns\GeneratesEmployeeIds;
 use Tests\TestCase;
 
-/** A person's role on a project is always their account role. */
+/**
+ * The account role is the default role on a project; Assign to project may
+ * choose another one (one role per project, see MultiProjectRolesTest).
+ */
 class AccountRoleAssignmentsTest extends TestCase
 {
     use GeneratesEmployeeIds;
@@ -29,7 +32,7 @@ class AccountRoleAssignmentsTest extends TestCase
         $this->leader = $this->person('program-leader', 'Program Leader');
     }
 
-    public function test_assign_uses_the_account_role_and_refuses_a_different_one(): void
+    public function test_assign_uses_the_account_role_by_default_and_accepts_a_chosen_one(): void
     {
         $assistant = $this->person('research-assistant', 'Papaw Dianalan');
         $project = $this->project('Enhancing Urban Mobility');
@@ -40,13 +43,13 @@ class AccountRoleAssignmentsTest extends TestCase
             ->assertCreated();
         $this->assertSame('research-assistant', $assistant->roleOn($project));
 
-        // A role that differs from the account role is refused (nothing saved).
+        // A chosen role on another project is kept; the account role stays.
         $other = $this->project('Halal Goat Value Chain');
         $this->actingAs($this->leader)
             ->postJson('/api/program/assignments', ['user_id' => $assistant->id, 'project_id' => $other->id, 'role' => 'researcher'])
-            ->assertStatus(422)
-            ->assertJsonPath('message', "A person's role on a project is always their account role (Research Assistant).");
-        $this->assertDatabaseMissing('project_user', ['user_id' => $assistant->id, 'project_id' => $other->id]);
+            ->assertCreated();
+        $this->assertSame('researcher', $assistant->fresh()->roleOn($other));
+        $this->assertSame('research-assistant', $assistant->fresh()->primaryRole->slug);
     }
 
     /** The production report: a user approved moments ago, assigned with user + project only. */
@@ -181,25 +184,44 @@ class AccountRoleAssignmentsTest extends TestCase
         $this->assertSame('researcher', $person->fresh()->primaryRole->slug);
     }
 
-    public function test_mismatched_rows_are_flagged_and_fix_sets_the_account_role(): void
+    public function test_a_role_that_differs_from_the_account_role_is_not_flagged_and_fix_still_works(): void
     {
-        // A Project Leader account assigned as Research Assistant (older data).
+        // A Project Leader account working as Research Assistant on a project.
         $person = $this->person('project-leader', 'Dr. Mismatch');
         $project = $this->project('Enhancing Urban Mobility');
         AuditLogger::muted(fn () => $this->assignRow($person, $project, 'research-assistant'));
 
         $row = collect($this->actingAs($this->leader)->getJson('/api/program/users')->json('users'))->firstWhere('id', $person->id);
-        $this->assertTrue($row['assignments'][0]['role_mismatch']);
-        // Not changed automatically by listing it.
+        // One account, a role per project: nothing to flag.
+        $this->assertFalse($row['assignments'][0]['role_mismatch']);
+        $this->assertSame('research-assistant', $row['assignments'][0]['role_slug']);
         $this->assertSame('research-assistant', $person->fresh()->roleOn($project));
 
+        // The older "Fix" endpoint (older clients) still sets the account role.
         $this->actingAs($this->leader)
             ->patchJson("/api/program/assignments/{$person->id}/{$project->id}")
             ->assertOk();
 
         $this->assertSame('project-leader', $person->fresh()->roleOn($project));
-        $row = collect($this->actingAs($this->leader)->getJson('/api/program/users')->json('users'))->firstWhere('id', $person->id);
-        $this->assertFalse($row['assignments'][0]['role_mismatch']);
+    }
+
+    public function test_changing_the_account_role_keeps_rows_given_another_role(): void
+    {
+        $person = $this->person('researcher', 'Dual Role');
+        $default = $this->project('Enhancing Urban Mobility');
+        $chosen = $this->project('Halal Goat Value Chain');
+        AuditLogger::muted(function () use ($person, $default, $chosen) {
+            $this->assignRow($person, $default, 'researcher');
+            $this->assignRow($person, $chosen, 'finance-admin');
+        });
+
+        $this->actingAs($this->leader)
+            ->patchJson("/api/program/users/{$person->id}/role", ['role' => 'research-assistant'])
+            ->assertOk();
+
+        // The row that followed the account role moves; the chosen one stays.
+        $this->assertSame('research-assistant', $person->fresh()->roleOn($default));
+        $this->assertSame('finance-admin', $person->fresh()->roleOn($chosen));
     }
 
     private function assignRow(User $user, Project $project, string $slug): void

@@ -7,6 +7,7 @@ import { backTarget, historyIndex, overviewPath, showBackButton } from '../lib/b
 import { PAGE_NAMES } from './roleNav';
 import PageErrorBoundary from '../components/program/PageErrorBoundary';
 import NotificationBell from '../components/NotificationBell';
+import WorkspaceSwitcher from '../components/WorkspaceSwitcher';
 import UserAvatar from '../components/UserAvatar';
 
 const stroke = {
@@ -404,6 +405,9 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
             <span className="program-live-dot" aria-hidden="true" />
             {todayLabel()}
           </span>
+
+          {/* Project + role the shell works in; hidden for the Program Leader (no workspaces). */}
+          <WorkspaceSwitcher />
 
           <NotificationBell />
 

@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { normalizeRole } from '../lib/roles';
 import { useApiData } from '../lib/useApiData';
 import { pickProject, projectRoleFor } from '../lib/myProjects';
-import { canSwitchProject, readProjectChoice, requestedProject, withProject, writeProjectChoice } from '../lib/projectChoice';
+import { readProjectChoice, requestedProject, withProject, writeProjectChoice } from '../lib/projectChoice';
 import { apiGet } from '../api/http';
 import { ENDPOINTS } from '../api/endpoints';
 import RoleShell from './RoleShell';
@@ -40,32 +40,31 @@ const BADGE_SOURCE = {
 };
 
 /**
- * The project the role's pages show: ?project=, else the one remembered
- * from "Switch project" (Research Assistant, Finance/Admin, Researcher;
- * components/ProjectLine.jsx), else the first one (lib/useAssignedProject.js
- * uses the same rule). It drives the sidebar badges and links. A valid
- * ?project= that arrives by link is remembered too. The Project Leader
- * leads one project and cannot switch.
+ * The project the role's pages show: ?project=, else the active workspace's
+ * project (the top-bar switcher, lib/workspaces.js), else the one
+ * remembered for the role, else the first one (lib/useAssignedProject.js
+ * uses the same rule). It drives the sidebar badges and links, which keep
+ * it in ?project= for every role. A valid ?project= that arrives by link is
+ * remembered too.
  */
 function useRoleProject(code) {
-  const { user } = useAuth();
+  const { user, active } = useAuth();
   const location = useLocation();
   const role = projectRoleFor(code);
-  const withPicker = canSwitchProject(code);
-  const needsProjects = withPicker || Boolean(BADGE_SOURCE[code]);
-  const projects = useApiData(needsProjects ? ENDPOINTS.projects : null);
+  const projects = useApiData(role ? ENDPOINTS.projects : null);
   const fromUrl = new URLSearchParams(location.search).get('project');
-  const remembered = withPicker ? readProjectChoice(user?.id, role) : null;
-  const picked = needsProjects ? pickProject(projects.data, requestedProject(fromUrl, remembered), role) : { projects: [], project: null };
+  const workspaceProject = active?.role === code && active?.projectId ? String(active.projectId) : null;
+  const remembered = workspaceProject ?? (role === 'project-leader' ? null : readProjectChoice(user?.id, role));
+  const picked = role ? pickProject(projects.data, requestedProject(fromUrl, remembered), role) : { projects: [], project: null };
   const projectId = picked.project?.id ?? null;
 
   useEffect(() => {
-    if (withPicker && fromUrl && projectId && String(projectId) === String(fromUrl)) {
+    if (role && fromUrl && projectId && String(projectId) === String(fromUrl)) {
       writeProjectChoice(user?.id, role, projectId);
     }
-  }, [withPicker, fromUrl, projectId, user?.id, role]);
+  }, [fromUrl, projectId, user?.id, role]);
 
-  return { projectId, withPicker };
+  return { projectId };
 }
 
 /**
@@ -100,9 +99,9 @@ function useProjectBadges(code, projectId) {
  * Shell for the Project Leader, Research Assistant, Finance/Admin and
  * Researcher pages: the same shell as the Program Leader, with that role's
  * menu. The Project Leader, Research Assistant and Finance/Admin have
- * badge counts. The Research Assistant, Finance/Admin and Researcher switch
- * project from the project line under each page title (ProjectLine); the
- * sidebar links keep that project in ?project=.
+ * badge counts. The role is the active workspace's (lib/workspaces.js):
+ * the workspace switcher in the top bar changes project and role together,
+ * and the sidebar links keep that project in ?project=.
  */
 export default function RoleLayout() {
   const { user, roleInfo } = useAuth();
@@ -119,7 +118,7 @@ export default function RoleLayout() {
         badges={badgeState.badges}
         badgeLabel={(key, count) => (BADGE_LABEL[key] ?? ((n) => `${n}`))(count)}
         fallbackName={roleLabel}
-        navTo={current.withPicker ? (to) => withProject(to, current.projectId) : undefined}
+        navTo={(to) => withProject(to, current.projectId)}
       />
     </RoleBadgesContext.Provider>
   );

@@ -59,6 +59,9 @@ class AuthController extends Controller
             'is_active' => (bool) $user->is_active,
             'avatar_initials' => self::initials($user->name),
             'avatar_url' => AvatarStorage::url($user),
+            // Projects the user works on, with their role on each (the
+            // workspace switcher); empty for the Program Leader.
+            'workspaces' => $user->workspaces(),
         ];
     }
 

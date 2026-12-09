@@ -10,7 +10,6 @@ import {
   fetchProgramUsers,
   removeProjectAssignment,
   updateProgramUserDetails,
-  fixProjectAssignment,
   transferProgramLeader,
   updateProgramUserRole,
   updateProgramUserStatus,
@@ -26,7 +25,6 @@ import {
   ChangeRoleDialog,
   EditDetailsDialog,
   ManageMenu,
-  MismatchWarning,
   StatusDialog,
   TransferProgramLeaderDialog,
 } from '../../components/program/ProgramUserManage';
@@ -56,7 +54,8 @@ function RoleLabel({ slug, label }) {
   return <span className={`pu-role ${slug ?? 'none'}`}>{label ?? 'No role'}</span>;
 }
 
-function Assignments({ user, onFix, fixing }) {
+/** "<title> · <CODE> · <role pill>" per project: the role can differ from project to project. */
+function Assignments({ user }) {
   if (user.program_wide) {
     return (
       <div className="pu-assign">
@@ -67,27 +66,15 @@ function Assignments({ user, onFix, fixing }) {
   if (!user.assignments.length) return <span className="au-muted">Not assigned yet</span>;
   return (
     <ul className="pu-assign-list">
-      {user.assignments.map((assignment) => {
-        const key = `${user.id}-${assignment.project_id}`;
-        return (
-          <li key={assignment.project_id}>
-            <Link className="au-link" to={`/program-projects/${assignment.project_id}`}>
-              {assignment.project} · {assignment.project_code}
-            </Link>
-            {/* The Account role column already names the role; only a mismatch is shown here. */}
-            {assignment.role_mismatch && <div className="au-sub">as {assignment.role_label}</div>}
-            {assignment.role_mismatch && (
-              <div className="pu-asg-fix">
-                <MismatchWarning assignment={assignment} user={user} />
-                <button type="button" className="program-btn sm" disabled={fixing === key} onClick={() => onFix(user, assignment)}>
-                  {fixing === key ? 'Fixing…' : 'Fix'}
-                  <span className="pa-sr-only"> {user.name} on {assignment.project}: make it {user.role_label}</span>
-                </button>
-              </div>
-            )}
-          </li>
-        );
-      })}
+      {user.assignments.map((assignment) => (
+        <li key={assignment.project_id} className="pu-assign-row">
+          <Link className="au-link" to={`/program-projects/${assignment.project_id}`}>
+            {assignment.project} · {assignment.project_code}
+          </Link>
+          <span aria-hidden="true"> · </span>
+          <RoleLabel slug={assignment.role_slug} label={assignment.role_label} />
+        </li>
+      ))}
     </ul>
   );
 }
@@ -256,21 +243,6 @@ export default function ProgramUsers() {
     refresh();
   }
 
-  // One-click "Fix" for an older row whose role differs from the account role.
-  const [fixingKey, setFixingKey] = useState('');
-  async function handleFix(user, assignment) {
-    setFixingKey(`${user.id}-${assignment.project_id}`);
-    try {
-      await fixProjectAssignment(user.id, assignment.project_id);
-      showToast(`${user.name} on ${assignment.project} is now ${user.role_label}.`);
-      refresh();
-    } catch (error) {
-      showToast(messageFor(error, 'Could not save. Please try again.'));
-    } finally {
-      setFixingKey('');
-    }
-  }
-
   async function handleCreateUser(payload, fail) {
     setAddBusy(true);
     try {
@@ -290,9 +262,10 @@ export default function ProgramUsers() {
   async function handleAssign(payload, fail) {
     setAssignBusy(true);
     try {
-      await assignToProject(payload);
+      const result = await assignToProject(payload);
       setAssignOpen(false);
-      showToast('User assigned to project.');
+      // "Assigned to RP-2026-104 as Researcher."
+      showToast(result?.message || 'User assigned to project.');
       refresh();
     } catch (error) {
       failDialog(fail, error, 'Unable to assign the user.');
@@ -579,7 +552,7 @@ export default function ProgramUsers() {
                           )}
                         </td>
                         <td><RoleLabel slug={user.role_slug} label={user.role_label} /></td>
-                        <td><Assignments user={user} onFix={handleFix} fixing={fixingKey} /></td>
+                        <td><Assignments user={user} /></td>
                         <td className="num">{formatDate(user.last_login_at)}</td>
                         <td><ProgramPill value={user.is_active ? 'Active' : 'Inactive'} /></td>
                         <td className="r">
@@ -659,7 +632,6 @@ export default function ProgramUsers() {
           }}
           onClose={() => setDialog(null)}
           onChanged={refresh}
-          onFix={(projectId) => fixProjectAssignment(dialog.user.id, projectId)}
           onRemove={(projectId, reason) => removeProjectAssignment(dialog.user.id, projectId, reason)}
         />
       )}

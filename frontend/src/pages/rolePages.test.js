@@ -18,19 +18,20 @@ function sourceFiles(dir = SRC) {
 
 const rel = (path) => path.slice(SRC.length).replace(/\\/g, '/');
 
-test('the top bar has no project picker', () => {
+test('the top bar has the workspace switcher left of the bell, and no project <select>', () => {
   const shell = source('layouts/RoleShell.jsx');
   const header = shell.slice(shell.indexOf('<header className="program-topbar">'), shell.indexOf('</header>'));
   assert.ok(header.length > 0);
-  assert.doesNotMatch(header, /<select|Project|topBarExtra/);
+  assert.doesNotMatch(header, /<select|topBarExtra/);
+  assert.match(header, /<WorkspaceSwitcher \/>\s*<NotificationBell \/>/);
   const layout = source('layouts/RoleLayout.jsx');
   assert.doesNotMatch(layout, /TopBarProjectPicker|topBarExtra/);
   assert.doesNotMatch(source('styles/global.css'), /topbar-project/);
   for (const file of sourceFiles()) {
     assert.doesNotMatch(readFileSync(file, 'utf8'), /TopBarProjectPicker|ProjectSelect/, rel(file));
   }
-  // Sidebar links still carry ?project= so the choice follows the user.
-  assert.match(layout, /navTo=\{current\.withPicker \? \(to\) => withProject\(to, current\.projectId\)/);
+  // Sidebar links carry ?project= for every role, so the choice follows the user.
+  assert.match(layout, /navTo=\{\(to\) => withProject\(to, current\.projectId\)\}/);
 });
 
 // Every page of the Research Assistant, Finance/Admin and Researcher menus
@@ -61,19 +62,37 @@ test('every role page shows the shared project line, not its own', () => {
   }
 });
 
-test('"Switch project" is one ActionMenu on the project line, shown only with more than one project', () => {
+test('the project line keeps title, code and status, with no "Switch project" menu', () => {
   const line = source('components/ProjectLine.jsx');
-  assert.match(line, /const canSwitch = showProjectSwitch\(normalizeRole\(user\), picker\.projects\);/);
-  assert.match(line, /\{canSwitch && \(\s*<ActionMenu/);
-  assert.match(line, /Switch project <span aria-hidden="true">▾<\/span>/);
-  // "<code> · <title>", current one checked; the title is truncated in CSS.
-  assert.match(line, /<b>\{item\.code\}<\/b> · <span className="project-switch-title">\{item\.title\}<\/span>/);
-  assert.match(line, /checked: String\(item\.id\) === String\(picker\.projectId\)/);
-  assert.match(line, /chooseProject\(\{ userId: user\?\.id, role: picker\.role, projectId, search: location\.search \}\)/);
-  assert.match(source('styles/global.css'), /\.project-switch-option\{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/);
+  assert.doesNotMatch(line, /ActionMenu|Switch project|chooseProject/);
+  assert.match(line, /parts\.join\(' · '\)/);
+  assert.match(line, /<ProgramPill value=\{project\.status\}/);
+  assert.doesNotMatch(source('styles/global.css'), /project-switch/);
+});
+
+test('the workspace switcher: "Working on: <CODE> · <Role>", one ActionMenu, headings, role pills', () => {
+  const switcher = source('components/WorkspaceSwitcher.jsx');
+  assert.match(switcher, /<span className="ws-switch-label">Working on: <\/span>/);
+  assert.match(switcher, /<b>\{workspace\.code\}<\/b>\s*<span className="ws-switch-role"> · \{workspace\.role_label\}<\/span>/);
+  assert.match(switcher, /<ActionMenu/);
+  assert.match(switcher, /heading: 'Your projects'/);
+  assert.match(switcher, /heading: 'Past projects'/);
+  // Each row: code (bold), title (ellipsis), role pill on the right (the system's pill).
+  assert.match(switcher, /<b>\{workspace\.code\}<\/b> <span className="ws-option-title">\{workspace\.title\}<\/span>/);
+  assert.match(switcher, /className=\{`pu-role \$\{workspace\.role_slug\}`\}/);
+  // Hidden with no workspaces (Program Leader); plain text with one.
+  assert.match(switcher, /if \(!workspaces\?\.length\) return null;/);
+  assert.match(switcher, /workspaces\.length === 1 && workspace/);
+  // Nothing to add a project or change a role.
+  assert.doesNotMatch(switcher, /Add project|Change role|api\/program|assignToProject|updateProgramUserRole/);
+  const css = source('styles/global.css');
+  assert.match(css, /\.ws-option-text\{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/);
+  // Mobile: the code only on the button.
+  assert.match(css, /\.ws-switch-label,\.ws-switch-role\{display:none\}/);
   const menu = source('components/ActionMenu.jsx');
   assert.match(menu, /role=\{radio \? 'menuitemradio' : 'menuitem'\}/);
   assert.match(menu, /aria-checked=\{radio \? Boolean\(option\.checked\) : undefined\}/);
+  assert.match(menu, /className="pu-menu-heading"/);
 });
 
 test('the Research Assistant Overview has no header action buttons', () => {
