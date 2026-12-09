@@ -214,11 +214,13 @@ class PayrollBatch extends Model implements HasDocuments
     {
         return [
             'folder' => 'payroll-batches',
+            // The payroll file is no longer uploaded (there is no upload
+            // route); older files stay listed and downloadable.
             'types' => ['payroll_file', 'other'],
-            'uploader_roles' => ['research-assistant', 'finance-admin'],
-            'uploader_message' => 'Only a Research Assistant or Finance/Admin staff of this project can attach payroll files.',
-            'open' => $this->isEditable(),
-            'closed_message' => 'Payroll files can be attached only while the payroll is a draft or returned.',
+            'uploader_roles' => ['research-assistant'],
+            'uploader_message' => 'Payroll files are no longer uploaded.',
+            'open' => false,
+            'closed_message' => 'Payroll files are no longer uploaded.',
             'locked' => in_array($this->workflow_status, ['verified', self::ROUTING, self::PAID], true),
             'locked_message' => 'Files of a payroll that is in routing, paid or verified cannot be deleted.',
         ];

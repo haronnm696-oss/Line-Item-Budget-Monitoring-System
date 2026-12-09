@@ -130,18 +130,33 @@ class BalancingTest extends TestCase
         $this->assertLine(9500, 0, 490500);
     }
 
-    public function test_cancelling_an_approved_request_releases_its_pending_amount(): void
+    public function test_cancelling_a_request_in_routing_releases_its_pending_amount(): void
     {
         $this->buildWorkflowFixtures();
         $this->releaseFunds(); // funder spending starts after a release
         $request = $this->approvedRequest(8000);
-        $this->assertLine(0, 8000, 492000);
+        AuditLogger::muted(fn () => $request->update(['workflow_status' => 'draft', 'pl_reviewed_by' => null, 'pl_reviewed_at' => null]));
+        $this->quotationFor($request, $this->assistant);
+        $this->startRouting($request)->assertCreated();
+        // In routing: not committed yet, but held from new requests.
+        $this->assertLine(0, 0, 500000);
+        $this->assertRouting(8000, 492000);
 
         $this->actingAs($this->assistant)
             ->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'Supplier closed.'])
             ->assertOk()
-            ->assertJsonPath('purchase_request.workflow_status', 'cancelled');
+            ->assertJsonPath('routing.workflow_status', 'cancelled');
         $this->assertLine(0, 0, 500000);
+        $this->assertRouting(0, 500000);
+    }
+
+    /** Supplies line: in routing, available for a new request. */
+    private function assertRouting(float $inRouting, float $forNew): void
+    {
+        $line = $this->actingAs($this->projectLeader)
+            ->getJson("/api/projects/{$this->project->id}/balancing?line_item={$this->lineItem->id}")
+            ->assertOk()->json('line_items.0');
+        $this->assertEquals([$inRouting, $forNew], [$line['in_routing'], $line['available_for_new']]);
     }
 
     public function test_deleting_a_linked_draft_reopens_the_request(): void

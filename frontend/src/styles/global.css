@@ -4603,3 +4603,29 @@ button.pp-menu-item{
 
 /* Record expense: only the counterpart can be spent before a release. */
 .program-banner.counterpart-only-hint{margin:14px 0 18px}
+
+/* Document routing timeline (RoutingTimeline): text plus icon per office. */
+.rt{margin-top:4px}
+.rt-list{list-style:none;margin:0;padding:0;position:relative}
+.rt-step{display:flex;gap:10px;padding:8px 0;position:relative}
+.rt-step + .rt-step::before{content:"";position:absolute;left:13px;top:-8px;height:16px;border-left:2px solid var(--pg-track)}
+.rt-icon{
+  flex:0 0 28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
+  font-size:14px;font-weight:700;background:var(--pg-neutral-bg);color:var(--pg-neutral);
+}
+.rt-step.is-done .rt-icon{background:var(--pg-healthy-bg);color:var(--pg-healthy)}
+.rt-step.is-current .rt-icon{background:var(--pg-brand);color:var(--pg-on-brand)}
+.rt-step.is-next .rt-icon{background:var(--pg-watch-bg);color:var(--pg-watch)}
+.rt-body{min-width:0;flex:1}
+.rt-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.rt-top b{font-size:13.5px}
+.rt-state{font-size:12px;font-weight:600;color:var(--pg-muted)}
+.rt-step.is-current .rt-state{color:var(--pg-brand)}
+.rt-step.is-next .rt-state{color:var(--pg-watch)}
+.rt-meta{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px;color:var(--pg-muted)}
+.rt-remarks{margin:2px 0 0;font-size:12.5px;font-style:italic;color:#4A3F3B;overflow-wrap:anywhere}
+.rt-note{margin:6px 0 0;font-size:13px;color:var(--pg-neutral)}
+.rt-history{margin-top:6px;font-size:12.5px;color:var(--pg-muted)}
+.rt-history summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.rt-history ul{margin:0;padding-left:18px}
+.rt-history summary:focus-visible{outline:3px solid rgba(111,29,42,.35);outline-offset:2px;border-radius:4px}

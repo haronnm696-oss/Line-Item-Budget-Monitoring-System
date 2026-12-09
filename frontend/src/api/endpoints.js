@@ -69,16 +69,18 @@
  *   PATCH  /api/notifications/:id/read
  *   PATCH  /api/notifications/read-all
  *
- * Spent = verified expenses and verified payroll (ProjectFinancialService); pending
- * includes payroll submitted or approved by the Project Leader. Balancing rows carry
- * spent_payroll, pending_payroll and honoraria (personnel linked: no expenses allowed).
+ * Spent = verified expenses (including those the Cashier's check creates) and payroll
+ * verified before routing (ProjectFinancialService). Money in routing is not pending:
+ * balancing shows it as in_routing (available_for_new = available - in_routing).
+ * Balancing rows carry spent_payroll, pending_payroll and honoraria (personnel linked:
+ * no expenses allowed).
  *
- * Payroll (same workflow as expenses; a verified batch is spent, charged to each
- * row's PS line item, funder share; batch.over_balance lists line items it would
- * overspend, and submit / verify are refused while any). A batch covers a pay
+ * Payroll (draft -> routing -> paid, see Document routing below; charged to each
+ * row's PS line item at gross, funder share; batch.over_balance lists line items it
+ * would overspend, and routing is refused while any). A batch covers a pay
  * period of consecutive months (one month or a quarter); periods of a project never
  * overlap. Row = monthly honorarium x months effective in the period; no deductions,
- * no allowances, net = gross.
+ * no allowances (net is still returned and equals gross).
  *   GET    /api/projects/:id/payroll?month=YYYY-MM[&to=YYYY-MM]
  *          -> { month, to, months, month_label, batch, rows: [{ basic, months, computation, gross, net,
  *               recorded_deductions }], totals: { gross, net, recorded_deductions }, legacy_amounts,
@@ -89,9 +91,9 @@
  *   POST   /api/projects/:id/payroll/compute  -> { month } recompute the draft / returned batch covering it (RA / FIN)
  *   PATCH  /api/payroll/:id                   -> { lib_category_id? } while the batch is draft / returned
  *          (basic_rate is refused: the honorarium comes from the Special Order)
- *   POST   /api/payroll-batches/:id/submit | endorse | return { reason } | verify | reject { reason }
- *          (the whole period at once; submit refused while batch.needs_recompute)
- *   Documents: GET/POST /api/payroll-batches/:id/documents (document_type payroll_file | other)
+ *   Routing (the whole period at once; refused while batch.needs_recompute): see Document routing.
+ *   The older submit / endorse / return / verify / reject routes are gone (404).
+ *   Documents: GET /api/payroll-batches/:id/documents (older payroll files stay viewable; no upload)
  *   Who is paid and how much comes from Personnel (below).
  *
  * Personnel (PersonnelService): the team appointed by Special Order, paid PS honoraria
@@ -114,8 +116,8 @@
  *   POST   /api/program/personnel/:id/special-order -> multipart { file }   DELETE removes it
  *          Download: /api/documents/:id/download (Program Leader, Project Leader, Finance/Admin)
  *
- * Purchase requests (draft -> submitted -> endorsed, or returned; no Finance step;
- * an approved request ends as fulfilled or cancelled):
+ * Purchase requests (draft -> routing -> paid, or cancelled; see Document routing.
+ * Requests approved before routing (endorsed) still end as fulfilled or cancelled):
  *   GET    /api/projects/:id/purchase-requests?workflow_status=
  *   POST   /api/projects/:id/purchase-requests -> { purpose, supplier?, funding_source?,
  *            items: [{ lib_category_id, quantity, unit (pc|set|box|lot|ream|unit), description, unit_cost }] }
@@ -123,13 +125,15 @@
  *            the older { lib_category_id, description, quantity, estimated_amount } is still accepted as one "lot" item)
  *          -> purchase_request { purpose, total, items: [{ line_item, quantity, unit, unit_cost, estimated_cost, expense_linked }],
  *             pr_no, pr_date, sai_no, sai_date, alobs_no, alobs_date, ... }
+ *          rows also carry check_no, date_issued and routing (the summary below)
  *   PATCH  /api/purchase-requests/:id          (draft / returned)
  *   DELETE /api/purchase-requests/:id          (own draft)
- *   POST   /api/purchase-requests/:id/submit (needs a quotation or invoice) | endorse | return { reason }
- *   POST   /api/purchase-requests/:id/cancel  -> { reason } approved with open items (also partly linked); Project Leader
- *            or requester; releases only open items ("Cancelled (partly fulfilled)")
- *   PATCH  /api/purchase-requests/:id/numbers -> { pr_no, pr_date, sai_no, sai_date, alobs_no, alobs_date } Finance/Admin, approved or fulfilled
- *   Submit and approve check each line item: its items may not exceed its available amount (counting pending).
+ *   POST   /api/purchase-requests/:id/cancel  -> { reason } the maker Research Assistant only: a draft, one in
+ *            routing, or an older approved one with open items (releases only open items)
+ *   PATCH  /api/purchase-requests/:id/numbers -> { pr_no, pr_date, sai_no, sai_date, alobs_no, alobs_date } (all optional)
+ *            a Research Assistant of the project; not once cancelled
+ *   Starting routing needs a quotation or invoice, and each line item's items may not exceed what a new
+ *   request may use (available_for_new). The older submit / endorse / return routes are gone (404).
  *   Fulfil: POST/PATCH an expense with purchase_request_id + purchase_request_item_ids (open items, all on the
  *           expense's line item; without ids: every open item on that line item). amount <= the items' total
  *           (lower releases the difference). Items: status open | linked | paid (+ expense_reference); request
@@ -173,7 +177,7 @@
  *   GET /api/projects/:id/payroll-register?period=all|year|90d&month=YYYY-MM
  *       -> { project, period, period_label, has_recorded_deductions,
  *            months: [{ month, month_label, months, batch_id, verified_at, verified_by, rows, totals }], totals }
- *       VERIFIED payroll batches only; CSV: /reports/payroll-register with the same params.
+ *       PAID batches (and ones verified before routing) only; CSV: /reports/payroll-register with the same params.
  *       The Program Leader, and the project's Project Leader, Finance/Admin and Research Assistants;
  *       403 for Researchers (pay per person; also GET /payroll, payroll-batch files) and outsiders.
  *   GET /api/projects/:id also carries, for the printed reports:
@@ -200,7 +204,8 @@
  *   A Project Leader may also record expenses (POST /projects/:id/expenses) and edit, attach
  *   receipts to and submit their own; their submit skips the approval step (-> endorsed,
  *   "Waiting for Finance/Admin verification").
- *   Approve / return: the expense, payroll-batch and purchase-request routes above.
+ *   Approve / return: the expense routes above. Purchase requests and payroll are view-only
+ *   (the Research Assistant routes them).
  *   GET /api/projects/:id/transactions?from=&to=&line_item=&category=PS|MOOE&page=
  *                                           -> verified expenses, 25 per page (any project member)
  *   GET /api/documents/:id/download?inline=1 -> images / PDF shown inline (previews)
@@ -211,14 +216,16 @@
  *   GET /api/projects/:id/my-submissions?tab=drafts|waiting|returned|approved|completed|all&type=
  *                                           -> { counts, items } (the user's own expenses, purchase requests, payroll batches)
  *   GET /api/projects/:id/my-submissions/:type/:id -> { item } (any stage; fields, next_step, returned_by, can_*)
+ *          purchase requests and payroll add routing, can_route, can_issue_check, can_back_to_draft,
+ *          can_undo_step, can_cancel (maker only); purchase requests add numbers and can_set_numbers
  *   GET /api/projects/:id/documents?document_type=&record=expense|payroll|purchase_request (any project member)
- *   Payroll batch submit needs a payroll_file document (422 otherwise).
  *
  * Finance/Admin pages (finance-admin of the project; 403 otherwise):
  *   GET  /api/projects/:id/finance-overview  -> { project, kpis: { to_verify, verified_this_month, missing_receipts, total_spent, ... },
  *                                               queue, missing_receipts, recently_verified, late_receipts }
  *   GET  /api/projects/:id/finance-badges    -> { verification } (= To verify, same query as the KPI)
  *   GET  /api/projects/:id/verification-queue?tab=waiting|verified|rejected&type=expense|payroll
+ *        (payroll rows are read-only: can_verify is always false)
  *                                            -> { counts, items, late_receipts }
  *   GET  /api/projects/:id/verification-queue/:type/:id -> { item } (can_verify, blocked_text, fields)
  *   GET  /api/projects/:id/payroll-batches   -> { batches } (every pay period, with next step)
@@ -227,17 +234,18 @@
  *   GET  /api/projects/:id/budget-summary    -> { project, kpis, monthly_expenses, category_summary, line_items, transactions }
  *   A verified expense with no receipt accepts one late receipt (POST /api/expenses/:id/documents, receipt only).
  *
- * Document routing (not used by any page yet; actions answer 403 until the
- * backend sets LIB_ROUTING_ENABLED). The Research Assistant records each office
+ * Document routing (Research Assistant pages Purchase requests and Payroll;
+ * lib/routing.js). A Research Assistant of the project records each office
  * in order (purchase request: OP, OVCRED, BUDGET, ACCOUNTING, CASHIER; payroll
- * from OVCRED), then the Cashier's check, which creates verified expenses:
+ * from OVCRED), then the Cashier's check, which creates verified expenses
+ * (one per line item) and makes the record paid:
  *   POST   /api/purchase-requests/:id/routing-steps { office, received_at, remarks? }
  *   POST   /api/payroll-batches/:id/routing-steps   { office, received_at, remarks? }
  *          -> 201 (routing started) | 200 { message, routing }
  *   PATCH  /api/routing-steps/:id { received_at, remarks? } -> { routing } (last step only)
  *   DELETE /api/routing-steps/:id                           -> { routing } (last step, not the first)
  *   POST   /api/purchase-requests/:id/back-to-draft  { remarks }   (also /payroll-batches/:id/back-to-draft)
- *   POST   /api/purchase-requests/:id/cancel-routing { reason }    (also /payroll-batches/:id/cancel; the maker only)
+ *   POST   /api/purchase-requests/:id/cancel         { reason }    (also /payroll-batches/:id/cancel; the maker only)
  *   POST   /api/purchase-requests/:id/issue-check    { check_no, date_issued } (also /payroll-batches/:id/issue-check)
  *          -> { message, routing, expenses }
  *   routing: { kind, workflow_status, status_label, route, current_office(_label), next_office(_label),
@@ -388,9 +396,9 @@ export const ENDPOINTS = {
   purchaseRequestDocuments: (id) => `/api/purchase-requests/${id}/documents`,
   purchaseRequestForm: (id) => `/api/purchase-requests/${id}/form`,
   purchaseRequestFormCsv: (id) => `/api/purchase-requests/${id}/form/csv`,
-  // Document routing and the Cashier's check (not used by any page yet). The
-  // actions use purchaseRequestStep / payrollBatchStep with routing-steps,
-  // back-to-draft, cancel-routing (cancel for payroll) or issue-check.
+  // Document routing and the Cashier's check. The actions use
+  // purchaseRequestStep / payrollBatchStep (lib/routing.js routingUrl) with
+  // routing-steps, back-to-draft, cancel or issue-check.
   routingStep: (id) => `/api/routing-steps/${id}`,
   projectRouting: (projectId) => `/api/projects/${projectId}/routing`,
   disbursements: (projectId) => `/api/projects/${projectId}/disbursements`,

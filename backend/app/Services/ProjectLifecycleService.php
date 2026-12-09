@@ -192,11 +192,11 @@ class ProjectLifecycleService
         return [
             'expenses' => Expense::query()->where('project_id', $project->id)
                 ->whereIn('workflow_status', ProjectFinancialService::PENDING_STAGES)->count(),
+            // In routing (waiting for its check), or older ones still waiting.
             'payroll' => PayrollBatch::query()->where('project_id', $project->id)
-                ->whereIn('workflow_status', ProjectFinancialService::PENDING_STAGES)->count(),
-            // Waiting for the Project Leader, or approved and still open (holds money).
+                ->whereIn('workflow_status', array_merge(ProjectFinancialService::PENDING_STAGES, [PayrollBatch::ROUTING]))->count(),
             'purchase_requests' => PurchaseRequest::query()->where('project_id', $project->id)
-                ->whereIn('workflow_status', ['submitted', PurchaseRequest::OPEN_APPROVED])->count(),
+                ->whereIn('workflow_status', ['submitted', PurchaseRequest::OPEN_APPROVED, PurchaseRequest::ROUTING])->count(),
             'budget_requests' => ApprovalRequest::query()->where('project_id', $project->id)
                 ->where('status', 'pending')->count(),
         ];

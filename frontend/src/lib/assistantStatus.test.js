@@ -1,16 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { canResubmit, parseOpen, returnedLine, stagePill } from './assistantStatus.js';
+import { canResubmit, parseOpen, returnedLine, sentBackLine, stagePill } from './assistantStatus.js';
 
 test('every stage has a text label and an icon (never colour alone)', () => {
-  for (const status of ['draft', 'submitted', 'endorsed', 'returned', 'verified', 'fulfilled', 'cancelled']) {
+  for (const status of ['draft', 'submitted', 'endorsed', 'returned', 'verified', 'fulfilled', 'cancelled', 'routing', 'paid']) {
     const pill = stagePill(status);
     assert.ok(pill.label.length > 0, status);
     assert.ok(pill.icon.length > 0, status);
   }
-  assert.equal(stagePill('submitted', 'purchase_request').label, 'Waiting for Project Leader');
+  assert.equal(stagePill('routing', 'purchase_request').label, 'In routing');
+  assert.deepEqual(stagePill('paid'), { label: 'Paid (check issued)', tone: 'healthy', icon: '✓' });
+  // An older request approved before routing keeps its own name.
+  assert.equal(stagePill('endorsed', 'purchase_request').label, 'Approved (before routing)');
   assert.equal(stagePill('endorsed').label, 'Approved');
+});
+
+test('a draft an office sent back shows the remarks', () => {
+  assert.equal(sentBackLine({ workflow_status: 'draft', routing: { return_reason: 'Missing signature.' } }), 'An office sent it back: “Missing signature.”');
+  assert.equal(sentBackLine({ workflow_status: 'draft', routing: { return_reason: null } }), null);
+  assert.equal(sentBackLine({ workflow_status: 'routing', routing: { return_reason: 'x' } }), null);
 });
 
 test('a returned record names the reviewer and the reason', () => {

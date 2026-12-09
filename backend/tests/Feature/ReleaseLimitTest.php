@@ -106,18 +106,17 @@ class ReleaseLimitTest extends TestCase
             ->assertJsonPath('errors.amount.0', ProjectFinancialService::NO_RELEASE);
         $this->assertSame(0, PayrollBatch::count());
 
-        // A batch prepared while a release counted cannot be submitted once none does.
+        // A batch prepared while a release counted cannot be routed once none does.
         $release = $this->releaseFunds();
         $batch = $this->preparePayroll();
-        $this->payrollFileFor($batch, $this->assistant);
         AuditLogger::muted(fn () => $release->update(['status' => 'upcoming', 'released_at' => null]));
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")
+        $this->startRouting($batch)
             ->assertStatus(422)
             ->assertJsonPath('errors.amount.0', ProjectFinancialService::NO_RELEASE);
         $this->assertSame('draft', $batch->fresh()->workflow_status);
     }
 
-    public function test_a_purchase_request_can_be_drafted_but_not_submitted_before_any_release(): void
+    public function test_a_purchase_request_can_be_drafted_but_not_routed_before_any_release(): void
     {
         // Drafts may still be saved.
         $this->actingAs($this->assistant)
@@ -127,9 +126,9 @@ class ReleaseLimitTest extends TestCase
             ->assertCreated();
 
         $request = $this->draftPurchaseRequest();
-        $this->postJson("/api/purchase-requests/{$request->id}/submit")
+        $this->startRouting($request)
             ->assertStatus(422)
-            ->assertJsonPath('errors.items.0', ProjectFinancialService::NO_RELEASE);
+            ->assertJsonPath('errors.amount.0', ProjectFinancialService::NO_RELEASE);
         $this->assertSame('draft', $request->fresh()->workflow_status);
     }
 
@@ -180,9 +179,9 @@ class ReleaseLimitTest extends TestCase
 
         // Nothing is left: a purchase request on the funder is refused too.
         $request = $this->draftPurchaseRequest(1);
-        $this->postJson("/api/purchase-requests/{$request->id}/submit")
+        $this->startRouting($request)
             ->assertStatus(422)
-            ->assertJsonPath('errors.items.0', $this->capMessage('10,001.00', '10,000.00'));
+            ->assertJsonPath('errors.amount.0', $this->capMessage('10,001.00', '10,000.00'));
     }
 
     public function test_the_released_line_is_on_the_balancing_query(): void
@@ -244,30 +243,27 @@ class ReleaseLimitTest extends TestCase
         $this->actingAs($this->finance)->postJson("/api/expenses/{$endorsed->id}/verify")->assertOk();
     }
 
-    public function test_the_limit_is_checked_again_when_a_payroll_or_purchase_request_is_approved(): void
+    public function test_the_limit_is_checked_again_at_the_cashier(): void
     {
         $release = $this->releaseFunds(null, 8800);
         $batch = $this->preparePayroll();
-        $this->payrollFileFor($batch, $this->assistant);
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
+        $this->startRouting($batch)->assertCreated();
 
-        // Another expense got in meanwhile.
+        // Another expense got in meanwhile: the check would pass the released total.
         $this->expenseIn('verified', null, true, ['amount' => 100]);
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")
-            ->assertStatus(422)
-            ->assertJsonPath('errors.amount.0', $this->capMessage('8,900.00', '8,800.00'));
-        $this->assertSame('submitted', $batch->fresh()->workflow_status);
+        $this->actingAs($this->assistant);
+        foreach (['BUDGET', 'ACCOUNTING', 'CASHIER'] as $office) {
+            $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => $office, 'received_at' => now()->toDateString()])->assertOk();
+        }
+        $check = fn () => $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-9', 'date_issued' => now()->toDateString()]);
+        $check()->assertStatus(422)
+            ->assertJsonPath('errors.amount.0', 'This check would bring spending to ₱8,900.00, more than the ₱8,800.00 released so far. Ask the Project Leader to request the next release.');
+        $this->assertSame('routing', $batch->fresh()->workflow_status);
 
-        AuditLogger::muted(fn () => $release->update(['amount' => 12400]));
-        $request = $this->draftPurchaseRequest(3500);
-        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/submit")->assertOk();
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-        // 8,800 payroll + 100 spent + 3,500 requested = 12,400: one peso short now.
-        AuditLogger::muted(fn () => $release->update(['amount' => 12399]));
-        $this->postJson("/api/purchase-requests/{$request->id}/endorse")
-            ->assertStatus(422)
-            ->assertJsonPath('errors.items.0', $this->capMessage('12,400.00', '12,399.00'));
-        $this->assertSame('submitted', $request->fresh()->workflow_status);
+        // The next release covers it.
+        AuditLogger::muted(fn () => $release->update(['amount' => 8900]));
+        $check()->assertOk();
+        $this->assertSame('paid', $batch->fresh()->workflow_status);
         $this->assertSame(1, ProjectTranche::count());
     }
 }

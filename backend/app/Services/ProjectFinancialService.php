@@ -284,6 +284,7 @@ class ProjectFinancialService
      * What was verified (became spent) between two moments: verified
      * expenses by verified_at, and the rows of payroll batches verified in
      * that window (gross pay). The same rule as spent(), limited in time.
+     * A paid batch counts as payroll through the expenses its check created.
      *
      * @return array{amount: float, expenses: int, payroll_batches: int}
      */
@@ -294,11 +295,12 @@ class ProjectFinancialService
             ->where('workflow_status', 'verified')->whereBetween('verified_at', [$start, $end]);
         $payroll = (float) self::onlySpentPayroll($project->payrolls())
             ->whereIn('payroll_batch_id', (clone $batches)->select('id'))->sum('gross_pay');
+        $paidBatches = (clone $expenses)->where('source', Expense::SOURCE_PAYROLL)->distinct()->count('payroll_batch_id');
 
         return [
             'amount' => round((float) (clone $expenses)->sum('amount') + $payroll, 2),
-            'expenses' => (clone $expenses)->count(),
-            'payroll_batches' => (clone $batches)->count(),
+            'expenses' => self::receiptScope(clone $expenses)->count(),
+            'payroll_batches' => (clone $batches)->count() + $paidBatches,
         ];
     }
 

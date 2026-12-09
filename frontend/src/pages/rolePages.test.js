@@ -223,17 +223,49 @@ test('the approved Line-item budget page reuses the same Form B table, with Spen
   assert.match(table, /label=\{`Sub-total, \$\{group\.name\}`\}/);
 });
 
-test('the Project Leader cancels a purchase request from the review panel only, with a reason', () => {
+test('the Project Leader only views purchase requests and payroll: no approve, return or cancel', () => {
   const panel = source('components/leader/RecordPanel.jsx');
-  // Shown for a purchase request the server marks cancellable (approved or partly fulfilled).
-  assert.match(panel, /item\.type === 'purchase_request' && item\.can_cancel && onCancel &&/);
-  assert.match(panel, />Cancel request<\/button>/);
-  // The same cancel endpoint, through a dialog that requires a reason.
+  assert.doesNotMatch(panel, /Cancel request|onCancel/);
   const actions = source('components/leader/useReviewActions.jsx');
-  assert.match(actions, /ENDPOINTS\.purchaseRequestStep\(item\.id, 'cancel'\), \{ reason \}/);
+  assert.doesNotMatch(actions, /purchaseRequestStep|payrollBatchStep|openCancel/);
+  assert.doesNotMatch(source('pages/leader/Submissions.jsx'), /onCancel/);
+  // Approve / return go to the expense routes only.
+  const leader = source('api/leader.js');
+  assert.doesNotMatch(leader, /payrollBatchStep|purchaseRequestStep/);
+  assert.doesNotMatch(source('components/leader/ReviewRow.jsx'), /cancel/i);
+});
+
+test('only the maker Research Assistant cancels a purchase request or payroll, with a reason', () => {
+  const actions = source('components/assistant/useRecordActions.jsx');
+  assert.match(actions, /routingUrl\(item\.type, item\.id, 'cancel'\), \{ reason \}/);
   assert.match(actions, /<ConfirmDialog[\s\S]*reasonLabel="Reason"/);
   assert.match(source('components/assistant/ConfirmDialog.jsx'), /if \(reasonLabel && !reason\.trim\(\)\)/);
-  assert.match(source('pages/leader/Submissions.jsx'), /onCancel=\{actions\.openCancel\}/);
-  // Never on list rows.
-  assert.doesNotMatch(source('components/leader/ReviewRow.jsx'), /cancel/i);
+  // The button follows the server's can_cancel (true for the maker only).
+  assert.match(source('components/assistant/AssistantRecordPanel.jsx'), /item\.can_cancel && \(/);
+});
+
+test('the Research Assistant routes purchase requests and payroll and enters the check', () => {
+  const panel = source('components/assistant/AssistantRecordPanel.jsx');
+  for (const flag of ['can_route', 'can_issue_check', 'can_back_to_draft', 'can_undo_step', 'can_set_numbers']) {
+    assert.match(panel, new RegExp(`item\\.${flag} && \\(`), flag);
+  }
+  assert.match(panel, /<RoutingTimeline routing=\{item\.routing\} \/>/);
+  const actions = source('components/assistant/useRecordActions.jsx');
+  assert.match(actions, /<RoutingStepDialog record=\{modal\.item\}/);
+  assert.match(actions, /<IssueCheckDialog record=\{modal\.item\}/);
+  assert.match(actions, /routingUrl\(item\.type, item\.id, 'back-to-draft'\), \{ remarks: reason \}/);
+  assert.match(actions, /apiWrite\('delete', routingStepUrl\(/);
+  // Purchase requests and payroll are never submitted, and payroll files are no longer uploaded.
+  assert.doesNotMatch(actions, /purchaseRequestStep\(id, 'submit'\)|payrollBatchStep\(id, 'submit'\)|payroll_file/);
+  const payroll = source('pages/assistant/AssistantPayroll.jsx');
+  assert.doesNotMatch(payroll, /Upload payroll file|Submit batch|Net pay|row\.net/);
+  assert.match(payroll, /<RoutingTimeline routing=\{record\.routing\} \/>/);
+  assert.match(payroll, /actions\.issueCheck\(record\)/);
+});
+
+test('Finance/Admin reads purchase requests and payroll but never acts on them', () => {
+  const page = source('pages/finance/FinancePurchaseRequests.jsx');
+  assert.doesNotMatch(page, /apiWrite|NumbersDialog/);
+  assert.doesNotMatch(source('components/finance/useVerifyActions.jsx'), /payrollBatchStep/);
+  assert.doesNotMatch(source('pages/finance/FinancePayroll.jsx'), /can_verify|net pay/);
 });

@@ -306,7 +306,7 @@ class LibApprovalTest extends TestCase
                 'purpose' => 'Glassware', 'funding_source' => 'funder',
                 'items' => [['lib_category_id' => $this->lineItem->id, 'quantity' => 2, 'unit' => 'set', 'description' => 'Beakers', 'unit_cost' => 1750]],
             ]],
-            [$this->finance, "/api/projects/{$this->project->id}/payroll", ['month' => '2026-03', 'lib_category_id' => $ps->id]],
+            [$this->assistant, "/api/projects/{$this->project->id}/payroll", ['month' => '2026-03', 'lib_category_id' => $ps->id]],
             [$this->projectLeader, "/api/projects/{$this->project->id}/budget-requests", ['type' => 'fund_release', 'project_tranche_id' => $tranche->id, 'justification' => 'Start of work.']],
         ];
 

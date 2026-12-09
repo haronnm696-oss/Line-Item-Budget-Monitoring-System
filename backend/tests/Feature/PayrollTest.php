@@ -147,14 +147,14 @@ class PayrollTest extends TestCase
         $this->assertSame(30000.0, (float) $payroll->fresh()->gross_pay);
     }
 
-    public function test_no_deduction_setting_is_needed_to_submit(): void
+    public function test_no_deduction_setting_or_payroll_file_is_needed_to_route(): void
     {
         $this->assertFalse(file_exists(config_path('payroll.php')));
         $this->assertNull(config('payroll'));
         $this->onePayroll();
 
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$this->batch()->id}/submit")
-            ->assertOk()->assertJsonPath('batch.workflow_status', 'submitted');
+        $this->startRouting($this->batch())->assertCreated()->assertJsonPath('routing.workflow_status', 'routing');
+        $this->assertRowsAre('routing', 'draft');
     }
 
     public function test_overlapping_periods_are_refused(): void
@@ -209,7 +209,6 @@ class PayrollTest extends TestCase
         };
         $verified = $legacy('verified', 9);
         $draft = $legacy('draft', 10);
-        $this->payrollFileFor($draft, $this->assistant);
 
         // Verified: unchanged, shown as recorded.
         $this->actingAs($this->assistant)->getJson("/api/projects/{$this->project->id}/payroll?month=2026-09")->assertOk()
@@ -225,9 +224,9 @@ class PayrollTest extends TestCase
         $this->assertTrue($register->json('has_recorded_deductions'));
         $this->assertEquals(27900, $register->json('totals.net'));
 
-        // Draft: must be recomputed before it can be submitted; then net = gross.
+        // Draft: must be recomputed before it can be routed; then net = gross.
         $this->getJson("/api/projects/{$this->project->id}/payroll?month=2026-10")->assertJsonPath('batch.needs_recompute', true);
-        $this->postJson("/api/payroll-batches/{$draft->id}/submit")->assertStatus(422)
+        $this->startRouting($draft)->assertStatus(422)
             ->assertJsonPath('errors.rows.0', PayrollService::NEEDS_RECOMPUTE);
         $this->postJson("/api/projects/{$this->project->id}/payroll/compute", ['month' => '2026-10'])->assertOk()
             ->assertJsonPath('legacy_amounts', false)
@@ -236,7 +235,7 @@ class PayrollTest extends TestCase
         $row = $draft->rows()->firstOrFail();
         $this->assertSame([30000.0, 0.0, 0.0, 30000.0], [(float) $row->gross_pay, (float) $row->allowance, (float) $row->total_deductions, (float) $row->net_pay]);
         $this->assertSame(0, $row->deductions()->count());
-        $this->postJson("/api/payroll-batches/{$draft->id}/submit")->assertOk();
+        $this->startRouting($draft)->assertCreated();
     }
 
     // ------------------------------------------------------------ create from personnel
@@ -304,13 +303,12 @@ class PayrollTest extends TestCase
         $this->assertSame(2, AuditTrail::where('id', '>', $audit)->where('action', 'deleted')->count());
         $this->assertSame(1, AuditTrail::where('id', '>', $audit)->where('action', 'computed')->count());
 
-        // Once submitted, clearing a rate changes nothing and compute is refused.
-        $this->payrollFileFor($this->batch(), $this->assistant);
-        $this->postJson("/api/payroll-batches/{$this->batch()->id}/submit")->assertOk();
+        // Once in routing, clearing a rate changes nothing and compute is refused.
+        $this->startRouting($this->batch())->assertCreated();
         $this->rate($this->researcher, 0);
         $this->postJson("/api/projects/{$this->project->id}/payroll/compute", ['month' => $this->month])
             ->assertStatus(422)
-            ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be computed while it is submitted.');
+            ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be computed while it is in routing.');
         $this->assertSame(30000.0, (float) Payroll::where('personnel_id', $this->researcher->id)->value('gross_pay'));
     }
 
@@ -395,18 +393,17 @@ class PayrollTest extends TestCase
         $this->assertSame(40000.0, (float) Payroll::where('personnel_id', $this->researcher->id)->value('gross_pay'));
         $this->assertSame(25000.0, (float) Payroll::where('personnel_id', $this->assistant->id)->value('gross_pay'));
 
-        // Not once the batch is submitted.
-        $this->payrollFileFor($this->batch(), $this->assistant);
-        $this->postJson("/api/payroll-batches/{$this->batch()->id}/submit")->assertOk();
+        // Not once the batch is in routing.
+        $this->startRouting($this->batch())->assertCreated();
         $this->postJson("/api/projects/{$this->project->id}/payroll/compute", ['month' => $this->month])
             ->assertStatus(422)
-            ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be computed while it is submitted.');
+            ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be computed while it is in routing.');
         $this->postJson("/api/projects/{$this->project->id}/payroll", ['month' => $this->month, 'lib_category_id' => $this->ps->id])
             ->assertStatus(422)
-            ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be changed while it is submitted.');
+            ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be changed while it is in routing.');
     }
 
-    public function test_rows_are_edited_only_while_the_batch_is_draft_or_returned(): void
+    public function test_rows_are_edited_only_while_the_batch_is_a_draft(): void
     {
         $payroll = $this->onePayroll();
         $otherPs = AuditLogger::muted(fn () => LibCategory::create([
@@ -425,392 +422,83 @@ class PayrollTest extends TestCase
         $this->assertSame((int) $otherPs->id, (int) $payroll->fresh()->lib_category_id);
 
         $batch = $this->batch();
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
+        $this->startRouting($batch)->assertCreated();
         $this->patchJson("/api/payroll/{$payroll->id}", ['lib_category_id' => $this->ps->id])
             ->assertStatus(422)
-            ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be edited while it is submitted.');
+            ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be edited while it is in routing.');
 
-        // Returned: editable again.
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/return", ['reason' => 'Check the line item.'])->assertOk();
-        $this->actingAs($this->assistant)->patchJson("/api/payroll/{$payroll->id}", ['lib_category_id' => $this->ps->id])->assertOk();
+        // Sent back to draft by an office: editable again.
+        $this->postJson("/api/payroll-batches/{$batch->id}/back-to-draft", ['remarks' => 'Check the line item.'])->assertOk();
+        $this->patchJson("/api/payroll/{$payroll->id}", ['lib_category_id' => $this->ps->id])->assertOk();
+
+        // Finance/Admin no longer edits payroll.
+        $this->actingAs($this->finance)->patchJson("/api/payroll/{$payroll->id}", ['lib_category_id' => $otherPs->id])->assertForbidden();
     }
 
     // ------------------------------------------------------------ batch workflow
 
-    public function test_the_whole_month_moves_with_one_audit_entry_and_one_notification_per_hand_off(): void
+    public function test_the_batch_is_routed_and_the_check_pays_the_gross_on_each_ps_line_item(): void
     {
-        // No self-pay: neither the Project Leader nor a Finance/Admin is paid.
+        // The Project Leader and a Finance/Admin are paid too: no escalation any more.
         $this->rate($this->researcher, 30000);
-        $this->rate($this->assistant, 20000);
-        $this->rate(AuditLogger::muted(fn () => $this->member('researcher')), 45000);
+        $this->rate($this->projectLeader, 20000);
+        $this->rate($this->finance, 45000);
         $this->createMonth();
         $batch = $this->batch();
-        $link = "/payroll?project={$this->project->id}&month={$this->month}";
+        $finance = app(ProjectFinancialService::class);
 
         $audit = AuditTrail::count();
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")
-            ->assertOk()
-            ->assertJsonPath('batch.workflow_status', 'submitted')
-            ->assertJsonPath('batch.submitted_by.id', $this->assistant->id);
-        $this->assertStep($audit, 'submitted', $batch->id);
-        $this->assertNotified($this->projectLeader, 'submitted', $link);
-        $this->assertRowsAre('submitted', 'draft');
+        $this->startRouting($batch)->assertCreated();
+        $this->assertStep($audit, 'routed', $batch->id);
+        $this->assertRowsAre('routing', 'draft');
+        $this->assertSame(0, ApprovalRequest::count());
+        // In routing: not spent, held from new requests.
+        $this->assertSame(0.0, $finance->spent($this->project));
+        $this->assertSame(95000.0, $finance->sourceBalance($this->project, $this->ps->id, 'funder')['in_routing']);
 
-        $audit = AuditTrail::count();
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")
-            ->assertOk()->assertJsonPath('batch.workflow_label', 'Approved by Project Leader');
-        $this->assertStep($audit, 'endorsed', $batch->id);
-        $this->assertNotified($this->finance, 'endorsed', $link);
-        $this->assertNotified($this->finance2, 'endorsed', $link);
-        $this->assertRowsAre('endorsed', 'draft');
+        foreach (['BUDGET', 'ACCOUNTING', 'CASHIER'] as $office) {
+            $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => $office, 'received_at' => now()->toDateString()])->assertOk();
+        }
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-0451', 'date_issued' => now()->toDateString()])
+            ->assertOk();
 
-        $audit = AuditTrail::count();
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/verify")
-            ->assertOk()->assertJsonPath('batch.workflow_status', 'verified');
-        $this->assertStep($audit, 'verified', $batch->id);
-        $this->assertNotified($this->assistant, 'verified', $link);
-        $this->assertRowsAre('verified', 'approved');
+        $this->assertSame('paid', $batch->fresh()->workflow_status);
+        $this->assertRowsAre('paid', 'released');
+        // One verified expense for the PS line item: the gross pay.
+        $this->assertSame(95000.0, $finance->spent($this->project));
+        $this->assertSame(95000.0, $finance->spentPayroll($this->project));
+        $expense = \App\Models\Expense::where('payroll_batch_id', $batch->id)->sole();
+        $this->assertSame(['verified', 'payroll', 'CHK-0451', 95000.0], [$expense->workflow_status, $expense->source, $expense->check_no, (float) $expense->amount]);
+        // The payroll register lists the paid batch.
+        $register = $this->getJson("/api/projects/{$this->project->id}/payroll-register?period=all")->assertOk();
+        $this->assertSame([$batch->id], array_column($register->json('months'), 'batch_id'));
+        $this->assertEquals(95000, $register->json('totals.gross'));
+    }
 
-        // Three rows, three hand-offs: 1 + 2 + 1 notifications (one per recipient per hand-off).
-        $this->assertSame(4, DB::table('notifications')->count());
-        // A verified batch is spent: 30,000 + 20,000 + 45,000.
-        $this->assertSame(95000.0, app(ProjectFinancialService::class)->spent($this->project));
-        $this->assertSame(95000.0, app(ProjectFinancialService::class)->spentPayroll($this->project));
+    public function test_only_research_assistants_prepare_and_route_payroll(): void
+    {
+        $this->onePayroll();
+        $batch = $this->batch();
 
-        // Files of a verified payroll stay.
+        foreach ([$this->projectLeader, $this->finance, $this->researcher, $this->programLeader, $this->outsider] as $user) {
+            $this->startRouting($batch, $user)->assertForbidden();
+            $this->actingAs($user)->postJson("/api/projects/{$this->project->id}/payroll/compute", ['month' => $this->month])->assertForbidden();
+        }
+        $this->assertSame('draft', $batch->fresh()->workflow_status);
+    }
+
+    public function test_payroll_files_are_no_longer_uploaded_but_older_ones_stay_listed(): void
+    {
+        $this->onePayroll();
+        $batch = $this->batch();
+        $this->payrollFileFor($batch, $this->assistant); // an older file
+
         $this->actingAs($this->assistant)->post("/api/payroll-batches/{$batch->id}/documents", [
-            'file' => UploadedFile::fake()->create('late.pdf', 10, 'application/pdf'), 'document_type' => 'payroll_file',
-        ], ['Accept' => 'application/json'])->assertStatus(422);
-    }
-
-    public function test_return_and_reject_need_a_reason_and_go_back_to_the_submitter(): void
-    {
-        $this->onePayroll();
-        $batch = $this->batch();
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/return", ['reason' => ' '])->assertStatus(422);
-        $audit = AuditTrail::count();
-        $this->postJson("/api/payroll-batches/{$batch->id}/return", ['reason' => 'Wrong honorarium.'])
-            ->assertOk()->assertJsonPath('batch.workflow_status', 'returned')->assertJsonPath('batch.return_reason', 'Wrong honorarium.');
-        $this->assertStep($audit, 'returned', $batch->id);
-        $this->assertNotified($this->assistant, 'returned');
-        $this->assertRowsAre('returned', 'draft');
-
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk()->assertJsonPath('batch.return_reason', null);
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/reject", [])->assertStatus(422)->assertJsonValidationErrors(['reason']);
-        $audit = AuditTrail::count();
-        $this->postJson("/api/payroll-batches/{$batch->id}/reject", ['reason' => 'Missing DTR.'])
-            ->assertOk()->assertJsonPath('batch.workflow_status', 'returned');
-        $this->assertStep($audit, 'rejected', $batch->id);
-        $this->assertSame('Missing DTR.', AuditTrail::latest('id')->value('reason'));
-        $this->assertNotified($this->assistant, 'rejected');
-    }
-
-    public function test_batch_roles_and_maker_checker(): void
-    {
-        $this->onePayroll();
-        $batch = $this->batch();
-
-        // Only RA / FIN submit; only the Project Leader approves; only FIN verifies.
-        foreach ([$this->projectLeader, $this->researcher, $this->programLeader] as $user) {
-            $this->actingAs($user)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertForbidden();
-        }
-        $this->actingAs($this->outsider)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertForbidden();
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertStatus(422); // draft: invalid transition
-
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-        foreach ([$this->assistant, $this->finance, $this->researcher, $this->programLeader] as $user) {
-            $this->actingAs($user)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertForbidden();
-        }
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-        foreach ([$this->assistant, $this->projectLeader, $this->researcher] as $user) {
-            $this->actingAs($user)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertForbidden();
-        }
-        $this->assertSame('endorsed', $batch->fresh()->workflow_status);
-    }
-
-    public function test_whoever_prepared_or_recomputed_the_batch_cannot_check_it(): void
-    {
-        // The Research Assistant prepares; Finance/Admin recomputes, so becomes a maker too.
-        $this->onePayroll();
-        $batch = $this->batch();
-        $this->actingAs($this->finance)->postJson("/api/projects/{$this->project->id}/payroll/compute", ['month' => $this->month])->assertOk();
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/verify")
-            ->assertForbidden()->assertJsonPath('message', 'You cannot verify or reject a payroll you prepared.');
-        $this->postJson("/api/payroll-batches/{$batch->id}/reject", ['reason' => 'x'])->assertForbidden();
-        $this->actingAs($this->finance2)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertOk();
-    }
-
-    // ------------------------------------------------------------ self-pay escalation
-
-    public function test_a_batch_with_the_project_leaders_pay_goes_to_the_program_leader(): void
-    {
-        $this->rate($this->researcher, 30000);
-        $this->rate($this->projectLeader, 45000);
-        $this->createMonth();
-        $batch = $this->batch();
-
-        $audit = AuditTrail::count();
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")
-            ->assertOk()
-            ->assertJsonPath('batch.workflow_status', 'submitted')
-            ->assertJsonPath('batch.escalated_step', 'approve')
-            ->assertJsonPath('batch.waiting_text', "Waiting for Program Leader (includes the Project Leader's pay)");
-        $this->assertStep($audit, 'submitted', $batch->id);
-
-        // A pending "payroll" approval request on the Program Leader Approvals page.
-        $approval = ApprovalRequest::findOrFail($batch->fresh()->approval_request_id);
-        $this->assertSame(['payroll', 'pending', $batch->id, 'approve'], [$approval->type, $approval->status, $approval->payload['payroll_batch_id'], $approval->payload['step']]);
-        $this->assertSame(75000.0, (float) $approval->amount);
-        $pending = collect($this->actingAs($this->programLeader)->getJson('/api/program/approvals?status=pending')->json('approvals'));
-        $this->assertNotNull($pending->firstWhere('id', $approval->id));
-
-        // One notification each: the Program Leader to decide, the Project Leader to know.
-        $this->assertSame(2, DB::table('notifications')->count());
-        $this->assertSame("/program-approvals?project={$this->project->id}", $this->programLeader->notifications()->first()->data['link']);
-        $note = $this->projectLeader->notifications()->first();
-        $this->assertSame('escalated', $note->data['event']);
-        $this->assertStringContainsString('Waiting for Program Leader (includes your pay)', $note->data['message']);
-
-        // The Project Leader sees why and cannot approve or return it.
-        $this->actingAs($this->projectLeader)
-            ->getJson("/api/projects/{$this->project->id}/payroll?month={$this->month}")
-            ->assertOk()->assertJsonPath('batch.waiting_text', 'Waiting for Program Leader (includes your pay)');
-        $this->postJson("/api/payroll-batches/{$batch->id}/endorse")
-            ->assertForbidden()->assertJsonPath('message', 'Waiting for Program Leader (includes your pay).');
-        $this->postJson("/api/payroll-batches/{$batch->id}/return", ['reason' => 'x'])->assertForbidden();
-
-        // The Program Leader approves: the batch moves with one audit entry (on the batch).
-        $audit = AuditTrail::count();
-        $this->actingAs($this->programLeader)
-            ->postJson("/api/program/approvals/{$approval->id}/decision", ['decision' => 'approved'])
-            ->assertOk();
-        $this->assertStep($audit, 'approved', $batch->id);
-        $this->assertSame('endorsed', $batch->fresh()->workflow_status);
-        $this->assertSame($this->programLeader->id, (int) $batch->fresh()->pl_reviewed_by);
-        $this->assertRowsAre('endorsed', 'draft');
-        $this->assertNotified($this->finance, 'endorsed');
-        $this->assertNotified($this->finance2, 'endorsed');
-
-        // Verification as usual.
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertOk()->assertJsonPath('batch.workflow_status', 'verified');
-    }
-
-    public function test_a_program_leader_rejection_returns_the_batch_and_a_resubmit_escalates_again(): void
-    {
-        $this->rate($this->researcher, 30000);
-        $this->rate($this->projectLeader, 45000);
-        $this->createMonth();
-        $batch = $this->batch();
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-        $first = (int) $batch->fresh()->approval_request_id;
-
-        $audit = AuditTrail::count();
-        $this->actingAs($this->programLeader)
-            ->postJson("/api/program/approvals/{$first}/decision", ['decision' => 'rejected', 'remarks' => 'Honoraria rate is above the approved LIB.'])
-            ->assertOk();
-        $this->assertStep($audit, 'returned', $batch->id);
-        $this->assertSame('returned', $batch->fresh()->workflow_status);
-        $this->assertSame('Honoraria rate is above the approved LIB.', $batch->fresh()->return_reason);
-        $this->assertNotified($this->assistant, 'returned');
-        // No "budget request" notification for a payroll step.
-        $this->assertCount(0, $this->assistant->notifications()->get()->filter(fn ($n) => $n->data['kind'] === 'budget_request'));
-
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-        $second = (int) $batch->fresh()->approval_request_id;
-        $this->assertNotSame($first, $second);
-        $this->assertSame('pending', ApprovalRequest::find($second)->status);
-    }
-
-    public function test_a_batch_with_the_verifiers_pay_needs_another_verifier(): void
-    {
-        $this->rate($this->researcher, 30000);
-        $this->rate($this->finance, 28000);
-        $this->createMonth();
-        $batch = $this->batch();
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")
-            ->assertOk()->assertJsonPath('batch.escalated_step', null);
-
-        // Only the Finance/Admin who may verify is told.
-        $this->assertNotified($this->finance2, 'endorsed');
-        $this->assertCount(0, $this->finance->notifications()->get());
-
-        $this->actingAs($this->finance)
-            ->getJson("/api/projects/{$this->project->id}/payroll?month={$this->month}")
-            ->assertJsonPath('batch.can_verify', false)
-            ->assertJsonPath('batch.waiting_text', 'Waiting for another Finance/Admin (includes your pay)');
-        $this->postJson("/api/payroll-batches/{$batch->id}/verify")
-            ->assertForbidden()->assertJsonPath('message', 'You cannot verify or reject a payroll that includes your pay.');
-        $this->postJson("/api/payroll-batches/{$batch->id}/reject", ['reason' => 'x'])->assertForbidden();
-
-        $this->actingAs($this->finance2)
-            ->getJson("/api/projects/{$this->project->id}/payroll?month={$this->month}")
-            ->assertJsonPath('batch.can_verify', true);
-        $this->postJson("/api/payroll-batches/{$batch->id}/verify")->assertOk()->assertJsonPath('batch.workflow_status', 'verified');
-    }
-
-    public function test_with_no_other_verifier_the_program_leader_verifies(): void
-    {
-        $this->rate($this->finance, 28000);
-        $this->rate($this->finance2, 27000);
-        $this->createMonth();
-        $batch = $this->batch();
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-
-        $audit = AuditTrail::count();
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")
-            ->assertOk()
-            ->assertJsonPath('batch.escalated_step', 'verify')
-            ->assertJsonPath('batch.waiting_text', 'Waiting for the Program Leader to verify (no other Finance/Admin can)');
-        $this->assertStep($audit, 'endorsed', $batch->id);
-        $approval = ApprovalRequest::findOrFail($batch->fresh()->approval_request_id);
-        $this->assertSame(['payroll', 'verify', $this->projectLeader->id], [$approval->type, $approval->payload['step'], (int) $approval->requested_by]);
-        $this->assertNotified($this->programLeader, 'endorsed');
-        $this->assertCount(0, $this->finance->notifications()->get());
-
-        foreach ([$this->finance, $this->finance2] as $user) {
-            $this->actingAs($user)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertForbidden();
-        }
-
-        $audit = AuditTrail::count();
-        $this->actingAs($this->programLeader)
-            ->postJson("/api/program/approvals/{$approval->id}/decision", ['decision' => 'approved'])
-            ->assertOk();
-        $this->assertStep($audit, 'verified', $batch->id);
-        $this->assertSame($this->programLeader->id, (int) $batch->fresh()->verified_by);
-        $this->assertRowsAre('verified', 'approved');
-        $this->assertNotified($this->assistant, 'verified');
-    }
-
-    public function test_with_two_program_leaders_the_other_one_verifies(): void
-    {
-        // The Project Leader and every Finance/Admin are paid: both steps escalate.
-        $secondLeader = AuditLogger::muted(fn () => $this->makePerson('program-leader'));
-        $this->rate($this->projectLeader, 45000);
-        $this->rate($this->finance, 28000);
-        $this->rate($this->finance2, 27000);
-        $this->createMonth();
-        $batch = $this->batch();
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-
-        $this->actingAs($this->programLeader)
-            ->postJson('/api/program/approvals/' . $batch->fresh()->approval_request_id . '/decision', ['decision' => 'approved'])
-            ->assertOk();
-        $verifyStep = ApprovalRequest::findOrFail($batch->fresh()->approval_request_id);
-        $this->assertSame('verify', $verifyStep->payload['step']);
-
-        $this->postJson("/api/program/approvals/{$verifyStep->id}/decision", ['decision' => 'approved'])
-            ->assertForbidden()->assertJsonPath('message', 'You cannot approve or reject a request you created.');
-        $this->assertSame('endorsed', $batch->fresh()->workflow_status);
-
-        $this->actingAs($secondLeader)
-            ->postJson("/api/program/approvals/{$verifyStep->id}/decision", ['decision' => 'approved'])
-            ->assertOk();
-        $this->assertSame('verified', $batch->fresh()->workflow_status);
-    }
-
-    public function test_a_single_program_leader_who_approved_cannot_verify_until_an_eligible_finance_admin_is_assigned(): void
-    {
-        // The only Program Leader approves (the Project Leader is paid); every
-        // Finance/Admin is paid too, so nobody may verify.
-        $this->rate($this->projectLeader, 45000);
-        $this->rate($this->finance, 28000);
-        $this->rate($this->finance2, 27000);
-        $this->createMonth();
-        $batch = $this->batch();
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-        $approveStep = (int) $batch->fresh()->approval_request_id;
-
-        $audit = AuditTrail::count();
-        $this->actingAs($this->programLeader)
-            ->postJson("/api/program/approvals/{$approveStep}/decision", ['decision' => 'approved'])
-            ->assertOk();
-        $this->assertStep($audit, 'approved', $batch->id);
-
-        // Blocked: no verify request, the batch waits for verification.
-        $this->assertSame('endorsed', $batch->fresh()->workflow_status);
-        $this->assertSame($approveStep, (int) $batch->fresh()->approval_request_id);
-        $this->assertSame(0, ApprovalRequest::where('status', 'pending')->where('type', 'payroll')->count());
-        $message = 'No eligible verifier. Assign a Finance/Admin who is not paid in this batch to the project.';
-        $this->actingAs($this->assistant)
-            ->getJson("/api/projects/{$this->project->id}/payroll?month={$this->month}")
-            ->assertJsonPath('batch.verification_blocked', true)
-            ->assertJsonPath('batch.waiting_text', 'Waiting for verification. ' . $message);
-
-        // The Program Leader is told once (although they acted), with a link to Users and roles.
-        $notes = $this->programLeader->notifications()->get()->filter(fn ($n) => $n->data['event'] === 'verification_blocked');
-        $this->assertCount(1, $notes);
-        $this->assertStringContainsString($message, $notes->first()->data['message']);
-        $this->assertSame('/program-users', $notes->first()->data['link']);
-
-        // Nobody can verify: not the paid Finance/Admin, not the approving Program Leader.
-        foreach ([$this->finance, $this->finance2, $this->programLeader] as $user) {
-            $this->actingAs($user)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertForbidden();
-        }
-        $this->actingAs($this->programLeader)
-            ->postJson("/api/program/approvals/{$approveStep}/decision", ['decision' => 'approved'])
-            ->assertStatus(409);
-
-        // Assign an unpaid Finance/Admin: they verify normally.
-        $newFinance = AuditLogger::muted(fn () => $this->member('finance-admin'));
-        $this->actingAs($newFinance)
-            ->getJson("/api/projects/{$this->project->id}/payroll?month={$this->month}")
-            ->assertJsonPath('batch.verification_blocked', false)
-            ->assertJsonPath('batch.can_verify', true);
-        $audit = AuditTrail::count();
-        $this->postJson("/api/payroll-batches/{$batch->id}/verify")->assertOk()->assertJsonPath('batch.workflow_status', 'verified');
-        $this->assertStep($audit, 'verified', $batch->id);
-        $this->assertSame($newFinance->id, (int) $batch->fresh()->verified_by);
-        $this->assertNotified($this->assistant, 'verified');
-    }
-
-    public function test_payroll_files_attach_to_the_batch(): void
-    {
-        $this->onePayroll();
-        $batch = $this->batch();
-        $batch->documents()->delete(); // start with no file
-        $this->actingAs($this->assistant);
-        $upload = fn (string $type) => $this->post("/api/payroll-batches/{$batch->id}/documents", [
-            'file' => UploadedFile::fake()->create('payroll.pdf', 20, 'application/pdf'), 'document_type' => $type,
-        ], ['Accept' => 'application/json']);
-
-        $audit = AuditTrail::count();
-        $upload('payroll_file')->assertCreated()->assertJsonPath('document.document_type', 'payroll_file');
-        $this->assertSame($audit + 1, AuditTrail::count());
-        $upload('receipt')->assertStatus(422)->assertJsonValidationErrors(['document_type']);
+            'file' => UploadedFile::fake()->create('payroll.pdf', 20, 'application/pdf'), 'document_type' => 'payroll_file',
+        ], ['Accept' => 'application/json'])->assertStatus(405);
 
         $this->actingAs($this->projectLeader)->getJson("/api/payroll-batches/{$batch->id}/documents")->assertOk()->assertJsonCount(1, 'documents');
         $this->actingAs($this->outsider)->getJson("/api/payroll-batches/{$batch->id}/documents")->assertForbidden();
-    }
-
-    public function test_a_batch_without_a_payroll_file_cannot_be_submitted(): void
-    {
-        $this->onePayroll();
-        $batch = $this->batch();
-        $batch->documents()->delete();
-        $audit = AuditTrail::count();
-
-        // An "other" document is not the payroll file.
-        $this->actingAs($this->assistant)->post("/api/payroll-batches/{$batch->id}/documents", [
-            'file' => UploadedFile::fake()->create('memo.pdf', 20, 'application/pdf'), 'document_type' => 'other',
-        ], ['Accept' => 'application/json'])->assertCreated();
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")
-            ->assertStatus(422)
-            ->assertJsonPath('errors.documents.0', 'Upload the payroll file before submitting.');
-        $this->assertSame('draft', $batch->fresh()->workflow_status);
-        $this->assertSame($audit + 1, AuditTrail::count()); // only the upload
-
-        $this->post("/api/payroll-batches/{$batch->id}/documents", [
-            'file' => $this->uniqueUpload('payroll.pdf'), 'document_type' => 'payroll_file',
-        ], ['Accept' => 'application/json'])->assertCreated();
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk()->assertJsonPath('batch.workflow_status', 'submitted');
     }
 
     public function test_backfill_maps_the_old_payroll_status(): void
@@ -886,10 +574,6 @@ class PayrollTest extends TestCase
         $this->actingAs($by ?? $this->assistant)
             ->postJson("/api/projects/{$this->project->id}/payroll", ['month' => $this->month, 'lib_category_id' => $this->ps->id])
             ->assertCreated();
-        // The payroll file every submit needs (tests of the rule remove it).
-        if (! $this->batch()->documents()->where('document_type', 'payroll_file')->exists()) {
-            $this->payrollFileFor($this->batch(), $by ?? $this->assistant);
-        }
     }
 
     /** One draft payroll row (researcher, 30,000) prepared by $by. */

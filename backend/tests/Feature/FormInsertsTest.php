@@ -115,7 +115,6 @@ class FormInsertsTest extends TestCase
 
         // Routing (routing step and check dialogs): the purchase request through
         // the offices with no remarks, then the check, which inserts the expense.
-        config(['app.routing_enabled' => true]);
         $request = PurchaseRequest::where('project_id', $projectId)->firstOrFail();
         $request->documents()->create([
             'uploaded_by' => $this->assistant->id, 'document_type' => 'quotation', 'file_name' => 'quote.pdf',

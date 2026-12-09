@@ -10,48 +10,30 @@ use App\Models\PurchaseRequestItem;
 use App\Models\User;
 use App\Notifications\WorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
-use App\Support\WaitingNotifications;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Purchase request workflow: draft -> submitted -> endorsed ("Approved by
- * Project Leader") or returned (back to draft-like editing). No Finance
- * step. A submit needs a quotation or invoice document.
+ * Purchase requests (MSU Purchase Request form): the Research Assistant
+ * makes, edits and deletes a draft here. There is no approval in the
+ * system: the request is then routed through the offices and paid by the
+ * Cashier's check (DisbursementRoutingService: routing, back to draft,
+ * cancel, check). The Research Assistant may fill in the PR, SAI and ALOBS
+ * numbers and dates (setNumbers(), optional).
  *
- * A request has one or more items (MSU Purchase Request form), each charged
- * to its own line item: MOOE or a PS line without personnel (honoraria lines
- * are paid through Payroll only). Estimated cost = quantity x unit cost,
- * computed here; the request total is the sum. On submit and on approval
- * the items charged to each line item may not exceed its available amount
- * (the same rule as expenses, counting pending). An approved request holds
- * its items' amounts as pending on each line item.
+ * A request has one or more items, each charged to its own line item: MOOE
+ * or a PS line without personnel (honoraria lines are paid through Payroll
+ * only). Estimated cost = quantity x unit cost, computed here; the request
+ * total is the sum.
  *
- * Finance/Admin fills in the PR, SAI and ALOBS numbers and dates of an
- * approved (or fulfilled) request with setNumbers().
+ * Older requests keep their stages: submitted / endorsed / returned were
+ * converted to draft or routing (RoutingConversionService); fulfilled and
+ * cancelled ones stay as they are. An expense recorded by hand may still be
+ * linked to the open items of an approved request (fulfil() / release())
+ * until manual expenses are removed. Items are Open, Linked or Paid; the
+ * label follows them ("Partly fulfilled", "Fulfilled", label()).
  *
- * An approved request then ends as:
- *   fulfilled  every item has an expense: each expense pays ticked items on
- *              its own line item (ExpenseWorkflowService calls fulfil());
- *              deleting a linked draft expense frees its items (release())
- *   cancelled  by the Project Leader or the requester, with a reason, also
- *              when partly linked: only open items are released
- *
- * Items are Open, Linked (pending) or Paid (their expense is verified); the
- * label is "Partly fulfilled" while some items have an expense and not all
- * are paid, "Fulfilled" when all are paid (label()).
- *   cancelled  by the Project Leader or the requester, with a reason
- *
- * One audit entry per step. The Project Leader is notified on submit,
- * fulfil and cancel; the requester on a decision (and on a cancel by
- * someone else).
- *
- * A project has one Project Leader and the maker never approves: a request
- * made by the project's Project Leader (older data where they also hold an
- * encoder role, or they became the Project Leader later) skips the Project
- * Leader step. It is open for an expense at once (endorsed with
- * pl_reviewed_by empty, "Approved without Project Leader step") and
- * Finance/Admin is told; Finance/Admin then verifies the linked expense.
+ * One audit entry per change.
  */
 class PurchaseRequestService
 {
@@ -72,7 +54,8 @@ class PurchaseRequestService
     /** Label of an endorsed request that skipped the Project Leader step (made by the Project Leader). */
     public const NO_LEADER_STEP = 'Approved without Project Leader step (made by the Project Leader)';
 
-    private const ENCODERS = ['research-assistant', 'finance-admin'];
+    /** Who makes purchase requests (Finance/Admin only reads them). */
+    private const ENCODERS = ['research-assistant'];
 
     public const PARTLY_FULFILLED = 'Partly fulfilled';
     public const CANCELLED_PARTLY = 'Cancelled (partly fulfilled)';
@@ -130,7 +113,7 @@ class PurchaseRequestService
      */
     public function create(Project $project, array $data, User $actor): PurchaseRequest
     {
-        $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can create purchase requests.');
+        $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant of this project can create purchase requests.');
         app(LibApprovalService::class)->requireApproved($project, 'Purchase requests');
         app(ProjectLifecycleService::class)->requireOpenForSpending($project);
         $items = array_values($data['items'] ?? []);
@@ -153,7 +136,7 @@ class PurchaseRequestService
 
     public function update(PurchaseRequest $request, array $data, User $actor): PurchaseRequest
     {
-        $this->requireRole($request->project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can edit purchase requests.');
+        $this->requireRole($request->project, $actor, self::ENCODERS, 'Only a Research Assistant of this project can edit purchase requests.');
         $this->requireRequester($request, $actor, 'edit');
         $this->requireState($request, self::EDITABLE, 'edited');
 
@@ -187,7 +170,7 @@ class PurchaseRequestService
 
     public function delete(PurchaseRequest $request, User $actor): void
     {
-        $this->requireRole($request->project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can delete purchase requests.');
+        $this->requireRole($request->project, $actor, self::ENCODERS, 'Only a Research Assistant of this project can delete purchase requests.');
         $this->requireRequester($request, $actor, 'delete');
         $this->requireState($request, ['draft'], 'deleted');
 
@@ -200,106 +183,7 @@ class PurchaseRequestService
         });
     }
 
-    public function submit(PurchaseRequest $request, User $actor): PurchaseRequest
-    {
-        $this->requireRole($request->project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can submit purchase requests.');
-        $this->requireRequester($request, $actor, 'submit');
-        $this->requireState($request, self::EDITABLE, 'submitted');
-        app(ProjectLifecycleService::class)->requireOpenForSpending($request->project);
-
-        if (! $request->supportingDocuments()->exists()) {
-            throw ValidationException::withMessages([
-                'documents' => ['Attach a quotation or invoice before submitting.'],
-            ]);
-        }
-
-        $this->requireNotHonoraria((int) $request->project_id, $this->itemsAsInput($request));
-        // Release, then the release cap, then each line item's balance.
-        $this->requireReleasedFunds($request);
-        $this->requireAvailable($request);
-
-        // Made by the project's Project Leader: no Project Leader step.
-        $byLeader = $this->makerLeadsProject($request->project_id, $request->requested_by);
-
-        $request = $this->moveRecord($request, $byLeader ? 'endorsed' : 'submitted', $actor, 'submitted', self::EDITABLE, 'submitted', [
-            'submitted_at' => now(),
-            'return_reason' => null,
-            'pl_reviewed_by' => null,
-            'pl_reviewed_at' => null,
-        ]);
-
-        if ($byLeader) {
-            $this->notify($this->projectMembers($request->project_id, 'finance-admin'), $request, 'leader_submitted', $actor);
-        } else {
-            $this->notify($this->projectMembers($request->project_id, 'project-leader'), $request, 'submitted', $actor);
-        }
-
-        return $request;
-    }
-
-    /**
-     * A submitted request made by the project's Project Leader has nobody to
-     * approve it: open it for an expense without the Project Leader step
-     * (one audit entry, "rerouted"). Returns false when it does not apply.
-     */
-    public function skipLeaderStep(PurchaseRequest $request, User $actor): bool
-    {
-        if ($request->workflow_status !== 'submitted' || ! $this->makerLeadsProject($request->project_id, $request->requested_by)) {
-            return false;
-        }
-
-        $this->moveRecord($request, 'endorsed', $actor, 'rerouted', ['submitted'], 'rerouted', [
-            'pl_reviewed_by' => null,
-            'pl_reviewed_at' => null,
-        ], 'Made by the Project Leader, so it skips the Project Leader approval.');
-        $this->notify($this->projectMembers($request->project_id, 'finance-admin'), $request->fresh(), 'leader_submitted', $actor);
-
-        return true;
-    }
-
-    public function endorse(PurchaseRequest $request, User $actor): PurchaseRequest
-    {
-        $this->checkLeader($request, $actor, 'approve');
-        $this->requireState($request, ['submitted'], 'approved');
-        // No approval once the project is For closeout, Completed or Terminated (returning stays allowed).
-        app(ProjectLifecycleService::class)->requireOpenForSpending($request->project);
-        $request = AuditLogger::transaction(function () use ($request, $actor) {
-            // The released total and the balance may have changed since the
-            // submit; the release cap is checked under the project lock.
-            $this->requireReleasedFunds($request);
-            $this->requireAvailable($request);
-
-            return $this->moveRecord($request, 'endorsed', $actor, 'endorsed', ['submitted'], 'approved', [
-                'pl_reviewed_by' => $actor->id,
-                'pl_reviewed_at' => now(),
-            ]);
-        });
-
-        WaitingNotifications::leaderStepDone('purchase_request', (int) $request->id, (int) $request->project_id, $actor);
-        $this->notify($this->activeUser($request->requested_by), $request, 'endorsed', $actor);
-
-        return $request;
-    }
-
-    public function returnToRequester(PurchaseRequest $request, string $reason, User $actor): PurchaseRequest
-    {
-        $this->checkLeader($request, $actor, 'return');
-        $this->requireState($request, ['submitted'], 'returned');
-        $reason = $this->requireReason($reason, 'A reason is required to return a purchase request.');
-
-        $request = $this->moveRecord($request, 'returned', $actor, 'returned', ['submitted'], 'returned', [
-            'return_reason' => $reason,
-            'pl_reviewed_by' => $actor->id,
-            'pl_reviewed_at' => now(),
-        ], $reason);
-
-        WaitingNotifications::leaderStepDone('purchase_request', (int) $request->id, (int) $request->project_id, $actor);
-        $this->notify($this->activeUser($request->requested_by), $request, 'returned', $actor, $reason);
-
-        return $request;
-    }
-
-    // ---------------------------------------------------------------- after approval
+    // ---------------------------------------------------------------- older approved requests
 
     /**
      * Link an expense to items of an approved request: $itemIds are the
@@ -441,43 +325,16 @@ class PurchaseRequestService
     }
 
     /**
-     * Cancel an approved request that still has open items (Project Leader
-     * or requester; reason required). Only its open items are released;
-     * linked items stay with their expenses ("Cancelled (partly fulfilled)").
-     */
-    public function cancel(PurchaseRequest $request, string $reason, User $actor): PurchaseRequest
-    {
-        $isLeader = $request->project && $actor->hasRoleOn($request->project, 'project-leader');
-        $isRequester = (int) $request->requested_by === (int) $actor->id;
-        if (! $isLeader && ! $isRequester) {
-            abort(403, 'Only the Project Leader or the person who made this request can cancel it.');
-        }
-        $this->requireState($request, [PurchaseRequest::OPEN_APPROVED], 'cancelled');
-        $reason = $this->requireReason($reason, 'A reason is required to cancel a purchase request.');
-
-        $request = $this->moveRecord($request, 'cancelled', $actor, 'cancelled', [PurchaseRequest::OPEN_APPROVED], 'cancelled', [
-            'cancelled_at' => now(),
-            'cancelled_by' => $actor->id,
-            'cancel_reason' => $reason,
-        ], $reason);
-
-        $recipients = $this->projectMembers($request->project_id, 'project-leader')
-            ->merge($this->activeUser($request->requested_by))
-            ->unique('id')
-            ->values();
-        $this->notify($recipients, $request, 'cancelled', $actor, $reason);
-
-        return $request;
-    }
-
-    /**
-     * Finance/Admin fills in the PR No., SAI No. and ALOBS No. (and dates) of
-     * an approved or fulfilled request. One audit entry.
+     * The Research Assistant who made the request may fill in the PR No.,
+     * SAI No. and ALOBS No. (and dates), all optional, at any stage before
+     * it is closed (draft, in routing, paid; older approved or fulfilled
+     * requests too). One audit entry.
      */
     public function setNumbers(PurchaseRequest $request, array $data, User $actor): PurchaseRequest
     {
-        $this->requireRole($request->project, $actor, ['finance-admin'], 'Only Finance/Admin staff of this project can set the PR, SAI and ALOBS numbers.');
-        $allowed = [PurchaseRequest::OPEN_APPROVED, 'fulfilled'];
+        $this->requireRole($request->project, $actor, self::ENCODERS, 'Only a Research Assistant of this project can set the PR, SAI and ALOBS numbers.');
+        $this->requireRequester($request, $actor, 'set the numbers of');
+        $allowed = ['draft', 'returned', PurchaseRequest::ROUTING, PurchaseRequest::PAID, PurchaseRequest::OPEN_APPROVED, 'fulfilled'];
         $this->requireState($request, $allowed, 'given PR, SAI or ALOBS numbers');
 
         return AuditLogger::transaction(function () use ($request, $data, $actor, $allowed) {
@@ -593,56 +450,6 @@ class PurchaseRequestService
         }
     }
 
-    /**
-     * The items charged to the funder: refused before any release and when
-     * they would bring funder spending over the released total
-     * (ProjectFinancialService::requireWithinReleased). A submitted request
-     * is not pending yet, so it is not counted against itself. Items on the
-     * counterpart are not limited by releases.
-     */
-    private function requireReleasedFunds(PurchaseRequest $request): void
-    {
-        $funder = round((float) collect($request->amountsByLine())
-            ->where('funding_source', LibCategory::SOURCE_FUNDER)
-            ->sum('amount'), 2);
-        if ($funder <= 0) {
-            return;
-        }
-        app(ProjectFinancialService::class)->requireWithinReleased($request->project, $funder, 0.0, 'items');
-    }
-
-    /**
-     * Per line item and source, the items charged to it may not exceed the
-     * available amount (allocated - spent - pending). A submitted request is
-     * not pending yet, so it is not counted against itself.
-     */
-    private function requireAvailable(PurchaseRequest $request): void
-    {
-        $finance = app(ProjectFinancialService::class);
-        $project = $request->project;
-        $problems = [];
-        foreach ($request->amountsByLine() as $row) {
-            $balance = $finance->sourceBalance($project, $row['lib_category_id'], $row['funding_source']);
-            if (! $balance) {
-                continue;
-            }
-            // Money in routing is held for its check: not available here either.
-            $available = round((float) $balance['available_for_new'], 2);
-            if ($row['amount'] > $available) {
-                $problems[] = sprintf(
-                    'The items charged to %s total ₱%s, more than the ₱%s available.',
-                    $balance['name'],
-                    number_format($row['amount'], 2),
-                    number_format(max(0, $available), 2)
-                );
-            }
-        }
-        if ($problems) {
-            $problems[] = 'Lower the amounts or ask the Project Leader for a realignment.';
-            throw ValidationException::withMessages(['items' => [implode(' ', $problems)]]);
-        }
-    }
-
     private function numbers(PurchaseRequest $request): array
     {
         return collect(PurchaseRequest::NUMBER_FIELDS)
@@ -660,13 +467,7 @@ class PurchaseRequestService
         return 'purchase request';
     }
 
-    private function checkLeader(PurchaseRequest $request, User $actor, string $verb): void
-    {
-        $this->requireRole($request->project, $actor, ['project-leader'], "Only the Project Leader of this project can {$verb} purchase requests.");
-        $this->requireNotSame($request->requested_by, $actor, 'You cannot approve or return a purchase request you made.');
-    }
-
-    /** A draft or returned request belongs to its maker: only they edit, submit or delete it. */
+    /** A request belongs to its maker: only they edit, delete or number it. */
     private function requireRequester(PurchaseRequest $request, User $actor, string $verb): void
     {
         if ((int) $request->requested_by !== (int) $actor->id) {
@@ -688,17 +489,8 @@ class PurchaseRequestService
     {
         $request->loadMissing('project');
         $count = $request->lineItems()->count();
-        $what = $request->description . ' (' . $count . ' ' . ($count === 1 ? 'item' : 'items') . ', ₱' . number_format((float) $request->estimated_amount, 2) . ' est.)';
-        $because = $reason ? ' Reason: ' . $reason : '';
-
         [$title, $message] = match ($event) {
-            'submitted' => ['Purchase request waiting for your approval', "{$actor->name} submitted a purchase request: {$what}."],
-            'endorsed' => ['Purchase request approved', "{$actor->name} (Project Leader) approved your purchase request: {$what}."],
-            'leader_submitted' => ['Purchase request by the Project Leader', "{$request->requestedBy?->name} (Project Leader) made a purchase request: {$what}. It skips the Project Leader approval; you verify the expense recorded for it."],
-            'returned' => ['Purchase request returned to you', "{$actor->name} returned your purchase request: {$request->description}.{$because}"],
             'fulfilled' => ['Purchase request fulfilled', "{$actor->name} recorded an expense (₱" . number_format((float) $expense?->amount, 2) . ") that fulfils the purchase request: {$request->description}."],
-            'cancelled' => ['Purchase request cancelled', "{$actor->name} cancelled the approved purchase request: {$request->description}."
-                . ($request->fulfilment() === 'none' ? '' : ' Its open items are released; items already linked stay with their expenses.') . $because],
         };
 
         $this->notifyUsers($recipients, new WorkflowNotification([

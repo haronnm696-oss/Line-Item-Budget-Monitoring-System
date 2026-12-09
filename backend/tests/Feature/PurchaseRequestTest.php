@@ -14,9 +14,10 @@ use Tests\Feature\Concerns\BuildsExpenseWorkflow;
 use Tests\TestCase;
 
 /**
- * Purchase requests: draft -> submitted -> endorsed ("Approved by Project
- * Leader") or returned; a submit needs a quotation or invoice; no Finance
- * step. One audit entry per step, one notification per hand-off.
+ * Purchase requests: the Research Assistant makes the draft and routes it
+ * (a quotation or invoice is needed); no approval by the Project Leader or
+ * Finance/Admin. One audit entry per step. The routing and the check:
+ * DisbursementRoutingTest.
  */
 class PurchaseRequestTest extends TestCase
 {
@@ -43,82 +44,68 @@ class PurchaseRequestTest extends TestCase
             ->json('purchase_request.id');
         $this->assertStep($audit, 'created', $id);
 
-        // A submit needs a quotation or invoice.
-        $this->postJson("/api/purchase-requests/{$id}/submit")
+        // Routing needs a quotation or invoice.
+        $this->startRouting(PurchaseRequest::findOrFail($id))
             ->assertStatus(422)
-            ->assertJsonPath('errors.documents.0', 'Attach a quotation or invoice before submitting.');
+            ->assertJsonPath('errors.documents.0', 'Attach a quotation or invoice before routing.');
         $this->upload($id, 'other')->assertCreated();
-        $this->postJson("/api/purchase-requests/{$id}/submit")->assertStatus(422);
+        $this->startRouting(PurchaseRequest::findOrFail($id))->assertStatus(422);
 
         $audit = AuditTrail::count();
         $this->upload($id, 'quotation')->assertCreated();
         $this->assertSame($audit + 1, AuditTrail::count()); // the upload
 
         $audit = AuditTrail::count();
-        $this->postJson("/api/purchase-requests/{$id}/submit")->assertOk()->assertJsonPath('purchase_request.workflow_status', 'submitted');
-        $this->assertStep($audit, 'submitted', $id);
-        $this->assertNotified($this->projectLeader, 'submitted', $id);
+        $this->startRouting(PurchaseRequest::findOrFail($id))->assertCreated()->assertJsonPath('routing.workflow_status', 'routing');
+        $this->assertStep($audit, 'routed', $id);
+        // The Project Leader and both Finance/Admin are told routing started; nobody approves.
+        foreach ([$this->projectLeader, $this->finance, $this->finance2] as $user) {
+            $this->assertSame(1, $user->notifications()->get()->filter(fn ($n) => $n->data['event'] === 'routing_started')->count());
+        }
+        $this->assertSame(3, DB::table('notifications')->count());
 
-        $audit = AuditTrail::count();
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$id}/endorse")
-            ->assertOk()
-            ->assertJsonPath('purchase_request.workflow_status', 'endorsed')
-            ->assertJsonPath('purchase_request.workflow_label', 'Approved by Project Leader');
-        $this->assertStep($audit, 'endorsed', $id);
-        $this->assertNotified($this->assistant, 'endorsed', $id);
-        $this->assertSame(2, DB::table('notifications')->count());
-
-        // No Finance step and no edits after approval.
+        // No approval routes, and no edits or uploads while in routing.
+        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$id}/endorse")->assertStatus(404);
         $this->actingAs($this->finance)->postJson("/api/purchase-requests/{$id}/verify")->assertStatus(404);
         $this->actingAs($this->assistant)->patchJson("/api/purchase-requests/{$id}", ['quantity' => 9])->assertStatus(422);
         $this->upload($id, 'invoice')->assertStatus(422);
     }
 
-    public function test_return_needs_a_reason_and_the_request_can_be_fixed_and_resubmitted(): void
+    public function test_an_office_sends_it_back_with_remarks_and_it_is_fixed_and_routed_again(): void
     {
-        $request = $this->submitted();
+        $request = $this->draft();
+        $this->quotationFor($request, $this->assistant);
+        $this->startRouting($request)->assertCreated();
 
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$request->id}/return", ['reason' => ''])->assertStatus(422);
+        $this->postJson("/api/purchase-requests/{$request->id}/back-to-draft", ['remarks' => ''])->assertStatus(422);
         $audit = AuditTrail::count();
-        $this->postJson("/api/purchase-requests/{$request->id}/return", ['reason' => 'Get a second quotation.'])
-            ->assertOk()->assertJsonPath('purchase_request.workflow_status', 'returned');
-        $this->assertStep($audit, 'returned', $request->id);
-        $this->assertSame('Get a second quotation.', AuditTrail::latest('id')->value('reason'));
-        $this->assertNotified($this->assistant, 'returned', $request->id);
+        $this->postJson("/api/purchase-requests/{$request->id}/back-to-draft", ['remarks' => 'Get a second quotation.'])
+            ->assertOk()->assertJsonPath('routing.workflow_status', 'draft');
+        $this->assertStep($audit, 'returned_to_draft', $request->id);
+        $this->assertSame('Get a second quotation.', $request->fresh()->return_reason);
 
-        $this->actingAs($this->assistant)->patchJson("/api/purchase-requests/{$request->id}", ['estimated_amount' => 4000])
+        $this->patchJson("/api/purchase-requests/{$request->id}", ['estimated_amount' => 4000])
             ->assertOk()->assertJsonPath('purchase_request.estimated_amount', 4000);
-        $this->postJson("/api/purchase-requests/{$request->id}/submit")
-            ->assertOk()->assertJsonPath('purchase_request.return_reason', null);
+        $this->startRouting($request->fresh())->assertCreated()->assertJsonPath('routing.round', 2);
+        $this->assertNull($request->fresh()->return_reason);
     }
 
-    public function test_roles_maker_checker_and_scoping(): void
+    public function test_only_research_assistants_make_purchase_requests_and_the_numbers_are_theirs(): void
     {
-        foreach ([$this->projectLeader, $this->researcher, $this->programLeader, $this->outsider] as $user) {
+        foreach ([$this->projectLeader, $this->finance, $this->researcher, $this->programLeader, $this->outsider] as $user) {
             $this->actingAs($user)
                 ->postJson("/api/projects/{$this->project->id}/purchase-requests", $this->payload())
                 ->assertForbidden();
         }
-        $this->actingAs($this->finance)->postJson("/api/projects/{$this->project->id}/purchase-requests", $this->payload())->assertCreated();
-
-        $request = $this->submitted();
-        foreach ([$this->assistant, $this->finance, $this->researcher, $this->programLeader] as $user) {
-            $this->actingAs($user)->postJson("/api/purchase-requests/{$request->id}/endorse")->assertForbidden();
-            $this->actingAs($user)->postJson("/api/purchase-requests/{$request->id}/return", ['reason' => 'x'])->assertForbidden();
-        }
         $this->actingAs($this->outsider)->getJson("/api/projects/{$this->project->id}/purchase-requests")->assertForbidden();
-        $this->actingAs($this->outsider)->postJson("/api/purchase-requests/{$request->id}/endorse")->assertForbidden();
 
-        // A Project Leader cannot approve a request they made (e.g. one recorded under their name).
-        $own = $this->submitted($this->projectLeader);
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$own->id}/endorse")
-            ->assertForbidden()->assertJsonPath('message', 'You cannot approve or return a purchase request you made.');
-
-        // Invalid transition.
-        $draft = $this->draft();
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$draft->id}/endorse")
-            ->assertStatus(422)
-            ->assertJsonPath('errors.workflow_status.0', 'This purchase request cannot be approved while it is draft.');
+        // PR, SAI and ALOBS numbers: optional, entered by the Research Assistant who made it.
+        $request = $this->draft();
+        $this->actingAs($this->finance)->patchJson("/api/purchase-requests/{$request->id}/numbers", ['pr_no' => 'PR-1'])->assertForbidden();
+        $this->actingAs($this->member('research-assistant'))->patchJson("/api/purchase-requests/{$request->id}/numbers", ['pr_no' => 'PR-1'])->assertForbidden();
+        $this->actingAs($this->assistant)->patchJson("/api/purchase-requests/{$request->id}/numbers", ['pr_no' => ' PR-2026-11-004 ', 'pr_date' => '2026-11-20'])
+            ->assertOk()->assertJsonPath('purchase_request.pr_no', 'PR-2026-11-004')->assertJsonPath('purchase_request.pr_date', '2026-11-20');
+        $this->patchJson("/api/purchase-requests/{$request->id}/numbers", ['pr_no' => ''])->assertOk()->assertJsonPath('purchase_request.pr_no', null);
     }
 
     public function test_only_the_requester_deletes_and_only_a_draft(): void
@@ -239,44 +226,25 @@ class PurchaseRequestTest extends TestCase
             ->assertStatus(422)->assertJsonPath('errors.purchase_request_id.0', 'This expense is already linked to a purchase request.');
     }
 
-    public function test_cancel_by_the_project_leader_or_the_requester_with_a_reason(): void
+    public function test_only_the_research_assistant_who_made_it_cancels_a_draft_with_a_reason(): void
     {
-        $request = $this->approved();
+        $request = $this->draft();
 
-        foreach ([$this->finance, $this->researcher, $this->programLeader] as $user) {
-            $this->actingAs($user)->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'x'])
-                ->assertForbidden()->assertJsonPath('message', 'Only the Project Leader or the person who made this request can cancel it.');
+        foreach ([$this->projectLeader, $this->finance, $this->researcher, $this->programLeader, $this->outsider] as $user) {
+            $this->actingAs($user)->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'x'])->assertForbidden();
         }
-        $this->actingAs($this->outsider)->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'x'])->assertForbidden();
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => ' '])
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => ' '])
             ->assertStatus(422)->assertJsonValidationErrors(['reason']);
 
         $audit = AuditTrail::count();
         $this->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'Budget moved to travel.'])
-            ->assertOk()
-            ->assertJsonPath('purchase_request.workflow_status', 'cancelled')
-            ->assertJsonPath('purchase_request.cancel_reason', 'Budget moved to travel.')
-            ->assertJsonPath('purchase_request.cancelled_by.id', $this->projectLeader->id);
+            ->assertOk()->assertJsonPath('routing.workflow_status', 'cancelled');
         $this->assertStep($audit, 'cancelled', $request->id);
-        $this->assertSame('Budget moved to travel.', AuditTrail::latest('id')->value('reason'));
-        // The Project Leader cancelled: the requester is told (the actor never is).
-        $this->assertNotified($this->assistant, 'cancelled', $request->id);
-        $this->assertCount(0, $this->projectLeader->notifications()->get());
+        $this->assertSame(['Budget moved to travel.', $this->assistant->id], [$request->fresh()->cancel_reason, (int) $request->fresh()->cancelled_by]);
 
-        // The requester cancels another one: the Project Leader is told.
-        $mine = $this->approved();
-        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$mine->id}/cancel", ['reason' => 'No longer needed.'])->assertOk();
-        $this->assertNotified($this->projectLeader, 'cancelled', $mine->id);
-
-        // Only an approved, unfulfilled request can be cancelled.
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'again'])->assertStatus(422);
-        $this->postJson("/api/purchase-requests/{$this->submitted()->id}/cancel", ['reason' => 'x'])->assertStatus(422);
-        $fulfilled = $this->approved();
-        $this->actingAs($this->assistant)
-            ->postJson("/api/projects/{$this->project->id}/expenses", $this->expensePayload(['purchase_request_id' => $fulfilled->id]))
-            ->assertCreated();
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$fulfilled->id}/cancel", ['reason' => 'x'])
-            ->assertStatus(422)->assertJsonPath('errors.workflow_status.0', 'This purchase request cannot be cancelled while it is fulfilled.');
+        // Not again, and not an older approved request.
+        $this->postJson("/api/purchase-requests/{$request->id}/cancel", ['reason' => 'again'])->assertStatus(422);
+        $this->postJson("/api/purchase-requests/{$this->approved()->id}/cancel", ['reason' => 'x'])->assertStatus(422);
     }
 
     // ------------------------------------------------------------ helpers

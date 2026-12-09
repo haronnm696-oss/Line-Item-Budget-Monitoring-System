@@ -3,11 +3,13 @@ import client from './client';
 import { apiGet, apiWrite } from './http';
 import { failureMessage, performWrite } from '../lib/apiResult';
 
-/** The workflow route that approves / returns each queue record type. */
+/**
+ * The workflow route that approves / returns each queue record type. Only
+ * expenses: purchase requests and payroll go through document routing,
+ * which the Project Leader only views.
+ */
 const STEP_URL = {
   expense: (id, action) => (action === 'approve' ? ENDPOINTS.endorseExpense(id) : ENDPOINTS.returnExpense(id)),
-  payroll: (id, action) => ENDPOINTS.payrollBatchStep(id, action === 'approve' ? 'endorse' : 'return'),
-  purchase_request: (id, action) => ENDPOINTS.purchaseRequestStep(id, action === 'approve' ? 'endorse' : 'return'),
 };
 
 /** Approve, or return with a reason, through the record's existing workflow route. */

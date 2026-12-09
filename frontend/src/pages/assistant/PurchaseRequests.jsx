@@ -15,17 +15,26 @@ import SubmissionTable from '../../components/assistant/SubmissionTable';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
+import { expenseLineItems } from '../../lib/expenseForm';
+import { forNewRequest } from '../../lib/routing';
+import { peso } from '../../components/money';
 
+// The purchase request's own names for the shared tabs.
+const TAB_LABEL = { waiting: 'In routing', approved: 'Approved (before routing)', completed: 'Paid, fulfilled or cancelled' };
 const STATUS = [
   ['all', 'All'],
-  ...SUBMISSION_TABS.map(([value, label]) => (value === 'completed' ? [value, 'Fulfilled or cancelled'] : [value, label])),
+  ...SUBMISSION_TABS.map(([value, label]) => [value, TAB_LABEL[value] ?? label]),
 ];
 const DEFAULTS = { status: 'all' };
 
 /**
- * Purchase requests (Research Assistant): create (draft, or save + attach
- * + submit), edit and resubmit when returned, cancel when approved but not
- * fulfilled. ?open= (also from a notification) shows the side panel.
+ * Purchase requests (Research Assistant): create (draft, or save with the
+ * quotation ready for routing), print it, record each office in order
+ * (Office of the President, OVCRED, Budget, Accounting, Cashier), enter the
+ * Cashier's check (creates the verified expenses), send back to draft when
+ * an office returns it, cancel (the maker, with a reason). Above the list,
+ * what a new request can still use on each line item and what is in
+ * routing. ?open= (also from a notification) shows the side panel.
  */
 export default function PurchaseRequests() {
   const picker = useAssignedProject({ role: 'research-assistant' });
@@ -38,9 +47,11 @@ export default function PurchaseRequests() {
 
   const projectId = picker.projectId;
   const list = useApiData(projectId ? `${ENDPOINTS.mySubmissions(projectId)}?tab=${status}&type=purchase_request` : null);
-  // Drafts can be saved before a release; submitting waits for one (the dialog says so, the server decides).
+  const balancing = useApiData(projectId ? ENDPOINTS.balancing(projectId) : null);
+  // Drafts can be saved before a release; routing waits for one (the server decides).
   const funds = useReleases(projectId);
-  const reload = () => { list.retry(); funds.refresh(); setRefreshKey((value) => value + 1); };
+  const reload = () => { list.retry(); balancing.retry(); funds.refresh(); setRefreshKey((value) => value + 1); };
+  const lines = expenseLineItems(balancing.data?.line_items ?? []).filter((line) => Number(line.allocated) > 0);
   const actions = useRecordActions({ projectId, onChanged: reload });
   const items = Array.isArray(list.data?.items) ? list.data.items : [];
 
@@ -74,6 +85,32 @@ export default function PurchaseRequests() {
       )}
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
+        {lines.length > 0 && (
+          <section className="program-card">
+            <div className="program-card-head">
+              <div>
+                <div className="program-card-title">What a new purchase request can use</div>
+                <div className="program-card-sub">Available less what is already in routing. Checked again when routing starts and at the Cashier.</div>
+              </div>
+            </div>
+            <ul className="ld-mini-list">
+              {lines.map((line) => {
+                const room = forNewRequest(line, null);
+                return (
+                  <li key={line.id}>
+                    <div>
+                      <b>{line.name}</b>
+                      <span>{line.type}{room.inRouting > 0 ? ` · ${peso(room.inRouting)} in routing` : ''}</span>
+                    </div>
+                    <div className="ld-mini-side">
+                      <b className={room.available < 0 ? 'is-risk' : ''}>{room.available < 0 ? '⚠ ' : ''}{peso(room.available)}</b>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
         <LoadState
           state={list}
           loadingText="Loading your purchase requests…"

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchMyItem } from '../../api/assistant';
-import { returnedLine } from '../../lib/assistantStatus';
+import { returnedLine, sentBackLine } from '../../lib/assistantStatus';
 import { submitBlockReason, useReleases } from '../../lib/releasedFunds';
 import { formatDate, formatDateTime } from '../../lib/datetime';
 import DocumentList from '../leader/DocumentList';
@@ -9,6 +9,7 @@ import PurchaseRequestItemsTable from '../PurchaseRequestItemsTable';
 import PurchaseRequestDownload from '../PurchaseRequestDownload';
 import DetailModal, { DetailNote } from '../DetailModal';
 import StagePill from './StagePill';
+import RoutingTimeline from './RoutingTimeline';
 
 const TYPE_ICON = { expense: '▤', payroll: '₱', purchase_request: '◇' };
 
@@ -47,10 +48,14 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
   const error = result?.key === key ? result.error : null;
   const busy = Boolean(item && actions.busyKey === item.key);
   const returned = returnedLine(item);
-  const editable = item && (item.can_edit || item.can_delete || item.can_submit || item.can_cancel || item.can_attach_receipt);
+  const sentBack = sentBackLine(item);
+  const routable = item && ['purchase_request', 'payroll'].includes(item.type);
+  const editable = item && (item.can_edit || item.can_delete || item.can_submit || item.can_cancel || item.can_attach_receipt
+    || item.can_route || item.can_issue_check || item.can_back_to_draft || item.can_undo_step || item.can_set_numbers);
   // A draft charged to the funder waits for a release and must fit what is
   // left of it; counterpart drafts are never held back (the server decides).
   const submitHeld = item ? submitBlockReason(item, funds.releases) : null;
+  const starting = item?.workflow_status === 'draft';
 
   const footer = editable ? (
     <>
@@ -58,7 +63,24 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
         <button type="button" className="program-btn danger" disabled={busy} onClick={() => actions.remove(item)}>Delete</button>
       )}
       {item.can_cancel && (
-        <button type="button" className="program-btn danger" disabled={busy} onClick={() => actions.cancel(item)}>Cancel request</button>
+        <button type="button" className="program-btn danger" disabled={busy} onClick={() => actions.cancel(item)}>{item.type === 'payroll' ? 'Cancel payroll' : 'Cancel request'}</button>
+      )}
+      {item.can_set_numbers && (
+        <button type="button" className="program-btn" disabled={busy} onClick={() => actions.setNumbers(item)}>PR / SAI / ALOBS</button>
+      )}
+      {item.can_undo_step && (
+        <button type="button" className="program-btn" disabled={busy} onClick={() => actions.undoStep(item)}>Undo last office</button>
+      )}
+      {item.can_back_to_draft && (
+        <button type="button" className="program-btn" disabled={busy} onClick={() => actions.backToDraft(item)}>Send back to draft</button>
+      )}
+      {item.can_route && (
+        <button type="button" className={`program-btn${starting ? '' : ' primary'}`} disabled={busy} onClick={() => actions.route(item)}>
+          {starting ? `Start routing (${item.routing?.next_office_label ?? 'first office'})` : `Record ${item.routing?.next_office_label ?? 'next office'}`}
+        </button>
+      )}
+      {item.can_issue_check && (
+        <button type="button" className="program-btn primary" disabled={busy} onClick={() => actions.issueCheck(item)}>Enter check</button>
       )}
       {item.can_attach_receipt && (
         <button type="button" className="program-btn primary" disabled={busy} onClick={() => actions.upload(item, { types: ['receipt'], title: 'Upload missing receipt' })}>
@@ -66,7 +88,7 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
         </button>
       )}
       {item.can_edit && (
-        <button type="button" className={`program-btn${item.can_submit && item.workflow_status === 'draft' ? '' : ' primary'}`} disabled={busy} onClick={() => actions.edit(item)}>
+        <button type="button" className={`program-btn${(item.can_submit && item.workflow_status === 'draft') || item.can_route ? '' : ' primary'}`} disabled={busy} onClick={() => actions.edit(item)}>
           {item.workflow_status === 'returned' ? 'Edit and resubmit' : (item.type === 'payroll' ? 'Open payroll' : 'Edit')}
         </button>
       )}
@@ -91,7 +113,9 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
         <StagePill status={item.workflow_status} type={item.type === 'purchase_request' ? 'purchase_request' : null} fulfilment={item.fulfilment} />
       )}
       amount={item?.amount ?? null}
-      hint={returned ? 'Fix what was returned, then resubmit.' : 'Nothing is sent until you submit.'}
+      hint={returned ? 'Fix what was returned, then resubmit.' : routable
+        ? 'Record each office the day it receives the printed form, in order.'
+        : 'Nothing is sent until you submit.'}
       actions={footer}
       onClose={onClose}
     >
@@ -109,10 +133,14 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
           </dl>
           {returned
             ? <DetailNote label="Returned" tone="risk">{returned}</DetailNote>
-            : item.next_step && <p className="ld-waiting"><span aria-hidden="true">◷</span> {item.next_step}</p>}
+            : sentBack
+              ? <DetailNote label="Sent back" tone="risk">{sentBack} {item.next_step}</DetailNote>
+              : item.next_step && <p className="ld-waiting"><span aria-hidden="true">◷</span> {item.next_step}</p>}
+
+          {routable && item.routing && <RoutingTimeline routing={item.routing} />}
 
           {Array.isArray(item.pr_items) && (
-            <PurchaseRequestItemsTable items={item.pr_items} total={item.pr_total} showStatus={['endorsed', 'fulfilled', 'cancelled'].includes(item.workflow_status)} />
+            <PurchaseRequestItemsTable items={item.pr_items} total={item.pr_total} showStatus={['endorsed', 'fulfilled', 'cancelled', 'paid'].includes(item.workflow_status)} />
           )}
           {item.type === 'purchase_request' && (
             <div className="ld-panel-actions pr-download">

@@ -39,7 +39,7 @@ class PayrollSpentTest extends TestCase
         ]));
     }
 
-    public function test_a_waiting_payroll_is_pending_and_a_verified_one_is_spent_on_its_line_item(): void
+    public function test_a_payroll_in_routing_is_held_and_a_paid_one_is_spent_on_its_line_item(): void
     {
         $this->appoint($this->researcher, 30000);
         $batch = $this->prepare();
@@ -48,14 +48,11 @@ class PayrollSpentTest extends TestCase
 
         $this->assertSame([0, 0, 50000], [$line()['spent'], $line()['pending'], $line()['available']]);
 
-        $this->actingAs($this->assistant)->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-        $this->assertSame([0, 30000, 30000, 20000], [$line()['spent'], $line()['pending'], $line()['pending_payroll'], $line()['available']]);
+        $this->startRouting($batch)->assertCreated();
+        $this->assertSame([0, 0, 30000, 20000], [$line()['spent'], $line()['pending'], $line()['in_routing'], $line()['available_for_new']]);
 
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-        $this->assertSame(30000, $line()['pending']);
-
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertOk();
-        $this->assertSame([30000, 30000, 0, 20000], [$line()['spent'], $line()['spent_payroll'], $line()['pending'], $line()['available']]);
+        $this->pay($batch)->assertOk();
+        $this->assertSame([30000, 30000, 0, 0, 20000], [$line()['spent'], $line()['spent_payroll'], $line()['pending'], $line()['in_routing'], $line()['available']]);
         $this->assertSame(30000.0, $this->honoraria->fresh()->spentAmount());
 
         // Listed with the spent transactions, and in the monthly chart and PS split.
@@ -77,22 +74,31 @@ class PayrollSpentTest extends TestCase
         $message = 'The November 2026 payroll charges ₱55,000.00 to Honoraria of project staff, more than the ₱50,000.00 available. Ask the Project Leader for a realignment, or take people out of this payroll.';
         $this->actingAs($this->assistant)->getJson($this->url('payroll?month=2026-11'))->assertOk()
             ->assertJsonPath('batch.over_balance', [$message]);
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")
-            ->assertStatus(422)->assertJsonPath('errors.amount.0', $message);
+        $this->startRouting($batch)
+            ->assertStatus(422)->assertJsonPath('errors.amount.0', '₱55,000.00 on Honoraria of project staff is more than the ₱50,000.00 still available. Lower the amounts or ask the Project Leader for a realignment.');
         $this->assertSame('draft', $batch->fresh()->workflow_status);
 
         // Within the balance once one person is taken out.
         $this->appoint($this->assistant, 0);
-        $this->postJson($this->url('payroll/compute'), ['month' => '2026-11'])->assertOk()->assertJsonPath('batch.over_balance', []);
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
+        $this->actingAs($this->assistant)->postJson($this->url('payroll/compute'), ['month' => '2026-11'])->assertOk()->assertJsonPath('batch.over_balance', []);
+        $this->startRouting($batch->fresh())->assertCreated();
 
-        // The balance shrank before verification (e.g. an older allocation change): refused then too.
+        // The balance shrank before the check (e.g. an older allocation change): the Cashier step refuses it.
         AuditLogger::muted(fn () => $this->honoraria->update(['allocated_amount' => 20000]));
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/verify")
-            ->assertStatus(422)->assertJsonValidationErrors(['amount']);
-        $this->assertSame('endorsed', $batch->fresh()->workflow_status);
+        $this->pay($batch)->assertStatus(422)->assertJsonValidationErrors(['amount']);
+        $this->assertSame('routing', $batch->fresh()->workflow_status);
         $this->assertSame(0.0, app(ProjectFinancialService::class)->spentPayroll($this->project));
+    }
+
+    /** The Research Assistant records Budget, Accounting and Cashier, then the check. */
+    private function pay(PayrollBatch $batch): \Illuminate\Testing\TestResponse
+    {
+        $this->actingAs($this->assistant);
+        foreach (['BUDGET', 'ACCOUNTING', 'CASHIER'] as $office) {
+            $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => $office, 'received_at' => now()->toDateString()])->assertOk();
+        }
+
+        return $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-11', 'date_issued' => now()->toDateString()]);
     }
 
     public function test_honoraria_lines_are_refused_for_expenses(): void
@@ -144,15 +150,13 @@ class PayrollSpentTest extends TestCase
         });
     }
 
-    /** The November 2026 batch prepared by the Research Assistant, with its payroll file. */
+    /** The November 2026 batch prepared by the Research Assistant. */
     private function prepare(): PayrollBatch
     {
         $this->actingAs($this->assistant)
             ->postJson($this->url('payroll'), ['month' => '2026-11', 'lib_category_id' => $this->honoraria->id])
             ->assertCreated();
-        $batch = PayrollBatch::where('project_id', $this->project->id)->firstOrFail();
-        $this->payrollFileFor($batch, $this->assistant);
 
-        return $batch;
+        return PayrollBatch::where('project_id', $this->project->id)->firstOrFail();
     }
 }

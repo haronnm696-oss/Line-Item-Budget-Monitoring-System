@@ -121,33 +121,6 @@ class ApprovalEmailsTest extends TestCase
         $this->assertStringContainsString('Amount: ₱1,400,000.00', $this->text($mail));
     }
 
-    public function test_a_payroll_with_the_project_leaders_pay_emails_the_program_leader_only(): void
-    {
-        $this->setHonorarium($this->researcher, 30000);
-        $this->setHonorarium($this->projectLeader, 45000);
-        Notification::fake();
-
-        $this->submittedBatch();
-
-        $mail = $this->mailTo($this->programLeader, 'payroll', 'submitted');
-        $this->assertSame('[LIB] Payroll waiting for your approval', $mail->subject);
-        $this->assertStringContainsString('Amount: ₱75,000.00', $this->text($mail));
-        // The paid Project Leader is told in-app only.
-        $this->assertInAppOnly($this->projectLeader, 'payroll', 'escalated');
-    }
-
-    public function test_a_payroll_verify_escalation_emails_the_program_leader(): void
-    {
-        $this->setHonorarium($this->finance, 28000);
-        $this->setHonorarium($this->finance2, 27000);
-        $batch = $this->submittedBatch();
-        Notification::fake();
-
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-
-        $this->assertSame('[LIB] Payroll waiting for your verification', $this->mailTo($this->programLeader, 'payroll', 'endorsed')->subject);
-    }
-
     // ------------------------------------------------------------ B. to the requester
 
     public function test_the_requester_is_emailed_when_a_budget_request_is_approved_or_returned(): void
@@ -190,33 +163,6 @@ class ApprovalEmailsTest extends TestCase
         $this->assertSame('[LIB] LIB approved', $this->mailTo($this->projectLeader, 'lib_approval', 'approved')->subject);
     }
 
-    public function test_the_submitter_is_emailed_when_the_program_leader_returns_an_escalated_payroll(): void
-    {
-        $this->setHonorarium($this->researcher, 30000);
-        $this->setHonorarium($this->projectLeader, 45000);
-        $batch = $this->submittedBatch();
-        Notification::fake();
-
-        $this->actingAs($this->programLeader)
-            ->postJson("/api/program/approvals/{$batch->approval_request_id}/decision", ['decision' => 'rejected', 'remarks' => 'Rate is above the LIB.'])
-            ->assertOk();
-
-        $this->assertSame('[LIB] Payroll returned to you', $this->mailTo($this->assistant, 'payroll', 'returned')->subject);
-    }
-
-    public function test_the_submitter_is_emailed_when_the_program_leader_verifies_a_payroll(): void
-    {
-        $this->setHonorarium($this->finance, 28000);
-        $this->setHonorarium($this->finance2, 27000);
-        $batch = $this->submittedBatch();
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-        Notification::fake();
-
-        $this->decide((int) $batch->fresh()->approval_request_id, 'approved', $this->programLeader);
-
-        $this->assertSame('[LIB] Payroll verified', $this->mailTo($this->assistant, 'payroll', 'verified')->subject);
-    }
-
     // ------------------------------------------------------------ in-app only
 
     public function test_other_hand_offs_send_no_email(): void
@@ -228,15 +174,12 @@ class ApprovalEmailsTest extends TestCase
         $this->actingAs($this->assistant)->postJson("/api/expenses/{$expense->id}/submit")->assertOk();
         Notification::assertSentTo($this->projectLeader, ExpenseWorkflowNotification::class, fn ($n, array $channels) => $channels === ['database']);
 
-        // RA -> Project Leader -> Finance: a payroll (nobody escalated).
+        // A payroll routed (even one that pays the Project Leader): in-app only.
         $this->setHonorarium($this->researcher, 30000);
-        $batch = $this->submittedBatch();
-        $this->assertInAppOnly($this->projectLeader, 'payroll', 'submitted');
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-        $this->assertInAppOnly($this->finance, 'payroll', 'endorsed');
-        // Project Leader returns it: the RA is told in-app only.
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/reject", ['reason' => 'Wrong month.'])->assertOk();
-        $this->assertInAppOnly($this->assistant, 'payroll', 'rejected');
+        $this->setHonorarium($this->projectLeader, 45000);
+        $this->routedBatch();
+        $this->assertInAppOnly($this->projectLeader, 'payroll', 'routing_started');
+        $this->assertInAppOnly($this->finance, 'payroll', 'routing_started');
 
         foreach (User::all() as $user) {
             $this->assertNoMail($user);
@@ -321,15 +264,14 @@ class ApprovalEmailsTest extends TestCase
         return ApprovalRequest::where('project_id', $this->project->id)->where('type', LibApprovalService::TYPE)->latest('id')->firstOrFail();
     }
 
-    private function submittedBatch(string $month = '2026-11'): PayrollBatch
+    private function routedBatch(string $month = '2026-11'): PayrollBatch
     {
         $this->actingAs($this->assistant)
             ->postJson("/api/projects/{$this->project->id}/payroll", ['month' => $month, 'lib_category_id' => $this->ps->id])
             ->assertCreated();
         [$year, $number] = array_map('intval', explode('-', $month));
         $batch = PayrollBatch::where('project_id', $this->project->id)->where('pay_year', $year)->where('pay_month', $number)->firstOrFail();
-        $this->payrollFileFor($batch, $this->assistant);
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
+        $this->startRouting($batch)->assertCreated();
 
         return $batch->fresh();
     }

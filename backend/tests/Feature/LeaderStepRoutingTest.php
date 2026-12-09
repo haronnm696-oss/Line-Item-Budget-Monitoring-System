@@ -95,34 +95,15 @@ class LeaderStepRoutingTest extends TestCase
         $this->actingAs($this->finance)->postJson("/api/expenses/{$expense->id}/verify")->assertOk();
     }
 
-    // ------------------------------------------------------------ purchase requests
+    // ------------------------------------------------------------ command
 
-    public function test_a_purchase_request_made_by_the_project_leader_skips_the_leader_step(): void
+    public function test_the_reroute_command_moves_existing_stuck_expenses(): void
     {
-        AuditLogger::muted(fn () => $this->assignTo($this->projectLeader, $this->project, 'research-assistant'));
-        $request = $this->purchaseRequestBy($this->projectLeader, 'draft');
-
-        $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$request->id}/submit")->assertOk();
-
-        $request->refresh();
-        $this->assertSame('endorsed', $request->workflow_status);
-        $this->assertNull($request->pl_reviewed_by);
-        $this->assertSame(PurchaseRequestService::NO_LEADER_STEP, PurchaseRequestService::label($request));
-        $this->assertSame(1, $this->finance->notifications()->count());
-
-        // The maker never approves it; the expense recorded for it still goes to Finance/Admin.
-        $this->postJson("/api/purchase-requests/{$request->id}/endorse")->assertForbidden();
-    }
-
-    public function test_the_reroute_command_moves_existing_stuck_requests_and_expenses(): void
-    {
-        AuditLogger::muted(fn () => $this->assignTo($this->projectLeader, $this->project, 'research-assistant'));
-        $request = $this->purchaseRequestBy($this->projectLeader, 'submitted');
         $expense = $this->expenseIn('submitted', $this->projectLeader);
         $other = $this->expenseIn('submitted', $this->assistant); // a normal one: stays with the Project Leader
 
         $this->artisan('workflow:reroute-leader-steps')
-            ->expectsOutput('Dry run. Expenses: 1, purchase requests: 1, expenses to the Program Leader to verify: 0. Payroll batches are checked only with --apply.')
+            ->expectsOutput('Dry run. Expenses: 1, expenses to the Program Leader to verify: 0.')
             ->assertSuccessful();
         $this->assertSame('submitted', $expense->fresh()->workflow_status);
 
@@ -130,97 +111,10 @@ class LeaderStepRoutingTest extends TestCase
             ->assertSuccessful();
 
         $this->assertSame('endorsed', $expense->fresh()->workflow_status);
-        $this->assertSame('endorsed', $request->fresh()->workflow_status);
         $this->assertSame('submitted', $other->fresh()->workflow_status);
-        $this->assertSame(2, AuditTrail::where('action', 'rerouted')->count());
+        $this->assertSame(1, AuditTrail::where('action', 'rerouted')->count());
     }
 
-    // ------------------------------------------------------------ payroll
-
-    public function test_a_payroll_that_pays_the_project_leader_goes_to_the_program_leader_then_finance(): void
-    {
-        $this->rate($this->researcher, 30000);
-        $this->rate($this->projectLeader, 45000);
-        $batch = $this->submittedBatch();
-
-        $approval = $batch->pendingEscalation();
-        $this->assertNotNull($approval);
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertForbidden();
-
-        $this->actingAs($this->programLeader)
-            ->postJson("/api/program/approvals/{$approval->id}/decision", ['decision' => 'approved'])
-            ->assertOk();
-        $this->assertSame('endorsed', $batch->fresh()->workflow_status);
-
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertOk();
-        $this->assertSame('verified', $batch->fresh()->workflow_status);
-    }
-
-    public function test_a_payroll_prepared_by_the_project_leader_goes_to_the_program_leader(): void
-    {
-        // Older data: the Project Leader also encodes, and prepares the batch (not paid in it).
-        AuditLogger::muted(fn () => $this->assignTo($this->projectLeader, $this->project, 'research-assistant'));
-        $this->rate($this->researcher, 30000);
-        $batch = $this->submittedBatch('2026-11', $this->projectLeader);
-
-        $approval = $batch->pendingEscalation();
-        $this->assertNotNull($approval, 'escalated, not waiting for "another Project Leader"');
-        $this->assertStringContainsString('prepared by the Project Leader', $approval->justification);
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertForbidden();
-
-        $this->actingAs($this->programLeader)
-            ->postJson("/api/program/approvals/{$approval->id}/decision", ['decision' => 'approved'])
-            ->assertOk();
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertOk();
-        $this->assertSame('verified', $batch->fresh()->workflow_status);
-    }
-
-    public function test_a_normal_payroll_still_goes_to_the_project_leader(): void
-    {
-        $this->rate($this->researcher, 30000);
-        $batch = $this->submittedBatch();
-
-        $this->assertNull($batch->pendingEscalation());
-        $this->actingAs($this->projectLeader)->postJson("/api/payroll-batches/{$batch->id}/endorse")->assertOk();
-        $this->actingAs($this->finance)->postJson("/api/payroll-batches/{$batch->id}/verify")->assertOk();
-    }
-
-    // ------------------------------------------------------------ helpers
-
-    private function purchaseRequestBy(User $user, string $stage): PurchaseRequest
-    {
-        return AuditLogger::muted(function () use ($user, $stage) {
-            $request = PurchaseRequest::create([
-                'project_id' => $this->project->id, 'lib_category_id' => $this->lineItem->id, 'requested_by' => $user->id,
-                'description' => 'Microscope slides', 'quantity' => 10, 'estimated_amount' => 3500,
-                'workflow_status' => $stage, 'submitted_at' => $stage === 'draft' ? null : now(),
-            ]);
-            $request->documents()->create([
-                'uploaded_by' => $user->id, 'document_type' => 'quotation', 'file_name' => 'quote.pdf',
-                'file_path' => 'documents/purchase-requests/' . $request->id . '/quote.pdf', 'disk' => 'local',
-                'size' => 1024, 'mime' => 'application/pdf', 'uploaded_at' => now(),
-            ]);
-
-            return $request;
-        });
-    }
-
-    private function rate(User $user, float $monthly): void
-    {
-        $this->setHonorarium($user, $monthly);
-    }
-
-    private function submittedBatch(string $month = '2026-11', ?User $maker = null): PayrollBatch
-    {
-        $maker ??= $this->assistant;
-        $this->actingAs($maker)
-            ->postJson("/api/projects/{$this->project->id}/payroll", ['month' => $month, 'lib_category_id' => $this->ps->id])
-            ->assertCreated();
-        [$year, $number] = array_map('intval', explode('-', $month));
-        $batch = PayrollBatch::where('project_id', $this->project->id)->where('pay_year', $year)->where('pay_month', $number)->firstOrFail();
-        $this->payrollFileFor($batch, $maker);
-        $this->postJson("/api/payroll-batches/{$batch->id}/submit")->assertOk();
-
-        return $batch->fresh();
-    }
+    // Purchase requests and payroll have no leader step any more (document
+    // routing): DisbursementRoutingTest, PurchaseRequestTest, PayrollTest.
 }

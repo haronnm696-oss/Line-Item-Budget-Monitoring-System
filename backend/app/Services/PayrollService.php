@@ -9,47 +9,32 @@ use App\Models\PayrollBatch;
 use App\Models\Project;
 use App\Models\ProjectPersonnel;
 use App\Models\User;
-use App\Notifications\WorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
-use App\Support\WaitingNotifications;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Payroll computation and approval (FR: automatic payroll computation). One
- * PayrollBatch per project and pay period (one or more consecutive months,
- * e.g. October to December 2025; periods of a project never overlap) groups
- * the rows, one per person:
- *
- *   draft --submit--> submitted --endorse--> endorsed --verify--> verified
- *   draft/returned <------ return (Project Leader) / reject (Finance/Admin)
- *
- * The hand-offs act on the whole batch: one audit entry and one
- * notification per recipient per hand-off.
- *
- * Self-pay: nobody approves or verifies a batch that includes their own
- * pay. A project has one Project Leader, so the approve step goes to the
- * Program Leader when the batch pays the Project Leader, or when no
- * Project Leader may approve it (they prepared it); never to "another
- * Project Leader". If no Finance/Admin
- * without pay in it (and not its maker or approver) may verify, the verify
- * step goes to the Program Leader. Both are pending "payroll" approval
- * requests on the Program Leader Approvals page (decideEscalation()).
+ * Payroll computation (FR: automatic payroll computation). One PayrollBatch
+ * per project and pay period (one or more consecutive months, e.g. October
+ * to December 2025; periods of a project never overlap) groups the rows,
+ * one per person. The Research Assistant prepares and computes the draft
+ * here; there is no approval in the system. The batch is then routed
+ * (OVCRED -> Budget -> Accounting -> Cashier) and paid by the Cashier's
+ * check (DisbursementRoutingService), which records one verified expense
+ * per PS line item for the gross pay.
  *
  * Rows are computed with PayrollCalculator from the project's personnel
  * (Special Orders): monthly honorarium x months the appointment is
  * effective within the period. Project honoraria have NO deductions and NO
- * allowances: net = gross. Rows can be edited only while the batch is draft
- * or returned; each row change has its own audit entry. A draft / returned
- * row still carrying an allowance or deductions from before must be
- * recomputed before the batch is submitted; verified batches stay as
- * recorded.
- * The rows' workflow columns follow the batch. A verified batch is spent
- * (ProjectFinancialService), charged to each row's PS line item from the
- * funder's share; submitted / approved batches are pending. A batch may not
- * charge a line item more than its available amount (checked on submit and
- * again when it is verified).
+ * allowances: the gross pay is what is paid. Rows can be edited only while
+ * the batch is a draft (or returned, older data); each row change has its
+ * own audit entry. A draft row still carrying an allowance or deductions
+ * from before must be recomputed before the batch is routed.
+ *
+ * Older batches keep their stages: a verified batch stays spent as it was
+ * recorded (ProjectFinancialService); submitted / approved ones were
+ * converted to routing (RoutingConversionService).
  */
 class PayrollService
 {
@@ -67,7 +52,8 @@ class PayrollService
         'cancelled' => 'Cancelled',
     ];
 
-    private const ENCODERS = ['research-assistant', 'finance-admin'];
+    /** Who prepares payroll (Finance/Admin only reads it). */
+    private const ENCODERS = ['research-assistant'];
 
     /** Longest pay period a batch may cover. */
     public const MAX_MONTHS = 12;
@@ -120,13 +106,6 @@ class PayrollService
         }
 
         return $messages;
-    }
-
-    private function requireWithinBalance(PayrollBatch $batch, bool $isPending): void
-    {
-        if ($messages = $this->overBalance($batch, $isPending)) {
-            throw ValidationException::withMessages(['amount' => $messages]);
-        }
     }
 
     /**
@@ -193,7 +172,7 @@ class PayrollService
      */
     public function createPeriod(Project $project, Carbon $from, Carbon $to, LibCategory $lineItem, User $actor): Collection
     {
-        $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can prepare payroll.');
+        $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant of this project can prepare payroll.');
         app(LibApprovalService::class)->requireApproved($project, 'Payroll');
         app(ProjectLifecycleService::class)->requireOpenForSpending($project);
         // Payroll is funder money: nothing before the first release.
@@ -313,7 +292,7 @@ class PayrollService
      */
     public function computeMonth(Project $project, int $year, int $month, User $actor): array
     {
-        $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can compute payroll.');
+        $this->requireRole($project, $actor, self::ENCODERS, 'Only a Research Assistant of this project can compute payroll.');
         app(LibApprovalService::class)->requireApproved($project, 'Payroll');
         app(ProjectLifecycleService::class)->requireOpenForSpending($project);
 
@@ -360,7 +339,7 @@ class PayrollService
      */
     public function update(Payroll $payroll, array $data, User $actor): Payroll
     {
-        $this->requireRole($payroll->project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can edit payroll.');
+        $this->requireRole($payroll->project, $actor, self::ENCODERS, 'Only a Research Assistant of this project can edit payroll.');
         $this->requireState($payroll->batch, PayrollBatch::EDITABLE, 'edited');
 
         return AuditLogger::transaction(function () use ($payroll, $data, $actor) {
@@ -371,352 +350,30 @@ class PayrollService
         });
     }
 
-    // ---------------------------------------------------------------- batch hand-offs
+    // ---------------------------------------------------------------- older escalations
 
     /**
-     * Submit the month. When the batch pays the Project Leader, or no
-     * Project Leader may approve it (see leaderStepEscalation()), the
-     * approve step goes to the Program Leader as a pending "payroll"
-     * approval request.
+     * True when an approval request is a payroll batch step that was
+     * escalated to the Program Leader (older approvals). There are no new
+     * ones: routing replaced the approvals, and the conversion closed the
+     * pending ones (RoutingConversionService). The Program Leader can no
+     * longer decide them (ProgramDashboardService::decide answers 409).
      */
-    public function submit(PayrollBatch $batch, User $actor): PayrollBatch
-    {
-        $this->requireRole($batch->project, $actor, self::ENCODERS, 'Only a Research Assistant or Finance/Admin staff of this project can submit payroll.');
-        $this->requireState($batch, PayrollBatch::EDITABLE, 'submitted');
-        app(ProjectLifecycleService::class)->requireOpenForSpending($batch->project);
-        if (! $batch->rows()->exists()) {
-            throw ValidationException::withMessages(['rows' => ['There is no payroll in this batch to submit.']]);
-        }
-        if ($why = $this->recomputeReason($batch)) {
-            throw ValidationException::withMessages(['rows' => [$why]]);
-        }
-        // Release, then the release cap, then each line item's balance.
-        $this->requireReleasedFunds($batch, false);
-        $this->requireWithinBalance($batch, false);
-        // Same rule as the Payroll page: the signed payroll file goes with the batch.
-        if (! $batch->documents()->where('document_type', 'payroll_file')->exists()) {
-            throw ValidationException::withMessages(['documents' => ['Upload the payroll file before submitting.']]);
-        }
-
-        $paidLeaders = $this->paidLeaders($batch);
-        $why = $this->leaderStepEscalation($batch);
-        $escalate = $why !== null;
-
-        $batch = AuditLogger::transaction(function () use ($batch, $actor, $why) {
-            $approval = $why !== null ? $this->escalate($batch, 'approve', $actor, $why) : null;
-
-            return $this->move($batch, 'submitted', $actor, 'submitted', PayrollBatch::EDITABLE, [
-                'submitted_at' => now(),
-                'submitted_by' => $actor->id,
-                'return_reason' => null,
-                'pl_reviewed_by' => null,
-                'pl_reviewed_at' => null,
-                'approval_request_id' => $approval?->id,
-            ]);
-        });
-
-        if ($escalate) {
-            $this->notifyEscalatedApproval($batch, $actor, $paidLeaders);
-        } else {
-            $this->notify($this->projectMembers($batch->project_id, 'project-leader'), $batch, 'submitted', $actor);
-        }
-
-        return $batch;
-    }
-
-    /**
-     * Why the Project Leader step goes to the Program Leader, or null when
-     * the project's Project Leader approves. Escalates when the batch pays
-     * a Project Leader of the project (also in older data with a second
-     * one), or when no Project Leader may approve it (they prepared it, or
-     * the project has none). Never "another Project Leader".
-     */
-    private function leaderStepEscalation(PayrollBatch $batch): ?string
-    {
-        $paidLeaders = $this->paidLeaders($batch);
-        if ($paidLeaders->isNotEmpty()) {
-            return sprintf(
-                'The %s payroll includes pay for the Project Leader (%s), so the Program Leader approves it.',
-                $batch->monthLabel(),
-                $paidLeaders->pluck('name')->join(', ')
-            );
-        }
-
-        if ($this->eligibleLeaders($batch)->isNotEmpty()) {
-            return null;
-        }
-
-        $makers = $this->projectMembers($batch->project_id, 'project-leader')
-            ->filter(fn (User $user) => in_array((int) $user->id, $batch->makerIds(), true));
-
-        return $makers->isNotEmpty()
-            ? sprintf('The %s payroll was prepared by the Project Leader (%s), so the Program Leader approves it.', $batch->monthLabel(), $makers->pluck('name')->join(', '))
-            : sprintf('No Project Leader of this project can approve the %s payroll, so the Program Leader approves it.', $batch->monthLabel());
-    }
-
-    private function notifyEscalatedApproval(PayrollBatch $batch, User $actor, Collection $paidLeaders): void
-    {
-        $why = $paidLeaders->isNotEmpty() ? 'It includes pay for the Project Leader' : 'No Project Leader can approve it (they prepared it, or the project has none)';
-        $this->notify($this->programLeaders(), $batch, 'submitted', $actor, null, [
-            'message' => "{$actor->name} submitted the {$batch->monthLabel()} payroll. {$why}, so it comes to you for approval.",
-            'link' => '/program-approvals?project=' . $batch->project_id,
-            'email' => true,
-        ]);
-        $this->notify($paidLeaders, $batch, 'escalated', $actor, null, [
-            'title' => 'Payroll sent to the Program Leader',
-            'message' => "The {$batch->monthLabel()} payroll includes your pay. Waiting for Program Leader (includes your pay).",
-        ]);
-    }
-
-    /**
-     * A submitted batch still waiting for the Project Leader although the
-     * leader step belongs to the Program Leader (older data, or the roles
-     * changed after it was submitted): escalate it now. One audit entry
-     * ("rerouted"). Returns false when it does not apply.
-     */
-    public function rerouteLeaderStep(PayrollBatch $batch, User $actor): bool
-    {
-        if ($batch->workflow_status !== 'submitted' || $batch->pendingEscalation() !== null) {
-            return false;
-        }
-        $why = $this->leaderStepEscalation($batch);
-        if ($why === null) {
-            return false;
-        }
-
-        AuditLogger::transaction(function () use ($batch, $actor, $why) {
-            // The request is the submitter's, so the Program Leader who
-            // triggered the reroute can still decide it (maker-checker).
-            $approval = $this->escalate($batch, 'approve', User::find($batch->submitted_by) ?? $actor, $why);
-            $old = $batch->only(['approval_request_id']);
-            $batch->update(['approval_request_id' => $approval->id]);
-            AuditLogger::write('rerouted', $batch, $old, ['approval_request_id' => $approval->id], $actor, $why);
-        });
-        $this->notifyEscalatedApproval($batch->fresh(), $actor, $this->paidLeaders($batch));
-
-        return true;
-    }
-
-    public function endorse(PayrollBatch $batch, User $actor): PayrollBatch
-    {
-        $this->checkLeader($batch, $actor, 'approve');
-        $this->requireState($batch, ['submitted'], 'approved');
-        $this->requireBeforeTermination($batch);
-
-        $batch = AuditLogger::transaction(function () use ($batch, $actor) {
-            // Checked again under the project lock: a race may not pass the released total.
-            $this->requireReleasedFunds($batch, true);
-            $moved = $this->move($batch, 'endorsed', $actor, 'endorsed', ['submitted'], [
-                'pl_reviewed_by' => $actor->id,
-                'pl_reviewed_at' => now(),
-            ]);
-
-            return $this->escalateVerifyIfNeeded($moved, $actor);
-        });
-
-        WaitingNotifications::leaderStepDone('payroll', (int) $batch->id, (int) $batch->project_id, $actor);
-        $this->notifyVerifiers($batch, $actor);
-
-        return $batch;
-    }
-
-    public function returnToPreparer(PayrollBatch $batch, string $reason, User $actor): PayrollBatch
-    {
-        $this->checkLeader($batch, $actor, 'return');
-        $this->requireState($batch, ['submitted'], 'returned');
-        $reason = $this->requireReason($reason, 'A reason is required to return a payroll.');
-
-        $batch = $this->move($batch, 'returned', $actor, 'returned', ['submitted'], [
-            'return_reason' => $reason,
-            'pl_reviewed_by' => $actor->id,
-            'pl_reviewed_at' => now(),
-        ], $reason);
-
-        WaitingNotifications::leaderStepDone('payroll', (int) $batch->id, (int) $batch->project_id, $actor);
-        $this->notify($this->activeUser($batch->submitted_by), $batch, 'returned', $actor, $reason);
-
-        return $batch;
-    }
-
-    public function verify(PayrollBatch $batch, User $actor): PayrollBatch
-    {
-        $this->checkVerifier($batch, $actor, 'verify');
-        $this->requireState($batch, ['endorsed'], 'verified');
-        $this->requireBeforeTermination($batch);
-        $batch = AuditLogger::transaction(function () use ($batch, $actor) {
-            // Verifying makes it spent: it must still fit what has been
-            // released (under the project lock) and its line items.
-            $this->requireReleasedFunds($batch, true);
-            $this->requireWithinBalance($batch, true);
-
-            return $this->move($batch, 'verified', $actor, 'verified', ['endorsed'], [
-                'verified_by' => $actor->id,
-                'verified_at' => now(),
-            ]);
-        });
-
-        $this->notify($this->activeUser($batch->submitted_by), $batch, 'verified', $actor);
-
-        return $batch;
-    }
-
-    public function reject(PayrollBatch $batch, string $reason, User $actor): PayrollBatch
-    {
-        $this->checkVerifier($batch, $actor, 'reject');
-        $this->requireState($batch, ['endorsed'], 'rejected');
-        $reason = $this->requireReason($reason, 'A reason is required to reject a payroll.');
-
-        // Rejected by Finance/Admin = sent back as returned.
-        $batch = $this->move($batch, 'returned', $actor, 'rejected', ['endorsed'], [
-            'return_reason' => $reason,
-        ], $reason);
-
-        $this->notify($this->activeUser($batch->submitted_by), $batch, 'rejected', $actor, $reason);
-
-        return $batch;
-    }
-
-    // ---------------------------------------------------------------- Program Leader escalation
-
-    /** True when an approval request is a payroll batch step escalated to the Program Leader. */
     public static function isEscalation(ApprovalRequest $approval): bool
     {
         return $approval->type === 'payroll' && ! empty(($approval->payload ?? [])['payroll_batch_id']);
     }
 
-    /**
-     * The Program Leader's decision on an escalated step (called inside
-     * ProgramDashboardService::decide()'s transaction). One audit entry, on
-     * the batch:
-     *   approve step: approved -> endorsed, rejected -> returned
-     *   verify step:  approved -> verified, rejected -> returned
-     */
-    public function decideEscalation(ApprovalRequest $approval, string $decision, ?string $remarks, User $actor): PayrollBatch
+    /** What the batch is waiting for, or null (routing: the office it is at). */
+    public function waitingText(PayrollBatch $batch): ?string
     {
-        $payload = $approval->payload ?? [];
-        $batch = PayrollBatch::query()->whereKey($payload['payroll_batch_id'] ?? 0)->lockForUpdate()->first();
-        $step = $payload['step'] ?? 'approve';
-        $expected = $step === 'verify' ? 'endorsed' : 'submitted';
-
-        if (! $batch || (int) $batch->approval_request_id !== (int) $approval->id || $batch->workflow_status !== $expected) {
-            abort(409, 'This payroll is no longer waiting for this decision.');
-        }
-        $this->requireNotMaker($batch, $actor, 'You cannot approve or verify a payroll you prepared.');
-        if (in_array((int) $actor->id, $batch->paidUserIds(), true)) {
-            abort(403, 'You cannot decide on a payroll that includes your pay.');
+        if ($batch->workflow_status !== PayrollBatch::ROUTING) {
+            return null;
         }
 
-        if ($decision === 'approved') {
-            $this->requireBeforeTermination($batch);
-        }
-
-        if ($step === 'approve') {
-            if ($decision === 'approved') {
-                $this->requireReleasedFunds($batch, true);
-                $moved = $this->move($batch, 'endorsed', $actor, 'approved', ['submitted'], [
-                    'pl_reviewed_by' => $actor->id,
-                    'pl_reviewed_at' => now(),
-                ], $remarks);
-
-                return $this->escalateVerifyIfNeeded($moved, $actor);
-            }
-
-            return $this->move($batch, 'returned', $actor, 'returned', ['submitted'], [
-                'return_reason' => $remarks,
-                'pl_reviewed_by' => $actor->id,
-                'pl_reviewed_at' => now(),
-            ], $remarks);
-        }
-
-        $this->requireNotSame($batch->pl_reviewed_by, $actor, 'You approved this payroll; another person must verify it.');
-        if ($decision === 'approved') {
-            $this->requireReleasedFunds($batch, true);
-            $this->requireWithinBalance($batch, true);
-        }
-
-        return $decision === 'approved'
-            ? $this->move($batch, 'verified', $actor, 'verified', ['endorsed'], ['verified_by' => $actor->id, 'verified_at' => now()], $remarks)
-            : $this->move($batch, 'returned', $actor, 'rejected', ['endorsed'], ['return_reason' => $remarks], $remarks);
-    }
-
-    /** Notifications for an escalated decision, after it is committed. */
-    public function notifyEscalationDecision(ApprovalRequest $approval, PayrollBatch $batch, User $actor): void
-    {
-        $step = ($approval->payload ?? [])['step'] ?? 'approve';
-        $batch = $batch->fresh();
-
-        if ($approval->status === 'approved' && $step === 'approve') {
-            $this->notifyVerifiers($batch, $actor);
-        } elseif ($approval->status === 'approved') {
-            // The Program Leader's decision: also emailed to the submitter.
-            $this->notify($this->activeUser($batch->submitted_by), $batch, 'verified', $actor, null, ['email' => true]);
-        } else {
-            $this->notify($this->activeUser($batch->submitted_by), $batch, $step === 'verify' ? 'rejected' : 'returned', $actor, $approval->review_notes, ['email' => true]);
-        }
-    }
-
-    /**
-     * What the batch is waiting for, worded for the viewer (null when it is
-     * not waiting for anyone).
-     */
-    public function waitingText(PayrollBatch $batch, ?User $viewer = null): ?string
-    {
-        $paid = $viewer && in_array((int) $viewer->id, $batch->paidUserIds(), true);
-        $escalated = $batch->pendingEscalation() !== null;
-
-        if ($batch->workflow_status === 'submitted') {
-            if ($escalated) {
-                return $paid ? 'Waiting for Program Leader (includes your pay)' : "Waiting for Program Leader (includes the Project Leader's pay)";
-            }
-
-            return 'Waiting for the Project Leader';
-        }
-
-        if ($batch->workflow_status === 'endorsed') {
-            if ($escalated) {
-                return 'Waiting for the Program Leader to verify (no other Finance/Admin can)';
-            }
-            if ($this->isVerificationBlocked($batch)) {
-                return 'Waiting for verification. ' . self::NO_VERIFIER;
-            }
-            if ($paid && $viewer && $batch->project && $viewer->hasRoleOn($batch->project, 'finance-admin')) {
-                return 'Waiting for another Finance/Admin (includes your pay)';
-            }
-
-            return 'Waiting for Finance/Admin';
-        }
-
-        return null;
-    }
-
-    /** Whether this user may verify / reject the batch now (Finance/Admin path). */
-    public function canVerify(PayrollBatch $batch, User $user): bool
-    {
-        if ($batch->workflow_status !== 'endorsed') {
-            return false;
-        }
-        try {
-            $this->checkVerifier($batch, $user, 'verify');
-
-            return true;
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            return false;
-        }
-    }
-
-    /** Whether this user may approve / return the batch now (Project Leader path). */
-    public function canApprove(PayrollBatch $batch, User $user): bool
-    {
-        if ($batch->workflow_status !== 'submitted') {
-            return false;
-        }
-        try {
-            $this->checkLeader($batch, $user, 'approve');
-
-            return true;
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            return false;
-        }
+        return $batch->current_office
+            ? 'In routing: at ' . \App\Models\RoutingStep::officeLabel($batch->current_office)
+            : 'In routing: record the office that has it';
     }
 
     // ---------------------------------------------------------------- helpers
@@ -819,15 +476,6 @@ class PayrollService
     }
 
     /**
-     * Terminated project: every month of the batch must be up to the month
-     * of the termination (checked with the batch's last month).
-     */
-    private function requireBeforeTermination(PayrollBatch $batch): void
-    {
-        app(ProjectLifecycleService::class)->requireBeforeTermination($batch->project, $batch->periodEnd(), 'period');
-    }
-
-    /**
      * $from / $to as first days of months, $to not before $from, at most
      * MAX_MONTHS months.
      *
@@ -873,223 +521,6 @@ class PayrollService
         return 'payroll';
     }
 
-    private function checkLeader(PayrollBatch $batch, User $actor, string $verb): void
-    {
-        $this->requireRole($batch->project, $actor, ['project-leader'], "Only the Project Leader of this project can {$verb} payroll.");
-        $this->requireNotMaker($batch, $actor, 'You cannot approve or return a payroll you prepared.');
-
-        $paid = in_array((int) $actor->id, $batch->paidUserIds(), true);
-        if ($batch->pendingEscalation()) {
-            abort(403, $paid ? 'Waiting for Program Leader (includes your pay).' : 'This payroll is waiting for the Program Leader.');
-        }
-        if ($paid) {
-            abort(403, 'You cannot approve or return a payroll that includes your pay.');
-        }
-    }
-
-    /**
-     * Finance/Admin of the project who did not prepare, approve or get paid
-     * in the batch. (When there is none, the verify step is escalated to the
-     * Program Leader and decided on the Approvals page.)
-     */
-    private function checkVerifier(PayrollBatch $batch, User $actor, string $verb): void
-    {
-        $this->requireRole($batch->project, $actor, ['finance-admin'], "Only Finance/Admin staff of this project can {$verb} payroll.");
-        $this->requireNotMaker($batch, $actor, 'You cannot verify or reject a payroll you prepared.');
-        $this->requireNotSame($batch->pl_reviewed_by, $actor, 'You approved this payroll as Project Leader; another person must verify it.');
-        if (in_array((int) $actor->id, $batch->paidUserIds(), true)) {
-            abort(403, 'You cannot verify or reject a payroll that includes your pay.');
-        }
-    }
-
-    /** Project Leaders of the project who are paid in the batch. */
-    private function paidLeaders(PayrollBatch $batch): Collection
-    {
-        $paid = $batch->paidUserIds();
-
-        return $this->projectMembers($batch->project_id, 'project-leader')
-            ->filter(fn (User $user) => in_array((int) $user->id, $paid, true))
-            ->values();
-    }
-
-    /** Project Leaders who may approve: not a maker, not paid in the batch. */
-    private function eligibleLeaders(PayrollBatch $batch): Collection
-    {
-        $excluded = array_merge($batch->makerIds(), $batch->paidUserIds());
-
-        return $this->projectMembers($batch->project_id, 'project-leader')
-            ->reject(fn (User $user) => in_array((int) $user->id, $excluded, true))
-            ->values();
-    }
-
-    /** Finance/Admin who may verify: not a maker, not the approver, not paid. */
-    private function eligibleVerifiers(PayrollBatch $batch): Collection
-    {
-        $excluded = array_merge($batch->makerIds(), $batch->paidUserIds(), array_filter([(int) $batch->pl_reviewed_by]));
-
-        return $this->projectMembers($batch->project_id, 'finance-admin')
-            ->reject(fn (User $user) => in_array((int) $user->id, $excluded, true))
-            ->values();
-    }
-
-    private function programLeaders(): Collection
-    {
-        return User::query()
-            ->where('is_active', true)
-            ->whereHas('primaryRole', fn ($q) => $q->where('slug', 'program-leader'))
-            ->get();
-    }
-
-    /**
-     * After approval: if no Finance/Admin may verify, escalate the verify
-     * step to the Program Leader (the approver is recorded as the requester,
-     * so they cannot decide it themselves).
-     */
-    private function escalateVerifyIfNeeded(PayrollBatch $batch, User $approver): PayrollBatch
-    {
-        // A Finance/Admin can verify; or nobody can (blocked, see
-        // isVerificationBlocked()): no escalation either way.
-        if ($this->eligibleVerifiers($batch)->isNotEmpty() || $this->eligibleProgramVerifiers($batch)->isEmpty()) {
-            return $batch;
-        }
-
-        $approval = $this->escalate($batch, 'verify', $approver, sprintf(
-            'No other Finance/Admin staff of this project can verify the %s payroll (they prepared or approved it, or it includes their pay), so the Program Leader verifies it.',
-            $batch->monthLabel()
-        ));
-        $batch->update(['approval_request_id' => $approval->id]);
-
-        return $batch->fresh();
-    }
-
-    /** A pending "payroll" approval request for one step of the batch. */
-    private function escalate(PayrollBatch $batch, string $step, User $requestedBy, string $why): ApprovalRequest
-    {
-        return ApprovalRequest::create([
-            'project_id' => $batch->project_id,
-            'type' => 'payroll',
-            'title' => 'Payroll ' . $batch->monthLabel() . ($step === 'verify' ? ': verify' : ': approve'),
-            'description' => $why,
-            'justification' => $why,
-            'amount' => round((float) $batch->rows()->sum('gross_pay'), 2),
-            'payload' => ['payroll_batch_id' => $batch->id, 'step' => $step, 'month' => $batch->monthKey()],
-            'requested_by' => $requestedBy->id,
-            'status' => 'pending',
-        ]);
-    }
-
-    /** After approval: the eligible Finance/Admin, or the Program Leader when escalated. */
-    public const NO_VERIFIER = 'No eligible verifier. Assign a Finance/Admin who is not paid in this batch to the project.';
-
-    /**
-     * Approved, but nobody may verify it: no Finance/Admin of the project who
-     * did not prepare, approve or get paid in it, and no Program Leader who
-     * did not approve, prepare or get paid in it (the approver never
-     * verifies, even as Program Leader). It waits until an eligible
-     * Finance/Admin is assigned to the project.
-     */
-    public function isVerificationBlocked(PayrollBatch $batch): bool
-    {
-        return $batch->workflow_status === 'endorsed'
-            && $batch->pendingEscalation() === null
-            && $this->eligibleVerifiers($batch)->isEmpty();
-    }
-
-    /** Program Leaders who could verify: not the approver, not a maker, not paid. */
-    private function eligibleProgramVerifiers(PayrollBatch $batch): Collection
-    {
-        $excluded = array_merge($batch->makerIds(), $batch->paidUserIds(), array_filter([(int) $batch->pl_reviewed_by]));
-
-        return $this->programLeaders()
-            ->reject(fn (User $user) => in_array((int) $user->id, $excluded, true))
-            ->values();
-    }
-
-    private function notifyVerifiers(PayrollBatch $batch, User $actor): void
-    {
-        if ($this->isVerificationBlocked($batch)) {
-            // Once, to every Program Leader, the approver included (the usual
-            // "never the actor" rule would hide this from the person who must act).
-            $this->notifyBlocked($this->programLeaders(), $batch, $actor);
-
-            return;
-        }
-
-        if ($batch->pendingEscalation()) {
-            $this->notify($this->programLeaders()->reject(fn (User $u) => (int) $u->id === (int) $batch->pl_reviewed_by), $batch, 'endorsed', $actor, null, [
-                'title' => 'Payroll waiting for your verification',
-                'message' => "The {$batch->monthLabel()} payroll was approved; no other Finance/Admin of the project can verify it, so it comes to you.",
-                'link' => '/program-approvals?project=' . $batch->project_id,
-                'email' => true,
-            ]);
-
-            return;
-        }
-
-        $this->notify($this->eligibleVerifiers($batch), $batch, 'endorsed', $actor);
-    }
-
-    private function notifyBlocked(Collection $recipients, PayrollBatch $batch, User $actor): void
-    {
-        if ($recipients->isEmpty()) {
-            return;
-        }
-        $batch->loadMissing('project');
-
-        try {
-            \Illuminate\Support\Facades\Notification::send($recipients, new WorkflowNotification([
-                'kind' => 'payroll',
-                'event' => 'verification_blocked',
-                'title' => 'Payroll cannot be verified yet',
-                'message' => "The {$batch->monthLabel()} payroll of {$batch->project?->title} is waiting for verification. " . self::NO_VERIFIER,
-                'payroll_batch_id' => $batch->id,
-                'project_id' => $batch->project_id,
-                'project' => $batch->project?->title,
-                'actor' => $actor->name,
-                'reason' => null,
-                'link' => '/program-users',
-            ]));
-        } catch (\Throwable $exception) {
-            report($exception);
-        }
-    }
-
-    /** Maker = anyone who prepared, computed or submitted the batch. */
-    private function requireNotMaker(PayrollBatch $batch, User $actor, string $message): void
-    {
-        if (in_array((int) $actor->id, $batch->makerIds(), true)) {
-            abort(403, $message);
-        }
-    }
-
-    /**
-     * Move the batch with one audit entry and bring its rows to the same
-     * stage (no per-row audit entries), in one transaction.
-     */
-    private function move(PayrollBatch $batch, string $to, User $actor, string $auditAction, array $from, array $extra, ?string $reason = null): PayrollBatch
-    {
-        $verb = $auditAction === 'endorsed' ? 'approved' : $auditAction;
-
-        return AuditLogger::transaction(function () use ($batch, $to, $actor, $auditAction, $from, $verb, $extra, $reason) {
-            $moved = $this->moveRecord($batch, $to, $actor, $auditAction, $from, $verb, $extra, $reason);
-
-            // The rows mirror the batch (query update: no per-row audit).
-            Payroll::query()->where('payroll_batch_id', $moved->id)->update([
-                'workflow_status' => $to,
-                'status' => Payroll::STATUS_FOR_WORKFLOW[$to],
-                'submitted_at' => $moved->submitted_at,
-                'pl_reviewed_by' => $moved->pl_reviewed_by,
-                'pl_reviewed_at' => $moved->pl_reviewed_at,
-                'verified_by' => $moved->verified_by,
-                'verified_at' => $moved->verified_at,
-                'return_reason' => $moved->return_reason,
-                'updated_at' => now(),
-            ]);
-
-            return $moved;
-        });
-    }
-
     /**
      * Recompute one locked row from its segments with one audit entry
      * (old / new money fields): no allowance, no deductions, net = gross.
@@ -1132,38 +563,5 @@ class PayrollService
             'total_deductions' => (float) $payroll->total_deductions,
             'net_pay' => (float) $payroll->net_pay,
         ];
-    }
-
-    /** One notification per recipient for the whole batch. */
-    private function notify(Collection $recipients, PayrollBatch $batch, string $event, User $actor, ?string $reason = null, array $override = []): void
-    {
-        $batch->loadMissing('project');
-        $period = $batch->monthLabel();
-        $count = $batch->rows()->count();
-        $people = $count . ' ' . ($count === 1 ? 'person' : 'people');
-        $net = '₱' . number_format((float) $batch->rows()->sum('net_pay'), 2);
-        $because = $reason ? ' Reason: ' . $reason : '';
-
-        [$title, $message] = match ($event) {
-            'submitted' => ['Payroll waiting for your approval', "{$actor->name} submitted the {$period} payroll ({$people}, net {$net})."],
-            'endorsed' => ['Payroll ready for verification', "{$actor->name} (Project Leader) approved the {$period} payroll ({$people}, net {$net})."],
-            'returned' => ['Payroll returned to you', "{$actor->name} returned the {$period} payroll.{$because}"],
-            'rejected' => ['Payroll rejected', "{$actor->name} rejected the {$period} payroll and sent it back.{$because}"],
-            'verified' => ['Payroll verified', "{$actor->name} verified the {$period} payroll ({$people}, net {$net})."],
-            'escalated' => ['Payroll sent to the Program Leader', "The {$period} payroll is waiting for the Program Leader."],
-        };
-
-        $this->notifyUsers($recipients, new WorkflowNotification(array_merge([
-            'kind' => 'payroll',
-            'event' => $event,
-            'title' => $title,
-            'message' => $message,
-            'payroll_batch_id' => $batch->id,
-            'project_id' => $batch->project_id,
-            'project' => $batch->project?->title,
-            'actor' => $actor->name,
-            'reason' => $reason,
-            'link' => '/payroll?project=' . $batch->project_id . '&month=' . $batch->monthKey(),
-        ], $override)), $actor);
     }
 }
