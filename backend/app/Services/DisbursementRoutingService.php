@@ -471,9 +471,11 @@ class DisbursementRoutingService
             if (! $record->supportingDocuments()->exists()) {
                 throw ValidationException::withMessages(['documents' => ['Attach a quotation or invoice before routing.']]);
             }
-            $honoraria = ProjectFinancialService::honorariaLineIds((int) $record->project_id);
-            if ($record->lineItems()->contains(fn ($item) => in_array((int) $item->lib_category_id, $honoraria, true))) {
-                throw ValidationException::withMessages(['items' => [ProjectFinancialService::HONORARIA_LINE . ' Choose another line item for those items.']]);
+            // MOOE only: an older draft may still carry a PS item (honoraria or
+            // not); it must be moved to a MOOE line item before routing.
+            $lineIds = $record->lineItems()->pluck('lib_category_id')->map(fn ($id) => (int) $id)->unique()->all();
+            if (LibCategory::query()->whereIn('id', $lineIds)->where('category_type', 'PS')->exists()) {
+                throw ValidationException::withMessages(['items' => [PurchaseRequestService::MOOE_ONLY]]);
             }
             if ($this->amounts($record) === []) {
                 throw ValidationException::withMessages(['items' => ['Add at least one item before routing.']]);

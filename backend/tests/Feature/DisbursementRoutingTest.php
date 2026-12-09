@@ -13,6 +13,7 @@ use App\Models\RoutingStep;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\ProjectFinancialService;
+use App\Services\PurchaseRequestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -169,6 +170,28 @@ class DisbursementRoutingTest extends TestCase
         $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP'))
             ->assertStatus(422)
             ->assertJsonPath('errors.documents.0', 'Attach a quotation or invoice before routing.');
+    }
+
+    public function test_an_older_draft_with_a_ps_item_cannot_start_routing_until_it_is_moved_to_mooe(): void
+    {
+        // An older draft (made before purchase requests were MOOE only): one MOOE item and one on a
+        // PS line without personnel, which the old rule allowed.
+        $request = $this->draftRequest([[$this->lineItem->id, 1, 1500], [$this->ps->id, 2, 1000]]);
+
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP'))
+            ->assertStatus(422)
+            ->assertJsonPath('errors.items', [PurchaseRequestService::MOOE_ONLY]);
+        $this->assertSame(['draft', 0], [$request->fresh()->workflow_status, RoutingStep::count()]);
+        $this->assertSame(0.0, app(ProjectFinancialService::class)->sourceBalance($this->project, $this->lineItem->id, 'funder')['in_routing']);
+
+        // Moved to a MOOE line item, it routes.
+        $this->patchJson("/api/purchase-requests/{$request->id}", ['items' => [
+            ['lib_category_id' => $this->lineItem->id, 'quantity' => 1, 'unit' => 'pc', 'description' => 'Item 1', 'unit_cost' => 1500],
+            ['lib_category_id' => $this->lineItem->id, 'quantity' => 2, 'unit' => 'pc', 'description' => 'Item 2', 'unit_cost' => 1000],
+        ]])->assertOk();
+        $this->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('OP'))
+            ->assertCreated()
+            ->assertJsonPath('routing.workflow_status', 'routing');
     }
 
     public function test_money_in_routing_cannot_be_used_by_another_request(): void
