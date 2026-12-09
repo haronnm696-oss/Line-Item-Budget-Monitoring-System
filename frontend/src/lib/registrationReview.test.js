@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import {
+  CHOSEN_ROLE_HELP,
   REQUEST_GONE,
   canApprove,
   emailVerified,
   formatContactDisplay,
   nameInitials,
+  requestedRole,
   submittedText,
 } from './registrationReview.js';
 
@@ -15,6 +17,7 @@ import {
 const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
 const panel = source('../components/program/RegistrationReviewPanel.jsx');
 const usersPage = source('../pages/program/ProgramUsers.jsx');
+const css = source('../styles/global.css');
 
 test('initials come from the name', () => {
   assert.equal(nameInitials('Nora Applicant'), 'NA');
@@ -68,19 +71,51 @@ test('the modal has no Employee ID, no Registration chip and no "waiting since" 
   assert.match(panel, /<ProgramPill value="Pending" \/>\s*<span className="dm-wait">\{submittedText\(user\.created_at\)\}<\/span>/);
 });
 
-test('the details are a 2x2 grid: Email | Contact number, Position | College · Department', () => {
+test('the details: Email | Contact number, Position (older requests only) | College · Department', () => {
   const order = ['<dt>Email</dt>', '<dt>Contact number</dt>', '<dt>Position</dt>', '<dt>College · Department</dt>'];
   const at = order.map((label) => panel.indexOf(label));
   assert.ok(at.every((index) => index > 0), 'all four fields');
   assert.deepEqual([...at].sort((a, b) => a - b), at, 'in this order');
   assert.match(panel, /formatContactDisplay\(user\.contact_number\)/);
+  // No "Position: —" row when there is none (new requests).
+  assert.match(panel, /\{user\.position && <div><dt>Position<\/dt><dd>\{user\.position\}<\/dd><\/div>\}/);
 });
 
-test('one "Role *" label under an "Approve as" divider, no "Account role" heading', () => {
+test('the role the applicant chose is read from requested_role; older requests have none', () => {
+  assert.deepEqual(requestedRole({ requested_role: { slug: 'researcher', label: 'Researcher' } }), { slug: 'researcher', label: 'Researcher' });
+  // The label falls back to the shared role list.
+  assert.deepEqual(requestedRole({ requested_role: { slug: 'finance-admin' } }), { slug: 'finance-admin', label: 'Finance/Admin Staff' });
+  assert.equal(requestedRole({ requested_role: null, position: 'Instructor' }), null);
+  assert.equal(requestedRole({}), null);
+  assert.equal(requestedRole(null), null);
+  // Never a role that approval cannot give.
+  assert.equal(requestedRole({ requested_role: { slug: 'program-leader', label: 'Program Leader' } }), null);
+  assert.equal(CHOSEN_ROLE_HELP, 'If this is wrong, reject it, or change the role later from Manage.');
+});
+
+test('a chosen role is shown read-only (no select) and approval sends no role', () => {
+  const start = panel.indexOf('{chosen ? (');
+  const chosenBranch = panel.slice(start, panel.indexOf(') : (', start));
+  assert.match(chosenBranch, /Role \(chosen by the applicant\)/);
+  assert.match(chosenBranch, /<span className="rr-chosen-role" id="rr-role"[^>]*>\{chosen\.label\}<\/span>/);
+  assert.match(chosenBranch, /\{CHOSEN_ROLE_HELP\}/);
+  assert.doesNotMatch(chosenBranch, /<select|Choose a role/);
+  // Approve is enabled at once: the role starts as the chosen one.
+  assert.match(panel, /const \[role, setRole\] = useState\(chosen\?\.slug \?\? ''\);/);
+  assert.match(panel, /role: chosen \? '' : role,/);
+  // "+ Add project" and the one-project rule follow the chosen role (a Project Leader starts with one slot).
+  assert.match(panel, /rowsForRole\(\[\], chosen\.slug, newRow\)\.rows/);
+  assert.match(panel, /const singleProject = singleProjectRole\(role\);/);
+  assert.match(panel, /canAddProjectRow\(role\)/);
+  assert.match(css, /\.rr-chosen-role\{[^}]*background:var\(--pg-brand\)/);
+});
+
+test('one "Role *" select under an "Approve as" divider for older requests, no "Account role" heading', () => {
   assert.match(panel, /<span>Approve as<\/span>/);
   // The shared FormLabel adds the red "*" (and "(required)" for screen readers).
   assert.equal(panel.match(/<FormLabel htmlFor="rr-role"/g).length, 1);
   assert.match(panel, /<FormLabel htmlFor="rr-role" required>Role<\/FormLabel>/);
+  assert.match(panel, /<option value="">Choose a role<\/option>/);
   assert.doesNotMatch(panel, /Account role/);
   assert.doesNotMatch(panel, /Project assignments \(optional\)|No projects yet|ONE_PROJECT_HELP|oversees every project/);
   assert.match(panel, /Optional — you can also add projects later from Manage\./);
@@ -90,7 +125,7 @@ test('one "Role *" label under an "Approve as" divider, no "Account role" headin
 test('Approve is disabled until a role is chosen; both buttons are disabled while saving', () => {
   assert.match(panel, /const approveEnabled = canApprove\(role, busy\);/);
   assert.match(panel, /className="program-btn primary"\s+disabled=\{!approveEnabled\}/);
-  assert.match(panel, /className="program-btn is-danger-outline" disabled=\{busy\} onClick=\{\(\) => \{ setRejecting\(true\);[^\n]*\n\s*Reject\n/);
+  assert.match(panel, /className="program-btn is-danger-outline" disabled=\{busy\} onClick=\{\(\) => \{ setRejecting\(true\);[^\n]*\n\s*Reject\r?\n/);
   assert.match(panel, /if \(busy\) return;/);
   assert.match(panel, /hint="The applicant gets an email either way\."/);
 });
@@ -113,6 +148,8 @@ test('the pending card shows the email once, and the search says "Name or email"
   assert.equal(card.match(/user\.email/g).length, 1);
   assert.doesNotMatch(card, /employee_id/);
   assert.ok(card.indexOf('user.email') < card.indexOf('user.position'), 'position under the email');
+  // "Position · College", or the college alone: empty parts are dropped, so no stray " · ".
+  assert.match(card, /\[user\.position, \[user\.college, user\.department\]\.filter\(Boolean\)\.join\(', '\), [^\]]+\]\.filter\(Boolean\)\.join\(' · '\)/);
   assert.match(usersPage, /placeholder="Name or email"/);
   assert.doesNotMatch(usersPage, /Name or employee ID/);
 });

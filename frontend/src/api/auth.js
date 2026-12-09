@@ -94,7 +94,7 @@ export async function login(email, password, remember = false) {
   }
 }
 
-export async function register({ name: _name, email, password, first_name, middle_name, last_name, employee_id, contact_number, college, department, office_name, position } = {}) {
+export async function register({ name: _name, email, password, first_name, middle_name, last_name, employee_id, contact_number, college, department, office_name, role } = {}) {
   const cleanEmail = normalizeEmail(email);
   const cleanFirstName = (first_name || '').trim();
   const cleanMiddleName = (middle_name || '').trim();
@@ -151,7 +151,8 @@ export async function register({ name: _name, email, password, first_name, middl
       college: college || undefined,
       department: department || undefined,
       office_name: office_name || undefined,
-      position: position || undefined,
+      // Role on the project (a role slug); the Program Leader confirms it.
+      role: role || undefined,
     });
     return res.data;
   } catch (err) {

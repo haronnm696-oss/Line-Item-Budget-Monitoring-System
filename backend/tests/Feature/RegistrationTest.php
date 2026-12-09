@@ -23,7 +23,7 @@ class RegistrationTest extends TestCase
             'contact_number' => '09096254046',
             'college' => 'College of Business Administration and Accountancy',
             'department' => 'Accountancy',
-            'position' => 'Professor VI',
+            'role' => 'researcher',
         ], $overrides);
     }
 
@@ -151,11 +151,58 @@ class RegistrationTest extends TestCase
         $this->assertDatabaseCount('users', 0);
     }
 
+    public function test_registration_saves_the_chosen_role_as_requested_and_no_position(): void
+    {
+        $this->postJson('/api/register', $this->payload(['role' => 'research-assistant']))->assertCreated();
+
+        $user = User::where('email', 'new.user@s.msumain.edu.ph')->firstOrFail();
+        $this->assertSame((int) Role::where('slug', 'research-assistant')->value('id'), (int) $user->requested_role_id);
+        // Still pending: the chosen role is only requested.
+        $this->assertNull($user->role_id);
+        $this->assertTrue($user->isPendingRegistration());
+        $this->assertNull($user->position);
+    }
+
+    public function test_registration_without_a_role_is_refused(): void
+    {
+        foreach ([[], ['role' => ''], ['role' => 'not-a-role']] as $i => $override) {
+            Cache::flush();
+            $payload = $this->payload(['email' => "norole$i@s.msumain.edu.ph"] + $override);
+            if ($override === []) {
+                unset($payload['role']);
+            }
+
+            $this->postJson('/api/register', $payload)
+                ->assertStatus(422)
+                ->assertJsonPath('errors.role.0', 'Choose your role.');
+        }
+
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_registration_refuses_the_program_leader_role(): void
+    {
+        $this->postJson('/api/register', $this->payload(['role' => 'program-leader']))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('role');
+
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_registration_no_longer_needs_a_position_and_ignores_one_if_sent(): void
+    {
+        $this->postJson('/api/register', $this->payload(['position' => 'Professor VI']))
+            ->assertCreated()
+            ->assertJsonMissingValidationErrors('position');
+
+        $this->assertNull(User::where('email', 'new.user@s.msumain.edu.ph')->value('position'));
+    }
+
     public function test_program_leader_can_approve_a_pending_account_and_assign_a_role(): void
     {
         $leader = $this->userWithRole('program-leader');
 
-        $this->postJson('/api/register', $this->payload())->assertCreated();
+        $this->postJson('/api/register', $this->payload(['role' => 'project-leader']))->assertCreated();
 
         $pending = User::where('email', 'new.user@s.msumain.edu.ph')->firstOrFail();
 
@@ -163,15 +210,18 @@ class RegistrationTest extends TestCase
             ->getJson('/api/program/registrations')
             ->assertOk()
             ->assertJsonCount(1, 'users')
-            ->assertJsonPath('users.0.email', 'new.user@s.msumain.edu.ph');
+            ->assertJsonPath('users.0.email', 'new.user@s.msumain.edu.ph')
+            ->assertJsonPath('users.0.requested_role', ['slug' => 'project-leader', 'label' => 'Project Leader'])
+            ->assertJsonPath('users.0.position', null);
 
+        // No role in the request: the applicant's choice is used.
         $this->actingAs($leader)
-            ->postJson("/api/program/registrations/{$pending->id}/decision", ['decision' => 'approved', 'role' => 'project-leader'])
+            ->postJson("/api/program/registrations/{$pending->id}/decision", ['decision' => 'approved'])
             ->assertOk()
             ->assertJsonPath('user.role', 'PL');
 
         $pending->refresh();
-        $this->assertNotNull($pending->role_id);
+        $this->assertSame((int) $pending->requested_role_id, (int) $pending->role_id);
         $this->assertTrue($pending->is_active);
 
         $this->postJson('/api/logout')->assertNoContent();

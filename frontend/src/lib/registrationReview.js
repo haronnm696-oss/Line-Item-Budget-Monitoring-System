@@ -56,6 +56,21 @@ export function canApprove(role, busy = false) {
   return !busy && ASSIGNABLE.has(role);
 }
 
+export const CHOSEN_ROLE_HELP = 'If this is wrong, reject it, or change the role later from Manage.';
+
+/**
+ * The role the applicant chose on Create account, as { slug, label }, or
+ * null for older requests (the Program Leader then chooses one). A slug
+ * that cannot be assigned (never sent by the server) counts as none. The
+ * label comes from the shared role list when the server sends none.
+ */
+export function requestedRole(user) {
+  const slug = user?.requested_role?.slug;
+  if (!ASSIGNABLE.has(slug)) return null;
+  const label = user.requested_role.label || ACCOUNT_ROLE_OPTIONS.find((option) => option.slug === slug)?.label;
+  return { slug, label };
+}
+
 /**
  * Show "✓ Verified" only when the server says the email was verified. The
  * registrations API sends no such flag today (registration stamps

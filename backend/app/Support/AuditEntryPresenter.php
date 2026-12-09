@@ -105,6 +105,7 @@ class AuditEntryPresenter
         'status' => 'Status',
         'role_id' => 'Role',
         'role' => 'Role',
+        'requested_role_id' => 'Role chosen by the applicant',
         'is_active' => 'Account',
         'amount' => 'Amount',
         'allocated_amount' => 'Allocated',
@@ -270,7 +271,7 @@ class AuditEntryPresenter
         ],
         'Liquidation' => ['title', 'project_tranche_id', 'amount', 'due_date', 'submitted_at', 'status', 'reviewed_by', 'remarks'],
         'User' => [
-            'name', 'first_name', 'middle_name', 'last_name', 'email', 'employee_id', 'position', 'contact_number',
+            'name', 'first_name', 'middle_name', 'last_name', 'email', 'employee_id', 'position', 'requested_role_id', 'contact_number',
             'college', 'department', 'role_id', 'role', 'is_active',
         ],
         'ProjectUser' => ['user_id', 'role_id', 'role'],
@@ -890,6 +891,9 @@ class AuditEntryPresenter
 
         if ($key === 'role' || $key === 'role_id') {
             return $values['role_label'] ?? $this->roleName($value) ?? self::humanize((string) $value);
+        }
+        if ($key === 'requested_role_id') {
+            return $this->roleName($value) ?? self::humanize((string) $value);
         }
         if ($key === 'is_active') {
             return $this->truthy($value) ? 'Active' : 'Inactive';

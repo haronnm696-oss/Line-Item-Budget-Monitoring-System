@@ -131,7 +131,7 @@ class User extends Authenticatable
     protected $fillable = [
         'name', 'first_name', 'middle_name', 'last_name', 'email', 'password', 'employee_id', 'contact_number', 'college', 'department', 'role_id',
         'position', 'email_verified_at', 'is_active', 'registration_reviewed_by', 'registration_rejected_at',
-        'registration_rejection_reason', 'last_login_at',
+        'registration_rejection_reason', 'last_login_at', 'requested_role_id',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -169,6 +169,15 @@ class User extends Authenticatable
     public function primaryRole()
     {
         return $this->belongsTo(Role::class, 'role_id');
+    }
+
+    /**
+     * The role chosen on Create account (null on older requests and on
+     * accounts made by the Program Leader). Used when the request is approved.
+     */
+    public function requestedRole()
+    {
+        return $this->belongsTo(Role::class, 'requested_role_id');
     }
 
     public function recordedExpenses()

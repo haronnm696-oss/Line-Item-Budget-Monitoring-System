@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\User;
+use App\Services\ProgramUserService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -53,8 +54,22 @@ class NewRegistrationPendingNotification extends Notification
             ->line('A new registration has been submitted and is awaiting review.')
             // The email passed email:rfc validation (no brackets), so it is left as is.
             ->line(self::plain($this->user->name) . ' (' . $this->user->email . ')')
-            ->line('Position: ' . ($this->user->position ? self::plain($this->user->position) : 'Not specified'))
+            ->line($this->detailLine())
             ->action('Review the request', $frontendUrl . '/program-users?review=' . $this->user->id);
+    }
+
+    /**
+     * The role the applicant chose on Create account. Older requests (made
+     * before that field) have none and still show their position.
+     */
+    protected function detailLine(): string
+    {
+        $requested = ProgramUserService::requestedRolePayload($this->user);
+        if ($requested !== null) {
+            return 'Role on the project: ' . $requested['label'];
+        }
+
+        return 'Position: ' . ($this->user->position ? self::plain($this->user->position) : 'Not specified');
     }
 
     /**

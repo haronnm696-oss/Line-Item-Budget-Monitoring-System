@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { decideRegistration } from '../../api/program';
 import DetailModal from '../DetailModal';
 import ErrorSummary from '../ErrorSummary';
-import { FieldError, FormLabel } from '../FormField';
+import { FieldError, FormHint, FormLabel } from '../FormField';
 import ProgramPill from './ProgramPill';
 import { errorList, invalidProps } from '../../lib/formErrors';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
@@ -15,11 +15,13 @@ import {
   singleProjectRole,
 } from '../../lib/registrationAssignments';
 import {
+  CHOSEN_ROLE_HELP,
   REQUEST_GONE,
   canApprove,
   emailVerified,
   formatContactDisplay,
   nameInitials,
+  requestedRole,
   submittedText,
 } from '../../lib/registrationReview';
 
@@ -38,20 +40,24 @@ function fieldErrorsFrom(error) {
  * with an account role and optional project assignments (saved together;
  * if one row is wrong nothing is saved and that row shows why), or reject
  * with a required reason. The applicant is emailed either way.
- * A request already decided elsewhere (409) or gone (404) closes the
- * modal through onGone.
+ * The role is the one the applicant chose on Create account (shown, not
+ * chosen here); older requests without one still get the "Choose a role"
+ * select. A request already decided elsewhere (409) or gone (404) closes
+ * the modal through onGone.
  */
 export default function RegistrationReviewPanel({ user, projects, accountRoles, onClose, onDecided, onGone }) {
   const roleOptions = assignableRoleOptions(accountRoles?.length ? accountRoles : ACCOUNT_ROLE_OPTIONS);
+  const chosen = requestedRole(user);
 
-  const [role, setRole] = useState('');
-  const [rows, setRows] = useState([]);
+  const [role, setRole] = useState(chosen?.slug ?? '');
+  // A requested Project Leader starts with its one project slot.
+  const [rows, setRows] = useState(() => (chosen ? rowsForRole([], chosen.slug, newRow).rows : []));
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [trimNote, setTrimNote] = useState('');
 
-  const roleLabel = roleOptions.find((option) => option.slug === role)?.label ?? '';
+  const roleLabel = chosen?.label ?? roleOptions.find((option) => option.slug === role)?.label ?? '';
   // A Project Leader leads one project: one slot, no "+ Add project", and
   // projects that already have a Project Leader are disabled.
   const singleProject = singleProjectRole(role);
@@ -110,7 +116,8 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
       const payload = decision === 'approved'
         ? {
           decision,
-          role,
+          // A chosen role is not sent: the server approves with it.
+          role: chosen ? '' : role,
           // The role on each project is the account role, so rows carry the project only.
           assignments: rows
             .filter((row) => row.project_id || !singleProject)
@@ -211,32 +218,43 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
           </dd>
         </div>
         <div><dt>Contact number</dt><dd>{formatContactDisplay(user.contact_number)}</dd></div>
-        <div><dt>Position</dt><dd>{user.position || '—'}</dd></div>
+        {/* Create account no longer asks for a position; older requests still have one. */}
+        {user.position && <div><dt>Position</dt><dd>{user.position}</dd></div>}
         <div><dt>College · Department</dt><dd>{unit}</dd></div>
       </dl>
 
       {!rejecting && (
         <>
           <div className="rr-divider" role="presentation"><span>Approve as</span></div>
-          <div className="program-field">
-            <FormLabel htmlFor="rr-role" required>Role</FormLabel>
-            <select
-              id="rr-role"
-              className="program-select"
-              value={role}
-              disabled={busy}
-              required
-              {...invalidProps('rr-role', fieldErrors.role)}
-              onChange={(event) => changeRole(event.target.value)}
-            >
-              <option value="">Choose a role</option>
-              {roleOptions.map((option) => (
-                <option key={option.slug} value={option.slug}>{option.label}</option>
-              ))}
-            </select>
-            <FieldError id="rr-role" message={fieldErrors.role} />
-            {!role && <p className="pa-sr-only" id="rr-approve-hint">Choose a role to approve.</p>}
-          </div>
+          {chosen ? (
+            // Read-only: approval uses this role. tabIndex lets the error summary focus it.
+            <div className="program-field" role="group" aria-labelledby="rr-role-label" aria-describedby="rr-role-help">
+              <FormLabel as="span" id="rr-role-label">Role (chosen by the applicant)</FormLabel>
+              <span className="rr-chosen-role" id="rr-role" tabIndex={-1}>{chosen.label}</span>
+              <FormHint id="rr-role-help">{CHOSEN_ROLE_HELP}</FormHint>
+              <FieldError id="rr-role" message={fieldErrors.role} />
+            </div>
+          ) : (
+            <div className="program-field">
+              <FormLabel htmlFor="rr-role" required>Role</FormLabel>
+              <select
+                id="rr-role"
+                className="program-select"
+                value={role}
+                disabled={busy}
+                required
+                {...invalidProps('rr-role', fieldErrors.role)}
+                onChange={(event) => changeRole(event.target.value)}
+              >
+                <option value="">Choose a role</option>
+                {roleOptions.map((option) => (
+                  <option key={option.slug} value={option.slug}>{option.label}</option>
+                ))}
+              </select>
+              <FieldError id="rr-role" message={fieldErrors.role} />
+              {!role && <p className="pa-sr-only" id="rr-approve-hint">Choose a role to approve.</p>}
+            </div>
+          )}
 
           {rows.length > 0 && (
             <ol className="rr-rows" aria-label="Projects">

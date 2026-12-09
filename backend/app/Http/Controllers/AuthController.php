@@ -4,12 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditTrail;
+use App\Models\Role;
 use App\Models\User;
 use App\Notifications\PasswordChangedNotification;
 use App\Notifications\PasswordResetCodeNotification;
 use App\Rules\StrongPassword;
 use App\Services\AvatarStorage;
 use App\Services\PasswordResetCodeService;
+use App\Services\ProgramUserService;
 use App\Services\RegistrationService;
 use App\Support\AcademicUnits;
 use Illuminate\Http\Request;
@@ -21,6 +23,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -142,12 +145,21 @@ class AuthController extends Controller
                 ),
             ],
             'contact_number' => User::contactNumberRules(required: true),
-            'position' => User::positionRules(),
+            // The applicant's role on the research project. Never Program
+            // Leader (one per system, moved only by transfer).
+            'role' => ['bail', 'required', 'string', Rule::in(ProgramUserService::ASSIGNABLE_ROLES)],
         ], [
             'contact_number.required' => 'Contact number is required.',
-        ] + User::nameMessages() + User::contactNumberMessages() + User::positionMessages());
+            'role.required' => self::CHOOSE_ROLE_MESSAGE,
+            'role.string' => self::CHOOSE_ROLE_MESSAGE,
+            'role.in' => self::CHOOSE_ROLE_MESSAGE,
+        ] + User::nameMessages() + User::contactNumberMessages());
 
         $email = $data['email'];
+        $requestedRoleId = Role::where('slug', $data['role'])->value('id');
+        if ($requestedRoleId === null) {
+            throw ValidationException::withMessages(['role' => self::CHOOSE_ROLE_MESSAGE]);
+        }
 
         // Per-email limit on top of the per-IP route throttle. Applied to every
         // valid address, taken or not, so the limit is no enumeration signal.
@@ -167,7 +179,9 @@ class AuthController extends Controller
         // looked up until after the response. So neither the body, the status
         // nor the response time tells whether an account exists.
         // Create account does not collect an employee ID; one sent anyway is
-        // ignored. Public registration never assigns a role.
+        // ignored. Public registration never assigns a role: the chosen one is
+        // only requested (requested_role_id); role_id stays NULL, which keeps
+        // the request pending until a Program Leader approves it.
         $fields = [
             'name' => User::displayName($data['first_name'], $data['middle_name'] ?? null, $data['last_name']),
             'first_name' => $data['first_name'],
@@ -178,7 +192,10 @@ class AuthController extends Controller
             'contact_number' => $data['contact_number'] ?? null,
             'college' => $data['college'] ?? null,
             'department' => $data['department'] ?? null,
-            'position' => $data['position'],
+            // Create account no longer asks for a position (the column is
+            // nullable); a reopened request clears an old one.
+            'position' => null,
+            'requested_role_id' => $requestedRoleId,
         ];
 
         // New, reopened (was rejected) or taken: RegistrationService decides,
@@ -188,6 +205,7 @@ class AuthController extends Controller
         return $this->registrationReceived();
     }
 
+    public const CHOOSE_ROLE_MESSAGE = 'Choose your role.';
     public const REGISTER_EMAIL_ATTEMPTS = 3;
     public const REGISTRATION_RECEIVED_MESSAGE = 'Request received. If it can be accepted, the Program Leader will review it and you will get an email.';
 

@@ -42,7 +42,7 @@ class AcademicUnitsTest extends TestCase
         return $this->postJson('/api/register', array_merge([
             'first_name' => 'Ana', 'last_name' => 'Cruz', 'email' => 'ana.' . uniqid() . '@s.msumain.edu.ph',
             'password' => 'Str0ng!Pass2026', 'employee_id' => $this->nextEmployeeId(),
-            'contact_number' => '09171234567', 'position' => 'Instructor',
+            'contact_number' => '09171234567', 'role' => 'researcher',
         ], $unit));
     }
 

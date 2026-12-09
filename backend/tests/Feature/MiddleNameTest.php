@@ -229,7 +229,7 @@ class MiddleNameTest extends TestCase
             'email' => 'juan.applicant@example.com',
             'password' => 'Vq7#mLp2!xRt9z',
             'contact_number' => '09171234567',
-            'position' => 'Instructor I',
+            'role' => 'researcher',
             'college' => 'College of Natural Sciences and Mathematics',
             'department' => 'Mathematics',
         ], $overrides);

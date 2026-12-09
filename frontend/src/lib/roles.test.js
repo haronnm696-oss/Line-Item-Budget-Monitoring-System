@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { ACCOUNT_ROLE_OPTIONS, ALL_ACCOUNT_ROLE_OPTIONS, assignableRoleOptions } from './roles.js';
+import { ACCOUNT_ROLE_OPTIONS, ALL_ACCOUNT_ROLE_OPTIONS, REGISTER_ROLE_OPTIONS, assignableRoleOptions } from './roles.js';
 
 // No JSX renderer is set up for node:test, so the dropdowns are checked through their sources.
 const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -15,6 +15,19 @@ test('the account role options never include Program Leader', () => {
   assert.deepEqual(slugs, ['project-leader', 'research-assistant', 'finance-admin', 'researcher']);
   // The directory filter still lists every role.
   assert.ok(ALL_ACCOUNT_ROLE_OPTIONS.some((option) => option.slug === 'program-leader'));
+});
+
+test('Create account offers Project Leader, Researcher, Research Assistant, Finance/Admin (no Program Leader)', () => {
+  assert.deepEqual(REGISTER_ROLE_OPTIONS, [
+    { slug: 'project-leader', label: 'Project Leader' },
+    { slug: 'researcher', label: 'Researcher' },
+    { slug: 'research-assistant', label: 'Research Assistant' },
+    { slug: 'finance-admin', label: 'Finance/Admin Staff' },
+  ]);
+  // The same labels as everywhere else.
+  for (const option of REGISTER_ROLE_OPTIONS) {
+    assert.equal(ACCOUNT_ROLE_OPTIONS.find((other) => other.slug === option.slug)?.label, option.label);
+  }
 });
 
 test('a role list from the server is filtered before it reaches a dropdown', () => {

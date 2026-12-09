@@ -281,6 +281,130 @@ class RegistrationReviewTest extends TestCase
         $this->assertNull($pending->fresh()->role_id);
     }
 
+    public function test_approval_uses_the_role_the_applicant_chose(): void
+    {
+        Notification::fake();
+        $leader = $this->userWithRole('program-leader');
+        $pending = $this->pendingUser('finance-admin');
+        $a = $this->project('A');
+
+        $this->actingAs($leader)->getJson('/api/program/registrations')
+            ->assertOk()
+            ->assertJsonPath('users.0.requested_role', ['slug' => 'finance-admin', 'label' => 'Finance/Admin Staff']);
+
+        // No role sent: the requested one is used, on the project rows too.
+        $this->actingAs($leader)
+            ->postJson("/api/program/registrations/{$pending->id}/decision", [
+                'decision' => 'approved',
+                'assignments' => [['project_id' => $a->id]],
+            ])
+            ->assertOk()
+            ->assertJsonPath('user.role', 'FIN');
+
+        $pending->refresh();
+        $this->assertSame($this->roleId('finance-admin'), (int) $pending->role_id);
+        $this->assertSame((int) $pending->requested_role_id, (int) $pending->role_id);
+        $this->assertDatabaseHas('project_user', ['user_id' => $pending->id, 'project_id' => $a->id, 'role_id' => $this->roleId('finance-admin')]);
+        $this->assertSame('finance-admin', AuditTrail::where('action', 'approved')->sole()->new_values['role']);
+    }
+
+    public function test_a_different_role_sent_with_a_requested_one_is_refused(): void
+    {
+        Notification::fake();
+        $leader = $this->userWithRole('program-leader');
+        $pending = $this->pendingUser('researcher');
+
+        $this->actingAs($leader)
+            ->postJson("/api/program/registrations/{$pending->id}/decision", ['decision' => 'approved', 'role' => 'finance-admin'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('role');
+        $this->assertNull($pending->fresh()->role_id);
+
+        // The same role is fine (an older page may still send it).
+        $this->actingAs($leader)
+            ->postJson("/api/program/registrations/{$pending->id}/decision", ['decision' => 'approved', 'role' => 'researcher'])
+            ->assertOk()
+            ->assertJsonPath('user.role', 'RES');
+    }
+
+    public function test_a_requested_project_leader_role_still_follows_the_project_leader_rules(): void
+    {
+        Notification::fake();
+        $leader = $this->userWithRole('program-leader');
+        $pending = $this->pendingUser('project-leader');
+        $led = $this->project('Led');
+        $existingLeader = $this->userWithRole('project-leader');
+        ProjectUser::create(['user_id' => $existingLeader->id, 'project_id' => $led->id, 'role_id' => $this->roleId('project-leader'), 'assigned_at' => now()]);
+
+        // One Project Leader per project.
+        $this->actingAs($leader)
+            ->postJson("/api/program/registrations/{$pending->id}/decision", [
+                'decision' => 'approved',
+                'assignments' => [['project_id' => $led->id]],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('assignments.0.project_id');
+
+        // A Project Leader leads one project: two rows are refused.
+        $this->actingAs($leader)
+            ->postJson("/api/program/registrations/{$pending->id}/decision", [
+                'decision' => 'approved',
+                'assignments' => [['project_id' => $this->project('A')->id], ['project_id' => $this->project('B')->id]],
+            ])
+            ->assertStatus(422);
+
+        $pending->refresh();
+        $this->assertNull($pending->role_id);
+        $this->assertFalse((bool) $pending->is_active);
+        $this->assertSame(0, ProjectUser::where('user_id', $pending->id)->count());
+
+        // One free project is fine.
+        $free = $this->project('Free');
+        $this->actingAs($leader)
+            ->postJson("/api/program/registrations/{$pending->id}/decision", [
+                'decision' => 'approved',
+                'assignments' => [['project_id' => $free->id]],
+            ])
+            ->assertOk()
+            ->assertJsonPath('user.role', 'PL');
+        $this->assertDatabaseHas('project_user', ['user_id' => $pending->id, 'project_id' => $free->id, 'role_id' => $this->roleId('project-leader')]);
+    }
+
+    public function test_an_older_request_without_a_requested_role_still_needs_a_role(): void
+    {
+        Notification::fake();
+        $leader = $this->userWithRole('program-leader');
+        $pending = $this->pendingUser();
+        $this->assertNull($pending->requested_role_id);
+
+        $this->actingAs($leader)->getJson('/api/program/registrations')
+            ->assertOk()
+            ->assertJsonPath('users.0.requested_role', null)
+            ->assertJsonPath('users.0.position', 'Instructor');
+
+        $this->actingAs($leader)
+            ->postJson("/api/program/registrations/{$pending->id}/decision", ['decision' => 'approved'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.role.0', 'Choose a role for this account.');
+        $this->assertNull($pending->fresh()->role_id);
+
+        $this->actingAs($leader)
+            ->postJson("/api/program/registrations/{$pending->id}/decision", ['decision' => 'approved', 'role' => 'researcher'])
+            ->assertOk()
+            ->assertJsonPath('user.role', 'RES');
+    }
+
+    public function test_the_program_leader_email_shows_the_chosen_role_or_the_old_position(): void
+    {
+        $leader = $this->userWithRole('program-leader');
+
+        $mail = (new NewRegistrationPendingNotification($this->pendingUser('research-assistant')))->toMail($leader);
+        $this->assertContains('Role on the project: Research Assistant', $mail->introLines);
+
+        $legacy = (new NewRegistrationPendingNotification($this->pendingUser()))->toMail($leader);
+        $this->assertContains('Position: Instructor', $legacy->introLines);
+    }
+
     private function registerPayload(): array
     {
         return [
@@ -290,7 +414,7 @@ class RegistrationReviewTest extends TestCase
             'password' => 'Vq7#mLp2!xRt9z',
             'employee_id' => 'MSU-54321',
             'contact_number' => '09171234567',
-            'position' => 'Instructor',
+            'role' => 'researcher',
             'college' => 'College of Natural Sciences and Mathematics',
             'department' => 'Mathematics',
         ];
@@ -301,7 +425,8 @@ class RegistrationReviewTest extends TestCase
         return (int) Role::where('slug', $slug)->value('id');
     }
 
-    private function pendingUser(): User
+    /** Without $requestedRole: an older request (a position, no chosen role). */
+    private function pendingUser(?string $requestedRole = null): User
     {
         return User::create([
             'name' => 'Pending Person',
@@ -310,7 +435,8 @@ class RegistrationReviewTest extends TestCase
             'email' => 'pending.' . uniqid() . '@msumain.edu.ph',
             'employee_id' => 'MSU-' . random_int(10000, 99999),
             'password' => Hash::make('password123'),
-            'position' => 'Instructor',
+            'position' => $requestedRole ? null : 'Instructor',
+            'requested_role_id' => $requestedRole ? $this->roleId($requestedRole) : null,
             'college' => 'College of Natural Sciences and Mathematics',
             'department' => 'Computer Science',
             'role_id' => null,
