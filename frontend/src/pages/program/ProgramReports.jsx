@@ -64,9 +64,9 @@ export default function ProgramReports() {
         </div>
       </section>
 
-      <section className="program-card">
-        <Reports programMode initialCode={searchParams.get('project') ?? ''} />
-      </section>
+      {/* Reports renders its own cards in program mode: filters, the quarterly
+          report, then the downloadable reports. */}
+      <Reports programMode initialCode={searchParams.get('project') ?? ''} />
     </>
   );
 }

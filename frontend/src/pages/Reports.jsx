@@ -525,23 +525,32 @@ export default function Reports({ programMode = false, initialCode = '' }) {
   }
 
   // The Monthly financial summary's own period: one month (a month picker).
-  function monthField(program) {
+  // Compact mode sits in the row's actions, inline with its label.
+  function monthField(program, compact = false) {
     const errorId = 'report-param-month-error';
+    const input = (
+      <input
+        id="report-param-month"
+        type="month"
+        className={program ? 'program-input' : undefined}
+        value={summaryMonth}
+        min={MONTH_BOUNDS.min}
+        max={MONTH_BOUNDS.max}
+        onChange={(e) => setSummaryMonth(e.target.value)}
+        aria-invalid={!monthValid || undefined}
+        aria-describedby={monthValid ? undefined : errorId}
+      />
+    );
+    const error = !monthValid && (
+      <p className="program-error" id={errorId}>Choose a month from January 2000 to December 2100.</p>
+    );
     return (
-      <div className={program ? 'program-field rp-month' : 'field rp-month'}>
+      <div className={program
+        ? `program-field rp-month${compact ? ' rp-month-inline' : ''}`
+        : 'field rp-month'}
+      >
         <label htmlFor="report-param-month">Month</label>
-        <input
-          id="report-param-month"
-          type="month"
-          className={program ? 'program-input' : undefined}
-          value={summaryMonth}
-          min={MONTH_BOUNDS.min}
-          max={MONTH_BOUNDS.max}
-          onChange={(e) => setSummaryMonth(e.target.value)}
-          aria-invalid={!monthValid || undefined}
-          aria-describedby={monthValid ? undefined : errorId}
-        />
-        {!monthValid && <p className="program-error" id={errorId}>Choose a month from January 2000 to December 2100.</p>}
+        {compact ? <div className="rp-month-control">{input}{error}</div> : <>{input}{error}</>}
       </div>
     );
   }
@@ -590,7 +599,6 @@ export default function Reports({ programMode = false, initialCode = '' }) {
       project={project ?? listRow}
       signatories={detail?.signatories}
       preparedBy={{ id: user?.id, name: user?.name, role: ROLE_MAP[roleCode]?.label }}
-      nested={programMode}
     />
   ) : null;
 
@@ -633,36 +641,50 @@ export default function Reports({ programMode = false, initialCode = '' }) {
       )}
 
       {programMode ? (
-        <div className="prr">
-          <div className="program-card-head">
-            <div>
-              <div className="program-card-title">Per-project reports</div>
+        <>
+          <section className="program-card prr-filters" aria-labelledby="prr-filters-title">
+            <div className="program-card-head">
+              <div>
+                <div className="program-card-title" id="prr-filters-title">Per-project reports</div>
+                <p className="program-card-sub">Choose the project, period and category used by every report below.</p>
+              </div>
             </div>
-          </div>
 
-          <div className="prr-params" role="group" aria-label="Report parameters">
-            {renderParamFields(true)}
-          </div>
-          {detailError}
+            <div className="prr-params" role="group" aria-label="Report parameters">
+              {renderParamFields(true)}
+            </div>
+            {detailError}
+          </section>
 
           {quarterlyCard}
 
-          <ul className="prr-list" aria-label="Reports for this project">
-            {reportTypes.map((r) => (
-              <li className="prr-row" key={r.key}>
-                <span className="prr-ic" aria-hidden="true">{r.icon}</span>
-                <div className="prr-text">
-                  <b>{r.title}</b>
-                  <p>{r.desc}</p>
-                  {r.key === 'payroll-register' && reportsReady && payrollNote}
-                  {r.key === 'form-b' && formBNote}
-                  {r.key === 'monthly-summary' && monthField(true)}
-                </div>
-                <div className="prr-actions">{downloadMenu(r, DOWNLOAD_BUTTON, 'end')}</div>
-              </li>
-            ))}
-          </ul>
-        </div>
+          <section className="program-card prr-downloads" aria-labelledby="prr-downloads-title">
+            <div className="program-card-head">
+              <div>
+                <div className="program-card-title" id="prr-downloads-title">Report downloads</div>
+                <p className="program-card-sub">Open a report as a PDF or download its CSV.</p>
+              </div>
+            </div>
+
+            <ul className="prr-list" aria-label="Reports for this project">
+              {reportTypes.map((r) => (
+                <li className="prr-row" key={r.key}>
+                  <span className="prr-ic" aria-hidden="true">{r.icon}</span>
+                  <div className="prr-text">
+                    <b>{r.title}</b>
+                    <p>{r.desc}</p>
+                    {r.key === 'payroll-register' && reportsReady && payrollNote}
+                    {r.key === 'form-b' && formBNote}
+                  </div>
+                  <div className="prr-actions">
+                    {r.key === 'monthly-summary' && monthField(true, true)}
+                    {downloadMenu(r, DOWNLOAD_BUTTON, 'end')}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
       ) : (
         <>
           {/* Without the Project select, the project list's state shows here. */}
