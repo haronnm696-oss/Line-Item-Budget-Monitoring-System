@@ -13,6 +13,11 @@ export function downloadPayrollRegisterCsv(projectId, params = {}) {
   return downloadReportCsv(projectId, 'payroll-register', params);
 }
 
+/** The Quarterly financial report of one year (the default year when none is given). */
+export function fetchQuarterlyReport(projectId, year) {
+  return apiGet(`${ENDPOINTS.quarterlyReport(projectId)}${year ? `?year=${encodeURIComponent(year)}` : ''}`);
+}
+
 /** R&D Form B in the official layout (the PDF print view). */
 export function fetchFormB(projectId) {
   return apiGet(ENDPOINTS.formB(projectId));

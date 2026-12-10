@@ -159,6 +159,13 @@
  *
  * Reports:
  *   GET /api/projects/:id/reports/:type     -> CSV; type = form-b | form-c | utilization | liquidation | payroll-register
+ *   GET /api/projects/:id/reports/quarterly?year=YYYY  -> Quarterly financial report (JSON):
+ *       { project, year, years: [newest first], default: { year, quarter }, basis,
+ *         quarters: [{ quarter, label: Q1..Q4, months, start, end,
+ *                      ps|mooe|total: { allocated, spent_quarter, cumulative, remaining, used_percent },
+ *                      line_items: [{ id, category, line_item, allocated, spent_quarter, cumulative, remaining, used_percent }] }] }
+ *       Dated by the date issued (older records: the expense date), like the List of disbursements;
+ *       spent as ProjectFinancialService. Remaining counts earlier years too. Any project member and the Program Leader.
  *   GET /api/projects/:id/form-b            -> R&D Form B document in the official layout (PDF print view):
  *       { funder, header, details, columns, rows: [{ kind, label, level, implementing_agency, funder }],
  *         footer, signatories: [{ label, name, position }], paper: A4|Legal }
@@ -428,6 +435,7 @@ export const ENDPOINTS = {
   // Read-only budget summary for any project member (Researcher, Finance/Admin).
   budgetSummary: (projectId) => `/api/projects/${projectId}/budget-summary`,
   report: (projectId, type) => `/api/projects/${projectId}/reports/${type}`,
+  quarterlyReport: (projectId) => `/api/projects/${projectId}/reports/quarterly`,
   formB: (projectId) => `/api/projects/${projectId}/form-b`,
   payrollRegister: (projectId) => `/api/projects/${projectId}/payroll-register`,
   audit: '/api/audit',

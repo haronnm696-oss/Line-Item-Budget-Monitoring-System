@@ -24,6 +24,7 @@ import PageTitle from '../components/PageTitle';
 import { NO_ACTIVE_PROJECT_TEXT } from '../lib/leaderRule';
 import { myProjects, notAssignedText, pickProject, projectRoleFor } from '../lib/myProjects';
 import FundingWarnings from '../components/program/FundingWarnings';
+import QuarterlyReportCard from '../components/reports/QuarterlyReportCard';
 
 const REPORT_TYPES = [
   {
@@ -581,6 +582,18 @@ export default function Reports({ programMode = false, initialCode = '' }) {
         : register ? <p className="rp-note">{register.months.length} verified {register.months.length === 1 ? 'pay period' : 'pay periods'}</p>
           : null;
 
+  // Quarterly financial report of the selected project, above the other reports
+  // (its own Year and Quarter; the Period and Category above do not apply).
+  const quarterlyCard = listRow ? (
+    <QuarterlyReportCard
+      projectId={listRow.id}
+      project={project ?? listRow}
+      signatories={detail?.signatories}
+      preparedBy={{ id: user?.id, name: user?.name, role: ROLE_MAP[roleCode]?.label }}
+      nested={programMode}
+    />
+  ) : null;
+
   // ?report=<key>&format=pdf|csv (the PDF / CSV buttons on the role
   // Overviews): run that export once the project's data is loaded, with the
   // same code as the buttons below.
@@ -632,6 +645,8 @@ export default function Reports({ programMode = false, initialCode = '' }) {
           </div>
           {detailError}
 
+          {quarterlyCard}
+
           <ul className="prr-list" aria-label="Reports for this project">
             {reportTypes.map((r) => (
               <li className="prr-row" key={r.key}>
@@ -670,6 +685,8 @@ export default function Reports({ programMode = false, initialCode = '' }) {
             </div>
           </div>
           {detailError}
+
+          {quarterlyCard}
 
           {/* Report cards */}
           <div className="report-opts" style={{ marginBottom: 20 }}>
