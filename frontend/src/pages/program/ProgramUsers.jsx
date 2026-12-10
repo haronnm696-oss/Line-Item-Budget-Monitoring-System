@@ -54,7 +54,10 @@ function RoleLabel({ slug, label }) {
   return <span className={`pu-role ${slug ?? 'none'}`}>{label ?? 'No role'}</span>;
 }
 
-/** "<title> · <CODE> · <role pill>" per project: the role can differ from project to project. */
+/**
+ * "<title> · <CODE>" per project. A project role pill follows only when it
+ * differs from the account role: repeating the same role adds no information.
+ */
 function Assignments({ user }) {
   if (user.program_wide) {
     return (
@@ -66,15 +69,22 @@ function Assignments({ user }) {
   if (!user.assignments.length) return <span className="au-muted">Not assigned yet</span>;
   return (
     <ul className="pu-assign-list">
-      {user.assignments.map((assignment) => (
-        <li key={assignment.project_id} className="pu-assign-row">
-          <Link className="au-link" to={`/program-projects/${assignment.project_id}`}>
-            {assignment.project} · {assignment.project_code}
-          </Link>
-          <span aria-hidden="true"> · </span>
-          <RoleLabel slug={assignment.role_slug} label={assignment.role_label} />
-        </li>
-      ))}
+      {user.assignments.map((assignment) => {
+        const roleDiffers = assignment.role_slug !== user.role_slug;
+        return (
+          <li key={assignment.project_id} className="pu-assign-row">
+            <Link className="au-link" to={`/program-projects/${assignment.project_id}`}>
+              {assignment.project} · {assignment.project_code}
+            </Link>
+            {roleDiffers && (
+              <>
+                <span aria-hidden="true"> · </span>
+                <RoleLabel slug={assignment.role_slug} label={assignment.role_label} />
+              </>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
