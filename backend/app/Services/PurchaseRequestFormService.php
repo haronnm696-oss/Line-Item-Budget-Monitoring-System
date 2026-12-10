@@ -53,7 +53,7 @@ class PurchaseRequestFormService
         $request->loadMissing(['project.fundingAgency', 'items']);
         $project = $request->project;
         $leader = $project->usersWithRole('project-leader')->first();
-        $reference = $this->text($request->pr_no) ?? "PR-{$request->id}";
+        $reference = $this->text($request->pr_no) ?? $request->reference();
         $funder = $project->fundingAgency ? ProjectFinancialService::sourceLabels($project)['funder'] : null;
 
         $rows = [];
@@ -74,8 +74,8 @@ class PurchaseRequestFormService
             'id' => $request->id,
             'project_code' => (string) $project->code,
             'reference' => $reference,
-            // "PR - <project code> - <PR No. or id>": the print title, so a saved PDF gets that name.
-            'title' => 'PR - ' . $project->code . ' - ' . ($this->text($request->pr_no) ?? $request->id),
+            // "PR - <project code> - <PR No. or PR-2026-001>": the print title, so a saved PDF gets that name.
+            'title' => 'PR - ' . $project->code . ' - ' . $reference,
             'draft' => in_array($request->workflow_status, self::DRAFT_STAGES, true),
             'workflow_status' => $request->workflow_status,
             'header' => ['title' => self::TITLE, 'university' => self::UNIVERSITY, 'city' => self::CITY],

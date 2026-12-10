@@ -60,7 +60,8 @@ class PayrollTest extends TestCase
             ->assertJsonPath('month_label', 'October to December 2025')
             ->assertJsonPath('months', 3)
             ->assertJsonPath('batch.months', 3)
-            ->assertJsonPath('batch.reference', 'PAY-2025-10-TO-2025-12')
+            // Numbered per project and year of creation; the period has its own label.
+            ->assertJsonPath('batch.reference', 'PAY-' . now()->format('Y') . '-001')
             ->assertJsonCount(1, 'rows');
 
         $row = $response->json('rows.0');

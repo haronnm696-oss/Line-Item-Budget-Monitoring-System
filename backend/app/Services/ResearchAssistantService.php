@@ -311,7 +311,7 @@ class ResearchAssistantService
                 ['label' => 'Check no.', 'value' => $expense->check_no],
                 ['label' => 'Date issued', 'value' => $expense->date_issued?->toDateString(), 'kind' => 'date'],
                 ['label' => 'Receipts', 'value' => (string) $receipts],
-                ['label' => 'Purchase request', 'value' => $expense->purchaseRequest ? 'PR-' . $expense->purchaseRequest->id . ' · ' . $expense->purchaseRequest->description : null],
+                ['label' => 'Purchase request', 'value' => $expense->purchaseRequest ? $expense->purchaseRequest->reference() . ' · ' . $expense->purchaseRequest->description : null],
                 ['label' => 'Pays items', 'value' => $itemsText ?: null],
                 ['label' => 'Project Leader', 'value' => $expense->plReviewedBy?->name],
                 ['label' => 'Verified by', 'value' => $expense->workflow_status === 'verified' ? $expense->verifiedBy?->name : null],
@@ -478,7 +478,7 @@ class ResearchAssistantService
         return match ($type) {
             'expense' => $record->reference_no ?: 'EXP-' . $record->id,
             'payroll' => $record->reference(),
-            'purchase_request' => 'PR-' . $record->id,
+            'purchase_request' => $record->reference(),
         };
     }
 

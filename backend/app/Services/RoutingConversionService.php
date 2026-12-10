@@ -82,7 +82,7 @@ class RoutingConversionService
         foreach (PurchaseRequest::query()->whereIn('workflow_status', ['returned', 'submitted', 'endorsed'])->orderBy('id')->get() as $request) {
             $toRouting = $request->workflow_status === 'endorsed';
             $counts[$toRouting ? 'purchase_requests_to_routing' : 'purchase_requests_to_draft']++;
-            $lines[] = sprintf('PR-%d (project %d): %s -> %s', $request->id, $request->project_id, $request->workflow_status, $toRouting ? 'routing' : 'draft');
+            $lines[] = sprintf('%s (project %d): %s -> %s', $request->reference(), $request->project_id, $request->workflow_status, $toRouting ? 'routing' : 'draft');
             $run(fn () => $this->move($request, $toRouting, $request->pl_reviewed_at));
         }
 
@@ -114,11 +114,11 @@ class RoutingConversionService
             $counts['purchase_request_items_released'] += $items;
             $request = $expense->purchase_request_id ? PurchaseRequest::query()->find($expense->purchase_request_id) : null;
             $lines[] = sprintf('EXP-%d (project %d): %s -> archived%s', $expense->id, $expense->project_id, $expense->workflow_status,
-                $items > 0 ? sprintf(' (%d item%s of PR-%d open again)', $items, $items === 1 ? '' : 's', $expense->purchase_request_id) : '');
+                $items > 0 ? sprintf(' (%d item%s of %s open again)', $items, $items === 1 ? '' : 's', $request ? $request->reference() : 'PR-' . $expense->purchase_request_id) : '');
             if ($items > 0 && $request && $request->workflow_status === 'fulfilled' && ! isset($requestsToRouting[$request->id])) {
                 $requestsToRouting[$request->id] = true;
                 $counts['fulfilled_requests_to_routing']++;
-                $lines[] = sprintf('PR-%d (project %d): fulfilled -> routing (its open items are paid by its check)', $request->id, $request->project_id);
+                $lines[] = sprintf('%s (project %d): fulfilled -> routing (its open items are paid by its check)', $request->reference(), $request->project_id);
             }
             $run(fn () => $this->archive($expense));
         }

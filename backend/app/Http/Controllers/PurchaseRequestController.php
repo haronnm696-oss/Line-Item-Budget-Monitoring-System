@@ -237,6 +237,8 @@ class PurchaseRequestController extends Controller
 
         return [
             'id' => $row->id,
+            // PR-2026-001: numbered per project and year (never the database id).
+            'reference' => $row->reference(),
             'project_id' => $row->project_id,
             'lib_category_id' => $row->lib_category_id,
             'line_item' => PurchaseRequestItems::lineSummary($row),

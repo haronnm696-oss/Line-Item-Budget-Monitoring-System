@@ -97,6 +97,15 @@ export function newRequestHint(amountForNew, inRouting) {
   return `Available for a new purchase request: ${peso(Number(amountForNew) || 0)}${routing > 0 ? ` (${peso(routing)} in routing)` : ''}`;
 }
 
+/**
+ * The one-line header of the collapsed card on the Purchase requests page:
+ * "What a new purchase request can use (16 line items)".
+ */
+export function newRequestCardLabel(count) {
+  const n = Number(count) || 0;
+  return `What a new purchase request can use (${n} ${n === 1 ? 'line item' : 'line items'})`;
+}
+
 /** available_for_new and in_routing of a balancing row for one funding source. */
 export function forNewRequest(item, source) {
   const bucket = item?.sources?.[source];

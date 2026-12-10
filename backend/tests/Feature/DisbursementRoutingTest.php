@@ -467,7 +467,9 @@ class DisbursementRoutingTest extends TestCase
         $this->assertFalse($list->json('meta.shows_people'));
         $row = $list->json('disbursements.0');
         $this->assertArrayNotHasKey('people', $row);
-        $this->assertSame([$list->json('meta.amount'), 'Personnel per payroll PAY-2026-10'], [$row['amount'], $row['payee']]);
+        // The batch's sequential reference (PAY-<year>-001), not its pay month.
+        $this->assertSame([$list->json('meta.amount'), 'Personnel per payroll ' . $batch->fresh()->reference()], [$row['amount'], $row['payee']]);
+        $this->assertSame('PAY-2026-001', $batch->fresh()->reference());
         $this->assertStringNotContainsString($this->assistant->name, json_encode(array_diff_key($row, ['prepared_by' => true])));
     }
 

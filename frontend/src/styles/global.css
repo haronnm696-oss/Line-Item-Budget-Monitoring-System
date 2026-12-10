@@ -3708,6 +3708,18 @@ button.pp-menu-item{
 .program-shell .ld-page .program-card-title{font-size:20px;font-weight:800;letter-spacing:-.025em;color:#2B2023}
 .ld-page .program-btn,.ld-page .program-select,.ld-page .program-input{min-height:44px}
 .ld-page .program-btn.sm{min-height:44px}
+/* Purchase requests: "What a new purchase request can use", collapsed to one line (chevron) until opened. */
+.pr-room-heading{margin:0;font-size:inherit}
+.pr-room-toggle{
+  display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:0;border:0;background:none;
+  color:#2B2023;font:inherit;font-size:16px;font-weight:700;text-align:left;cursor:pointer;
+}
+.pr-room-toggle:focus-visible{outline:2px solid var(--pg-brand);outline-offset:2px;border-radius:6px}
+.pr-room-chevron{flex:none;color:var(--pg-brand, #6F1D2A);transition:transform .15s ease}
+.pr-room-toggle[aria-expanded="true"] .pr-room-chevron{transform:rotate(90deg)}
+.pr-room-body{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.pr-room-body[hidden]{display:none}
+@media (prefers-reduced-motion: reduce){.pr-room-chevron{transition:none}}
 .ld-page .program-btn:focus-visible,.ld-page .program-select:focus-visible,.ld-page .program-input:focus-visible,
 .ld-page .program-tab:focus-visible,.ld-link:focus-visible{
   outline:2px solid var(--pg-brand);outline-offset:2px;

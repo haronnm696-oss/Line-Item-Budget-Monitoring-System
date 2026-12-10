@@ -72,7 +72,7 @@ class RoutingConversionTest extends TestCase
         ], $result['counts']);
         $this->assertSame([], $result['info']);
         $this->assertCount(6, $result['lines']);
-        $this->assertContains("PR-{$pr['endorsed']->id} (project {$this->project->id}): endorsed -> routing", $result['lines']);
+        $this->assertContains("{$pr['endorsed']->reference()} (project {$this->project->id}): endorsed -> routing", $result['lines']);
 
         $status = fn ($records) => array_map(fn ($r) => $r->fresh()->workflow_status, $records);
         $this->assertSame(['returned' => 'draft', 'submitted' => 'draft', 'endorsed' => 'routing', 'draft' => 'draft', 'fulfilled' => 'fulfilled', 'cancelled' => 'cancelled'], $status($pr));
@@ -172,8 +172,8 @@ class RoutingConversionTest extends TestCase
         $result = app(RoutingConversionService::class)->convert();
         $this->assertSame($expected, $result['counts']);
         $this->assertSame($dry['lines'], $result['lines']);
-        $this->assertContains("EXP-{$expense['returned']->id} (project {$this->project->id}): returned -> archived (2 items of PR-{$fulfilled->id} open again)", $result['lines']);
-        $this->assertContains("PR-{$fulfilled->id} (project {$this->project->id}): fulfilled -> routing (its open items are paid by its check)", $result['lines']);
+        $this->assertContains("EXP-{$expense['returned']->id} (project {$this->project->id}): returned -> archived (2 items of {$fulfilled->reference()} open again)", $result['lines']);
+        $this->assertContains("{$fulfilled->reference()} (project {$this->project->id}): fulfilled -> routing (its open items are paid by its check)", $result['lines']);
         // Submitted and approved expenses are not changed: listed as waiting for their check.
         $this->assertSame([
             "EXP-{$expense['submitted']->id} (project {$this->project->id}): submitted, waits for its check (Research Assistant: Enter check)",
@@ -209,7 +209,7 @@ class RoutingConversionTest extends TestCase
 
         $this->artisan('workflow:convert-to-routing', ['--dry-run' => true])
             ->expectsOutput('Dry run: nothing was written.')
-            ->expectsOutput("  PR-{$request->id} (project {$p}): endorsed -> routing")
+            ->expectsOutput("  {$request->reference()} (project {$p}): endorsed -> routing")
             ->expectsOutput("  EXP-{$draft->id} (project {$p}): draft -> archived")
             ->expectsOutput('Unchanged, waiting for their check: 1')
             ->expectsOutput("  EXP-{$waiting->id} (project {$p}): submitted, waits for its check (Research Assistant: Enter check)")

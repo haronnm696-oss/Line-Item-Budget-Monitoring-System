@@ -81,7 +81,7 @@ export default function FinancePurchaseRequests() {
               <section key={row.id} className="program-card">
                 <div className="pl-head">
                   <div>
-                    <div className="program-eyebrow">{[row.pr_no || `PR-${row.id}`, row.requested_by?.name].filter(Boolean).join(' · ')}</div>
+                    <div className="program-eyebrow">{[row.pr_no || row.reference, row.requested_by?.name].filter(Boolean).join(' · ')}</div>
                     <h2 className="program-card-title">{row.purpose ?? row.description}</h2>
                     <div className="program-card-sub">
                       {row.items?.length ?? 1} {(row.items?.length ?? 1) === 1 ? 'item' : 'items'} · {row.line_item}{row.supplier ? ` · ${row.supplier}` : ''}
@@ -102,7 +102,7 @@ export default function FinancePurchaseRequests() {
                   <button type="button" className="program-btn" aria-expanded={expanded.has(row.id)} onClick={() => toggle(row.id)}>
                     {expanded.has(row.id) ? 'Hide items and routing' : 'Show items and routing'}
                   </button>
-                  <PurchaseRequestDownload requestId={row.id} reference={row.pr_no || row.purpose || row.description} align="start" />
+                  <PurchaseRequestDownload requestId={row.id} reference={row.pr_no || row.reference || row.purpose || row.description} align="start" />
                 </div>
                 {expanded.has(row.id) && (
                   <>

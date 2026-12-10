@@ -405,7 +405,7 @@ class DisbursementRoutingService
             ->with(['routingSteps.recordedBy', 'requestedBy', 'items'])->orderBy('routed_at')->get()
             ->map(fn (PurchaseRequest $r) => [
                 'id' => $r->id,
-                'reference' => $r->pr_no ?: 'PR-' . $r->id,
+                'reference' => $r->pr_no ?: $r->reference(),
                 'title' => $r->description,
                 'payee' => $r->supplier,
                 'amount' => round((float) collect($this->amounts($r))->sum('amount'), 2),
@@ -727,8 +727,8 @@ class DisbursementRoutingService
         $record->loadMissing('project');
         $kind = $this->kind($record);
         $what = $kind === self::KIND_PURCHASE_REQUEST
-            ? 'the purchase request "' . $record->description . '"'
-            : 'the ' . $record->monthLabel() . ' payroll';
+            ? 'purchase request ' . $record->reference() . ' "' . $record->description . '"'
+            : 'payroll ' . $record->reference() . ' (' . $record->monthLabel() . ')';
         $amount = $event === 'check_issued'
             ? round((float) Expense::query()->where($kind === self::KIND_PAYROLL ? 'payroll_batch_id' : 'purchase_request_id', $record->id)->where('check_no', $record->check_no)->sum('amount'), 2)
             : round((float) collect($this->amounts($record))->sum('amount'), 2);

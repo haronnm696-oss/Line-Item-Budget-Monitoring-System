@@ -36,7 +36,7 @@ class AuditSearch
         'LibCategory' => [LibCategory::class, ['line_item_name']],
         'Expense' => [Expense::class, ['description', 'reference_no', 'payee']],
         'ApprovalRequest' => [ApprovalRequest::class, ['title']],
-        'PurchaseRequest' => [PurchaseRequest::class, ['description']],
+        'PurchaseRequest' => [PurchaseRequest::class, ['description', 'reference_no']],
         'Document' => [Document::class, ['file_name']],
         'Liquidation' => [Liquidation::class, ['title']],
     ];
