@@ -2182,6 +2182,65 @@ select.signin-input:disabled{
 }
 .pl-trend-foot b{color:#2B2023;font-weight:700}
 
+/* Quarterly financial report (components/reports/QuarterlyReportCard.jsx) */
+.qr{display:flex;flex-direction:column;gap:16px;container-type:inline-size;min-width:0}
+.program-card.qr{margin-bottom:16px}
+.qr-nested{padding:18px 0 4px;margin:18px 0 6px;border-top:1px solid var(--pg-card-border)}
+.qr-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.qr-head-text{min-width:0;flex:1 1 240px}
+.qr-head-text .program-card-title{margin:0}
+.qr-head-text .program-card-sub{margin:4px 0 0;overflow-wrap:break-word}
+.qr-head-actions{flex:0 0 auto}
+.qr-filters{display:grid;grid-template-columns:repeat(2,minmax(0,200px));gap:12px}
+.qr-filters .program-select{width:100%}
+.qr-state{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0;font-size:13px;color:var(--pg-muted)}
+.qr-table{table-layout:auto}
+.program-shell .qr-table th[scope="row"],.qr-table th[scope="row"]{
+  font-size:13px;font-weight:650;letter-spacing:normal;text-transform:none;color:var(--pg-ink);
+  text-align:left;padding:13px 10px;border-bottom:1px solid var(--pg2-line,var(--pg-table-line));white-space:normal;
+}
+.program-shell .qr-table td{font-size:13px}
+.qr-table .num{text-align:right;white-space:nowrap}
+.qr-table thead th.num{text-align:right}
+.program-shell .program-table.qr-table tr.qr-total th,.program-shell .program-table.qr-table tr.qr-total td{font-weight:800;border-top:2px solid var(--pg-ink);border-bottom:none}
+.qr-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.qr-chart{display:flex;flex-direction:column;gap:10px;min-width:0;border:1px solid var(--pg-card-border);border-radius:12px;padding:16px;background:#fff}
+.qr-chart-title{margin:0;font-size:15px;font-weight:700;color:var(--pg-ink)}
+.qr-chart-sub{margin:-6px 0 0;font-size:12.5px;color:var(--pg-muted)}
+.qr-chart-empty{display:flex;align-items:center;justify-content:center;min-height:150px;font-size:13px;color:var(--pg-muted);text-align:center}
+.qr-chart-foot{margin:0;font-size:12px;color:var(--pg-muted)}
+.qr-bars{display:flex;flex-direction:column;gap:18px;padding:6px 0}
+.qr-bar{display:flex;flex-direction:column;gap:6px;min-width:0}
+.qr-bar-top{display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;font-size:13px;color:var(--pg-muted);font-variant-numeric:tabular-nums}
+.qr-bar-top b{color:var(--pg-ink)}
+.qr-bar-svg{display:block}
+.qr-bar-meta{font-size:12.5px;color:var(--pg-muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.qr-trend-svg{display:block;overflow:visible}
+.qr-axis{font-size:11px;fill:#6B5F5F;font-variant-numeric:tabular-nums}
+.qr-quarter{font-size:12.5px;fill:#6B5F5F}
+.qr-quarter.is-selected{font-weight:800;fill:#2B2023}
+.qr-point-value{font-size:11px;font-weight:700;fill:#2B2023;font-variant-numeric:tabular-nums}
+.qr-legend{display:flex;flex-wrap:wrap;gap:6px 16px;list-style:none;margin:0;padding:0;font-size:12.5px;color:var(--pg-ink)}
+.qr-legend li{display:inline-flex;align-items:center;gap:6px}
+.qr-swatch{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid rgba(0,0,0,.08)}
+.qr-swatch-line{height:3px;width:16px;border-radius:2px;border:0}
+@container (max-width: 720px){
+  .qr-charts{grid-template-columns:minmax(0,1fr)}
+}
+/* Narrow: each table row becomes a block of label : value lines (no sideways scroll). */
+@container (max-width: 620px){
+  .qr-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .qr-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+  .qr-table,.qr-table tbody,.qr-table tr,.qr-table th[scope="row"],.qr-table td{display:block;width:100%}
+  .qr-table tr{border-bottom:1px solid var(--pg-table-line);padding:8px 0}
+  .qr-table tr.qr-total{border-top:2px solid var(--pg-ink);border-bottom:none}
+  .program-shell .program-table.qr-table tr.qr-total th,.program-shell .program-table.qr-table tr.qr-total td{border-top:none}
+  .program-shell .qr-table tbody tr:hover{background:transparent}
+  .program-shell .program-table.qr-table th[scope="row"],.qr-table th[scope="row"]{border-bottom:none;padding:4px 0}
+  .program-shell .program-table.qr-table td,.qr-table td{display:flex;justify-content:space-between;gap:12px;border-bottom:none;padding:3px 0;font-size:13.5px;white-space:normal}
+  .qr-table td::before{content:attr(data-label);color:var(--pg-muted);font-weight:500;text-align:left}
+}
+
 /* PS vs MOOE */
 .pl-cat-list{display:flex;flex-direction:column;gap:16px}
 .pl-cat{display:flex;flex-direction:column;gap:6px}

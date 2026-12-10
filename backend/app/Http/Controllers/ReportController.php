@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Services\DashboardService;
 use App\Services\FormBReportService;
 use App\Services\PayrollRegisterService;
+use App\Services\QuarterlyReportService;
 use App\Support\Csv;
 use App\Support\ReportSignatories;
 use Illuminate\Http\Request;
@@ -41,6 +42,20 @@ class ReportController extends Controller
     public function formB(Project $project)
     {
         return response()->json($this->formB->build($project));
+    }
+
+    /**
+     * GET /api/projects/{project}/reports/quarterly?year=YYYY
+     * The Quarterly financial report (QuarterlyReportService): Q1–Q4 of the
+     * year for PS, MOOE, the total and each line item, the years the project
+     * covers and the default year and quarter. Any project member and the
+     * Program Leader (EnsureProjectAccess).
+     */
+    public function quarterly(Request $request, Project $project, QuarterlyReportService $quarterly)
+    {
+        $data = $request->validate(['year' => ['nullable', 'integer', 'between:2000,2100']]);
+
+        return response()->json($quarterly->build($project, isset($data['year']) ? (int) $data['year'] : null));
     }
 
     /**

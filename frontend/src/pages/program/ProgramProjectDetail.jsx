@@ -16,6 +16,8 @@ import ProjectDocumentsSection from '../../components/projects/ProjectDocumentsS
 import ProjectLifecycleMenu, { LifecycleNotes } from '../../components/program/ProjectLifecycleMenu';
 import DetailTabs, { TabPanel } from '../../components/program/DetailTabs';
 import DisbursementsView from '../../components/disbursements/DisbursementsView';
+import QuarterlyReportCard from '../../components/reports/QuarterlyReportCard';
+import { useAuth } from '../../context/AuthContext';
 import { lifecycleHeadline, statusPill } from '../../lib/projectStatus';
 import { DETAIL_SUB_TABS, DETAIL_TABS, detailTabCounts, detailTabSearch, readDetailTab } from '../../lib/projectDetailTabs';
 import PurchaseRequestsSection from '../../components/projects/PurchaseRequestsSection';
@@ -36,6 +38,7 @@ const LIQUIDATION_TONE = { Approved: 'healthy', Pending: 'watch', Rejected: 'ris
 
 export default function ProgramProjectDetail() {
   const { id } = useParams();
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -509,6 +512,14 @@ export default function ProgramProjectDetail() {
       </TabPanel>
 
       <TabPanel idPrefix="pd" tabKey="disbursements" current={tab}>
+        {/* Quarterly financial report: counted by date issued, like the List of disbursements below. */}
+        <QuarterlyReportCard
+          projectId={project.id}
+          project={project}
+          signatories={data.signatories ?? { project_leader: project.project_leader }}
+          preparedBy={{ id: user?.id, name: user?.name, role: 'Program Leader' }}
+          idPrefix="pd-qr"
+        />
         {/* Read only: the same List of disbursements as the Project Leader's, with what is in routing. */}
         <DisbursementsView
           projectId={project.id}

@@ -195,6 +195,8 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
 
     Route::get('/projects/{project}/payroll-register', [ReportController::class, 'payrollRegister']);
     Route::get('/projects/{project}/form-b', [ReportController::class, 'formB']);
+    // Quarterly financial report (JSON); before /reports/{type} so it is not read as a CSV type.
+    Route::get('/projects/{project}/reports/quarterly', [ReportController::class, 'quarterly']);
     Route::get('/projects/{project}/reports/{type}', [ReportController::class, 'export']);
     // Signature block names of the program-wide printed reports.
     Route::get('/report-signatories', [ReportController::class, 'signatories']);
