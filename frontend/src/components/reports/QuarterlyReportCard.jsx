@@ -70,7 +70,15 @@ export default function QuarterlyReportCard({ projectId, project, signatories, p
       <div className="qr-head">
         <div className="qr-head-text">
           <h3 className="program-card-title" id={titleId}>Quarterly financial report</h3>
-          <p className="program-card-sub">{QUARTERLY_BASIS}</p>
+          <p className="program-card-sub">
+            {report && (
+              <>
+                <span className="qr-period">{quarterLabel}</span>
+                <span aria-hidden="true"> · </span>
+              </>
+            )}
+            {QUARTERLY_BASIS}
+          </p>
         </div>
         <div className="qr-head-actions">
           <DownloadMenu
@@ -121,29 +129,31 @@ export default function QuarterlyReportCard({ projectId, project, signatories, p
 
       {report && (
         <>
-          <table className="program-table qr-table">
-            <caption className="pa-sr-only">{`Quarterly financial report, ${quarterLabel}`}</caption>
-            <thead>
-              <tr>
-                <th scope="col">Category</th>
-                {COLUMNS.map((c) => <th scope="col" className="num" key={c}>{c}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.key} className={r.total ? 'qr-total' : undefined}>
-                  <th scope="row">{r.label}</th>
-                  <td className="num" data-label="Allocated (LIB)">{peso(r.allocated)}</td>
-                  <td className="num" data-label="Spent this quarter">{peso(r.spent_quarter)}</td>
-                  <td className="num" data-label="Cumulative">{peso(r.cumulative)}</td>
-                  <td className="num" data-label="Remaining">
-                    {r.remaining < 0 && <span aria-hidden="true">⚠ </span>}{peso(r.remaining)}
-                  </td>
-                  <td className="num" data-label="Used">{formatPct(r.used_percent)}</td>
+          <div className="qr-table-wrap">
+            <table className="program-table qr-table">
+              <caption className="pa-sr-only">{`Quarterly financial report, ${quarterLabel}`}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Category</th>
+                  {COLUMNS.map((c) => <th scope="col" className="num" key={c}>{c}</th>)}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.key} className={r.total ? 'qr-total' : undefined}>
+                    <th scope="row">{r.label}</th>
+                    <td className="num" data-label="Allocated (LIB)">{peso(r.allocated)}</td>
+                    <td className="num" data-label="Spent this quarter">{peso(r.spent_quarter)}</td>
+                    <td className="num" data-label="Cumulative">{peso(r.cumulative)}</td>
+                    <td className="num" data-label="Remaining">
+                      {r.remaining < 0 && <span aria-hidden="true">⚠ </span>}{peso(r.remaining)}
+                    </td>
+                    <td className="num" data-label="Used">{formatPct(r.used_percent)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
           <div className="qr-charts">
             <SpentRemainingChart rows={rows.filter((r) => !r.total)} quarterLabel={quarterLabel} />

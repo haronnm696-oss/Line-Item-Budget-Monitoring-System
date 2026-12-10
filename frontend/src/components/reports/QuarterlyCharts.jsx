@@ -30,9 +30,11 @@ export function SpentRemainingChart({ rows, quarterLabel }) {
                 )}
               </svg>
               <div className="qr-bar-meta">
-                {formatPct(row.used_percent)} spent · {bar.over
+                <span>{formatPct(row.used_percent)} spent</span>
+                <span>{bar.over
                   ? <><span aria-hidden="true">⚠ </span>{peso(-bar.remaining)} over</>
                   : <>{peso(bar.remaining)} remaining</>}
+                </span>
               </div>
             </div>
           );
@@ -46,10 +48,12 @@ export function SpentRemainingChart({ rows, quarterLabel }) {
   );
 }
 
+// The plot keeps a full label-height of empty space above the tallest marker,
+// so the top marker's value never crowds the card's top edge.
 const MAX_BAR = 150;
-const TOP_BAND = 24;
+const TOP_BAND = 40;
 const BASELINE = TOP_BAND + MAX_BAR;
-const HEIGHT = BASELINE + 28;
+const HEIGHT = BASELINE + 30;
 const BAR_WIDTH = 8; // percent of the chart width, per bar
 const FADED = 0.3;
 
@@ -66,6 +70,10 @@ export function QuarterTrendChart({ report, quarter }) {
   const y = (amount) => (top > 0 ? BASELINE - (amount / top) * MAX_BAR : BASELINE);
   const height = (amount) => (amount > 0 ? Math.max(3, (amount / top) * MAX_BAR) : 0);
   const selected = quarters.find((q) => q.selected);
+  // Keep the selected point's label inside the plot at both ends, away from
+  // the top-scale label on the left.
+  const selectedAnchor = selected?.quarter === 1 ? 'start' : selected?.quarter === 4 ? 'end' : 'middle';
+  const selectedDx = selected?.quarter === 1 ? 7 : selected?.quarter === 4 ? -7 : 0;
 
   return (
     <section className="qr-chart" aria-labelledby="qr-trend-title">
@@ -77,7 +85,7 @@ export function QuarterTrendChart({ report, quarter }) {
         <svg className="qr-trend-svg" width="100%" height={HEIGHT} role="img" aria-label={quarterSeriesLabel(series, report?.year, peso)}>
           <line x1="0" x2="100%" y1={BASELINE + 0.5} y2={BASELINE + 0.5} stroke="#EDE4D6" strokeWidth="1" />
           <line x1="0" x2="100%" y1={TOP_BAND + 0.5} y2={TOP_BAND + 0.5} stroke="#F3ECE1" strokeWidth="1" strokeDasharray="3 4" />
-          <text className="qr-axis" x="0" y={TOP_BAND - 6}>{compactPeso(top)}</text>
+          <text className="qr-axis" x="0" y={TOP_BAND - 8}>{compactPeso(top)}</text>
           {quarters.map((q, index) => {
             const c = center(index);
             const opacity = q.later ? FADED : 1;
@@ -129,7 +137,13 @@ export function QuarterTrendChart({ report, quarter }) {
             />
           ))}
           {selected && (
-            <text className="qr-point-value" x={`${center(selected.quarter - 1)}%`} y={y(selected.cumulative) - 10} textAnchor="middle">
+            <text
+              className="qr-point-value"
+              x={`${center(selected.quarter - 1)}%`}
+              dx={selectedDx}
+              y={y(selected.cumulative) - 12}
+              textAnchor={selectedAnchor}
+            >
               {compactPeso(selected.cumulative)}
             </text>
           )}
@@ -138,7 +152,12 @@ export function QuarterTrendChart({ report, quarter }) {
       <ul className="qr-legend" aria-label="Legend">
         <li><span className="qr-swatch" style={{ background: QUARTERLY_COLORS.ps }} aria-hidden="true" />PS</li>
         <li><span className="qr-swatch" style={{ background: QUARTERLY_COLORS.mooe }} aria-hidden="true" />MOOE</li>
-        <li><span className="qr-swatch qr-swatch-line" style={{ background: QUARTERLY_COLORS.cumulative }} aria-hidden="true" />Cumulative</li>
+        <li>
+          <span className="qr-swatch qr-swatch-line" style={{ background: QUARTERLY_COLORS.cumulative }} aria-hidden="true">
+            <span className="qr-swatch-dot" />
+          </span>
+          Cumulative
+        </li>
       </ul>
       {top > 0 && selected && selected.quarter < 4 && (
         <p className="qr-chart-foot">Quarters after {selected.label} are faded.</p>
