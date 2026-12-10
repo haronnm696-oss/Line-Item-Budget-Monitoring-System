@@ -27,22 +27,26 @@ function WorkspaceOption({ workspace }) {
 }
 
 /**
- * "<CODE> · <Role>" in the top bar, left of the bell (aria-label and hover
+ * The project chip in the top bar, left of the bell (aria-label and hover
  * text "Working on <CODE> as <Role>"; on a phone the code only): one
- * account, many projects, a role per project (lib/workspaces.js). Choosing a
- * workspace opens its role's home with ?project= and remembers it; the
- * sidebar, badges and pages follow. Only projects already assigned are
- * listed: nothing here adds a project or changes a role (the Program Leader
- * does that in Users and roles). With one workspace it is plain text; the
- * Program Leader (program-wide) has none, so nothing shows.
+ * account, many projects, a role per project (lib/workspaces.js). The chip
+ * shows "<CODE>" and adds " · <Role>" only when the project role differs
+ * from the account role (the profile chip carries the account role), so the
+ * same role is never shown twice. Choosing a workspace opens its role's
+ * home with ?project= and remembers it; the sidebar, badges and pages
+ * follow. Only projects already assigned are listed: nothing here adds a
+ * project or changes a role (the Program Leader does that in Users and
+ * roles). With one workspace it is plain text; the Program Leader
+ * (program-wide) has none, so nothing shows.
  */
 export default function WorkspaceSwitcher() {
-  const { workspaces, workspace, roleInfo, switchWorkspace } = useAuth();
+  const { user, workspaces, workspace, roleInfo, switchWorkspace } = useAuth();
   const navigate = useNavigate();
 
   if (!workspaces?.length) return null;
 
-  // One workspace, and working in it: just the code and role, no menu.
+  // One workspace, and working in it: just the code (plus the role when it
+  // differs from the account role), no menu.
   // (Working in the account role with no project yet keeps the menu, so
   // that one project can still be opened.)
   if (workspaces.length === 1 && workspace) {
@@ -51,7 +55,9 @@ export default function WorkspaceSwitcher() {
       <span className="ws-switch-static" title={workingOn(only)}>
         <span className="pa-sr-only">Working on </span>
         <b className="ws-switch-code">{only.code}</b>
-        <span className="ws-switch-role"> · {only.role_label}</span>
+        {only.role !== user?.account_role && (
+          <span className="ws-switch-role"> · {only.role_label}</span>
+        )}
       </span>
     );
   }
@@ -69,7 +75,7 @@ export default function WorkspaceSwitcher() {
     <ActionMenu
       fixed
       buttonClassName="ws-switch-btn"
-      // "Working on <CODE> as <Role>": read out and shown on hover; the button shows "<CODE> · <Role>".
+      // "Working on <CODE> as <Role>": read out and shown on hover; the button shows "<CODE>" (+ " · <Role>" when the project role differs from the account role).
       buttonLabel={workspace ? workingOn(workspace) : `Working as ${roleInfo?.label ?? 'your account role'}. Choose a project`}
       buttonContent={(
         <>
@@ -77,7 +83,9 @@ export default function WorkspaceSwitcher() {
             {workspace ? (
               <>
                 <b className="ws-switch-code">{workspace.code}</b>
-                <span className="ws-switch-role"> · {workspace.role_label}</span>
+                {workspace.role !== user?.account_role && (
+                  <span className="ws-switch-role"> · {workspace.role_label}</span>
+                )}
               </>
             ) : (
               // The account role, no project in it yet.

@@ -70,13 +70,15 @@ test('the project line keeps title, code and status, with no "Switch project" me
   assert.doesNotMatch(source('styles/global.css'), /project-switch/);
 });
 
-test('the workspace switcher: "<CODE> · <Role>", labelled "Working on <CODE> as <Role>", one ActionMenu, headings, role pills', () => {
+test('the workspace switcher: "<CODE>" alone when the project role is the account role, "<CODE> · <Role>" only when it differs, labelled "Working on <CODE> as <Role>", one ActionMenu, headings, role pills', () => {
   const switcher = source('components/WorkspaceSwitcher.jsx');
   // No visible "Working on:"; it is the aria-label and hover text.
   assert.doesNotMatch(switcher, /Working on: /);
   assert.match(switcher, /return `Working on \$\{workspace\.code\} as \$\{workspace\.role_label\}`;/);
   assert.match(switcher, /buttonLabel=\{workspace \? workingOn\(workspace\)/);
-  assert.match(switcher, /<b className="ws-switch-code">\{workspace\.code\}<\/b>\s*<span className="ws-switch-role"> · \{workspace\.role_label\}<\/span>/);
+  // The role text renders only when the project role differs from the account role — both chip variants.
+  assert.match(switcher, /<b className="ws-switch-code">\{workspace\.code\}<\/b>\s*\{workspace\.role !== user\?\.account_role && \(\s*<span className="ws-switch-role"> · \{workspace\.role_label\}<\/span>\s*\)\}/);
+  assert.match(switcher, /<b className="ws-switch-code">\{only\.code\}<\/b>\s*\{only\.role !== user\?\.account_role && \(\s*<span className="ws-switch-role"> · \{only\.role_label\}<\/span>\s*\)\}/);
   assert.match(switcher, /<ActionMenu/);
   assert.match(switcher, /heading: 'Your projects'/);
   assert.match(switcher, /heading: 'Past projects'/);
@@ -102,6 +104,16 @@ test('the workspace switcher: "<CODE> · <Role>", labelled "Working on <CODE> as
   assert.match(menu, /role=\{radio \? 'menuitemradio' : 'menuitem'\}/);
   assert.match(menu, /aria-checked=\{radio \? Boolean\(option\.checked\) : undefined\}/);
   assert.match(menu, /className="pu-menu-heading"/);
+});
+
+test('the profile pill and dropdown head show the account role; the switcher owns the project role', () => {
+  const shell = source('layouts/RoleShell.jsx');
+  assert.match(shell, /import \{ ROLE_MAP \} from '\.\.\/lib\/roles';/);
+  assert.match(shell, /const accountRoleLabel = ROLE_MAP\[user\?\.account_role\]\?\.label \?\? roleInfo\?\.label \?\? fallbackName;/);
+  assert.match(shell, /<span>\{accountRoleLabel\}<\/span>/);
+  assert.match(shell, /<em>\{accountRoleLabel\}<\/em>/);
+  // The active (workspace) role no longer labels the profile.
+  assert.doesNotMatch(shell, /roleLabel = roleInfo\?\.label/);
 });
 
 test('the Research Assistant Overview has no header action buttons', () => {

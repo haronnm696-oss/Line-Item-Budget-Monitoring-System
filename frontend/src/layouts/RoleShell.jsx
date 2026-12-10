@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { formatInManila } from '../lib/datetime';
 import { greetingText, msUntilNextGreeting } from '../lib/greeting';
 import { backTarget, historyIndex, overviewPath, showBackButton } from '../lib/backNav';
+import { ROLE_MAP } from '../lib/roles';
 import { PAGE_NAMES } from './roleNav';
 import PageErrorBoundary from '../components/program/PageErrorBoundary';
 import NotificationBell from '../components/NotificationBell';
@@ -334,7 +335,8 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
   }
 
   const initials = initialsFrom(user?.name) || user?.avatar_initials || 'U';
-  const roleLabel = roleInfo?.label ?? fallbackName;
+  // The profile carries the account role (the project switcher owns the project role).
+  const accountRoleLabel = ROLE_MAP[user?.account_role]?.label ?? roleInfo?.label ?? fallbackName;
 
   return (
     <div className="program-shell">
@@ -461,7 +463,7 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
               <UserAvatar avatarUrl={user?.avatar_url} initials={initials} />
               <span className="program-user-chip-text">
                 <b>{user?.name ?? fallbackName}</b>
-                <span>{roleLabel}</span>
+                <span>{accountRoleLabel}</span>
               </span>
               <span className="program-user-caret" aria-hidden="true">{ICONS.chevron}</span>
             </button>
@@ -473,7 +475,7 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
                   <div>
                     <b>{user?.name ?? fallbackName}</b>
                     <span>{user?.email ?? ''}</span>
-                    <em>{roleLabel}</em>
+                    <em>{accountRoleLabel}</em>
                   </div>
                 </div>
                 <Link to="/profile" className="program-user-menu-item" role="menuitem">
