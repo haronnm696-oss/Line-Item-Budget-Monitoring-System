@@ -60,8 +60,8 @@ test('Policy no longer lists the employee ID as collected data', () => {
 
 test('Projects table: the last column is "Actions" (the pending link and the row menu)', () => {
   const page = source('./program/ProgramProjects.jsx');
-  assert.match(page, /<th className="pp-num">Actions<\/th>/);
-  assert.doesNotMatch(page, /<th className="pp-num">Approvals<\/th>/);
+  assert.match(page, /<th className="pp-num[^"]*">Actions<\/th>/);
+  assert.doesNotMatch(page, /<th className="pp-num[^"]*">Approvals<\/th>/);
 });
 
 test('Projects row menu: items come from projectListMenuItems; an onSelect item is a role="menuitem" button that closes the menu', () => {
