@@ -2451,19 +2451,21 @@ select.signin-input:disabled{
   text-decoration:underline;text-underline-offset:2px;
 }
 .pp-empty{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
-.pp-table{width:100%}
-/* Scroll inside the card only on narrow screens; the page itself never scrolls sideways. */
-@media (max-width: 1000px){
-  .pp-table{min-width:960px}
+.pp-table{width:100%;table-layout:auto}
+/* One width model for every column. On wide screens the table fits the card
+   exactly; below that it scrolls inside the card. The Actions cell is not
+   sticky: pinning it covered the Health badge and reason at the right edge. */
+.pp-table .pp-col-project{width:20.5%}
+.pp-table .pp-col-spent{width:18.5%}
+.pp-table .pp-col-remaining{width:10.5%}
+.pp-table .pp-col-period{width:11%}
+.pp-table .pp-col-status{width:10%}
+.pp-table .pp-col-health{width:13.5%}
+.pp-table .pp-col-actions{width:16%}
+@media (min-width: 1440px){
+  .pp-table{table-layout:fixed}
 }
-/* Actions (pending link and ⋯) stays at the right while the table scrolls sideways.
-   The left line is a shadow: a collapsed table border does not move with a sticky cell. */
-.pp-table th:last-child,.pp-table td:last-child{
-  position:sticky;right:0;z-index:1;background:#fff;box-shadow:inset 1px 0 0 var(--pg2-border);
-}
-.pp-table tbody tr:hover td:last-child{background:#FBF8F3}
-/* A sticky cell holds its ⋯ menu in its own layer: raised while open, above the rows below. */
-.pp-table td:last-child:has(.pp-more[aria-expanded="true"]){z-index:60}
+.pp-scroll{scrollbar-width:thin}
 @media (max-width: 720px){
   .pp-approvals{flex-direction:column;align-items:flex-end;gap:4px}
 }
@@ -2471,30 +2473,46 @@ select.signin-input:disabled{
 .pp-row{cursor:pointer}
 .pp-num{text-align:right}
 .pp-table th.pp-num{text-align:right}
-.pp-col-project{min-width:220px}
-.pp-col-spent{min-width:190px}
-.pp-col-period{min-width:130px;white-space:nowrap}
-.pp-col-health{min-width:150px}
-.pp-meta{font-size:12px;color:var(--pg2-muted);margin-top:2px}
+/* Compact row rhythm: a shared top baseline, tighter cell padding and type. */
+.pp-table th{padding:8px}
+.pp-table td{padding:11px 8px;vertical-align:top;line-height:1.4}
+.pp-col-project{min-width:205px}
+.pp-col-spent{min-width:185px}
+.pp-col-remaining{min-width:100px}
+.pp-col-period{min-width:110px;white-space:normal}
+.pp-col-status{min-width:100px}
+.pp-col-health{min-width:130px}
+.pp-col-actions{min-width:158px}
+.pp-col-project .project-name{display:block;line-height:1.35}
+.pp-col-project .project-code{margin-top:3px;line-height:1.4;overflow-wrap:anywhere}
+.pp-meta{font-size:11.5px;line-height:1.4;color:var(--pg2-muted);margin-top:3px;overflow-wrap:anywhere}
 .pp-none{color:#92400E;font-weight:600}
 .pp-muted{font-size:12.5px;color:var(--pg2-muted);white-space:nowrap}
-.pp-spent-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;white-space:nowrap}
-/* Full amounts (₱1,740,000.00 of ₱3,178,376.00) may wrap under the percent. */
-.pp-spent-head span{white-space:normal;text-align:right;font-variant-numeric:tabular-nums}
-.pp-spent-head b{font-size:14px}
-.pp-spent-head span{font-size:12px;color:var(--pg2-muted)}
-.pp-progress{margin:6px 0 8px}
-.pp-split{display:grid;grid-template-columns:38px 1fr 44px;align-items:center;gap:6px;font-size:11px;margin-top:3px}
-.pp-split-label{color:var(--pg2-muted);font-weight:700}
+.pp-nowrap{white-space:nowrap}
+.pp-dash{font-size:12.5px;color:var(--pg2-muted)}
+/* Spent: the percent leads, the full amount sits under it, then the bars. */
+.pp-spent-head{display:flex;flex-direction:column;gap:2px;white-space:normal}
+.pp-spent-head b{font-size:14px;line-height:1.25;letter-spacing:-.01em}
+.pp-spent-head span{font-size:11px;line-height:1.4;color:var(--pg2-muted);text-align:left;font-variant-numeric:tabular-nums}
+.pp-progress{margin:6px 0 7px}
+.pp-split{display:grid;grid-template-columns:34px minmax(0,1fr) 42px;align-items:center;gap:6px;font-size:10.5px;line-height:1.2;margin-top:3px}
+.pp-split-label{color:var(--pg2-muted);font-weight:700;font-size:10.5px}
 .pp-split-pct{text-align:right;font-variant-numeric:tabular-nums}
 .pp-split-bar{height:4px;border-radius:99px;background:var(--pg-track);overflow:hidden}
 .pp-split-bar > span{display:block;height:100%;border-radius:99px}
 .pp-split-bar.ps > span{background:#6F1D2A}
 .pp-split-bar.mooe > span{background:#BE9A3E}
-.pp-approvals{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.pp-col-remaining b{font-size:12.5px;white-space:nowrap}
+.pp-col-period > div:first-child{line-height:1.4}
+/* Reason lines wrap inside Health and never run under Actions. */
+.pp-col-health .pl-health-reason{
+  font-size:10.5px;line-height:1.4;margin-top:4px;max-width:none;
+  overflow-wrap:anywhere;text-wrap:pretty;
+}
+.pp-approvals{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
 .pp-pending{
-  display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 10px;border-radius:99px;
-  background:#FEF3C7;color:#92400E;font-size:12.5px;font-weight:700;text-decoration:none;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:0 8px;border-radius:99px;
+  background:#FEF3C7;color:#92400E;font-size:11.5px;font-weight:700;text-decoration:none;white-space:nowrap;
 }
 .pp-pending:hover,.pp-pending:focus-visible{text-decoration:underline;text-underline-offset:2px}
 .pp-more{
@@ -2541,6 +2559,92 @@ button.pp-menu-item{
 }
 .pp-sort-icon{font-size:9px;opacity:.45}
 .pp-sort-icon.is-active{opacity:1;color:var(--pg2-brand)}
+/* Filters: the search takes its own line on phones, the rest pair up and the
+   At risk toggle spans the row. */
+@media (max-width: 560px){
+  .pp-filters{align-items:stretch;gap:10px}
+  .pp-filters .program-field{flex:1 1 calc(50% - 5px);min-width:0}
+  .pp-filters .program-field:first-child{flex-basis:100%}
+  .pp-filters .pp-field-year{flex:1 1 calc(50% - 5px);min-width:0}
+  .pp-filters .pp-toggle{flex:1 1 100%;justify-content:center}
+  .pp-filters .pp-clear{align-self:flex-start}
+}
+/* Phones: each row becomes a compact card, so no column is cut off at the
+   edge. The three sortable headers stay as a small sort bar so sorting still
+   works without sideways scrolling. */
+@media (max-width: 720px){
+  .pp-scroll{overflow:visible}
+  .pp-table{display:block;min-width:0;table-layout:auto}
+  .pp-table thead{display:block}
+  .pp-table thead tr{
+    display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;
+    padding:0 10px 10px;border-bottom:1px solid var(--pg2-border);
+  }
+  .pp-table thead th{display:none;padding:0;border:0}
+  .pp-table thead th.pp-col-project,
+  .pp-table thead th.pp-col-spent,
+  .pp-table thead th.pp-col-period{display:block;width:auto;min-width:0;flex:0 0 auto}
+  .pp-table tbody{display:block}
+  .pp-table tr.pp-row{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:
+      "project project"
+      "spent spent"
+      "remaining period"
+      "status health"
+      "actions actions";
+    gap:12px 14px;
+    padding:16px 10px;
+    border-top:1px solid var(--pg2-border);
+  }
+  .pp-table tr.pp-row:first-child{border-top:0}
+  .pp-table td{
+    display:block;width:auto;min-width:0;padding:0;border:0;vertical-align:top;
+  }
+  /* Same specificity as .program-shell .program-table td — later wins. Side
+     padding would leave card content 10px inboard of the sort bar and squeeze
+     the period date (127px) into a 117px box. */
+  .program-shell .pp-table td{padding-left:0;padding-right:0}
+  /* The desktop column widths (0,2,0) outrank the td reset above — override
+     each one so card cells fill their grid area instead of a % of it. */
+  .pp-table td.pp-col-project,
+  .pp-table td.pp-col-spent,
+  .pp-table td.pp-col-remaining,
+  .pp-table td.pp-col-period,
+  .pp-table td.pp-col-status,
+  .pp-table td.pp-col-health,
+  .pp-table td.pp-col-actions{width:auto;min-width:0}
+  .pp-table td.pp-col-project{grid-area:project}
+  .pp-table td.pp-col-spent{grid-area:spent}
+  .pp-table td.pp-col-remaining{grid-area:remaining;text-align:left}
+  .pp-table td.pp-col-period{grid-area:period}
+  .pp-table td.pp-col-status{grid-area:status}
+  .pp-table td.pp-col-health{grid-area:health}
+  .pp-table td.pp-col-actions{grid-area:actions}
+  /* Two-column bands keep no rule of their own — a per-cell border would be
+     cut in half by the grid gap. The full-width rules under Project/Spent and
+     the rule over Actions frame the detail bands instead. */
+  .pp-table td.pp-col-remaining,
+  .pp-table td.pp-col-period,
+  .pp-table td.pp-col-status,
+  .pp-table td.pp-col-health{border-bottom:0}
+  .pp-table td.pp-col-actions{border-top:1px solid var(--pg2-line)}
+  .pp-table td.pp-col-spent::before,
+  .pp-table td.pp-col-remaining::before,
+  .pp-table td.pp-col-period::before,
+  .pp-table td.pp-col-status::before,
+  .pp-table td.pp-col-health::before{
+    content:attr(data-label);
+    display:block;margin-bottom:5px;
+    color:var(--pg2-muted);font-size:9.5px;font-weight:700;
+    letter-spacing:.08em;text-transform:uppercase;
+  }
+  .pp-table .pp-col-actions .pp-approvals{
+    flex-direction:row;align-items:center;justify-content:flex-end;gap:8px;
+  }
+  .pp-col-remaining b{font-size:13px;white-space:normal}
+}
 
 /* Program project detail */
 .pd-back{display:inline-flex;align-items:center;min-height:44px}

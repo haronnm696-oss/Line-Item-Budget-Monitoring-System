@@ -28,6 +28,12 @@ function projectPeriod(start, end) {
   return `${fromLabel} – ${toLabel}`;
 }
 
+// The table's date column is narrow: keep "Sep 2026" together so a wrapped
+// period breaks at the dash ("Jun 2025 –" / "Sep 2026"), never mid-date.
+function periodForDisplay(start, end) {
+  return projectPeriod(start, end).replace(/ (\d{4})/g, '\u00A0$1');
+}
+
 /** "today", "3 days ago", "2 months ago" for a YYYY-MM-DD date. */
 function relativeDate(value) {
   if (!value) return null;
@@ -588,7 +594,7 @@ export default function ProgramProjects() {
         {summary ? projectsSummaryLine(summary) : ''}
       </p>
 
-      <div className="program-filter-row">
+      <div className="program-filter-row pp-filters">
         <div className="program-field">
           <label htmlFor="project-search">Title or code</label>
           <input
@@ -691,14 +697,14 @@ export default function ProgramProjects() {
             <table className="program-table pp-table">
               <thead>
                 <tr>
-                  {sortHeader('title', 'Project')}
-                  {sortHeader('spent', 'Spent', '', <Tip icon label={SPENT_RULE} />)}
-                  <th className="pp-num">Remaining</th>
-                  {sortHeader('period', 'Period')}
-                  <th>Status</th>
-                  <th>Health</th>
+                  {sortHeader('title', 'Project', 'pp-col-project')}
+                  {sortHeader('spent', 'Spent', 'pp-col-spent', <Tip icon label={SPENT_RULE} />)}
+                  <th className="pp-num pp-col-remaining">Remaining</th>
+                  {sortHeader('period', 'Period', 'pp-col-period')}
+                  <th className="pp-col-status">Status</th>
+                  <th className="pp-col-health">Health</th>
                   {/* Pending approvals link and the row's actions menu. */}
-                  <th className="pp-num">Actions</th>
+                  <th className="pp-num pp-col-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -724,17 +730,32 @@ export default function ProgramProjects() {
                           {project.title}
                         </Link>
                         <div className="project-code">
-                          {[project.code, project.funder_reference && `Ref. ${project.funder_reference}`].filter(Boolean).join(' · ')}
+                          {[project.code, project.funder_reference && `Ref. ${project.funder_reference}`]
+                            .filter(Boolean)
+                            .map((part, index) => (
+                              <Fragment key={`${part}-${index}`}>
+                                {index > 0 && ' · '}
+                                <span className="pp-nowrap">{part}</span>
+                              </Fragment>
+                            ))}
                         </div>
                         <div className="pp-meta">
-                          {[funder ? null : project.funder, project.project_leader].filter(Boolean).join(' · ')}
+                          {[funder ? null : project.funder, project.project_leader]
+                            .filter(Boolean)
+                            .map((part, index) => (
+                              <Fragment key={`${part}-${index}`}>
+                                {index > 0 && ' · '}
+                                <span className="pp-nowrap">{part}</span>
+                              </Fragment>
+                            ))}
                         </div>
                       </td>
-                      <td className="pp-col-spent">
+                      <td className="pp-col-spent" data-label="Spent">
                         <div className="pp-spent-head">
                           <b>{pctOrDash(project.spent_pct)}</b>
                           <span>
-                            {moneyOrDash(project.spent, peso)} of {moneyOrDash(project.budget, peso)}
+                            {moneyOrDash(project.spent, peso)}{' '}
+                            <span className="pp-nowrap">of {moneyOrDash(project.budget, peso)}</span>
                           </span>
                         </div>
                         <div className="program-progress pp-progress" aria-hidden="true">
@@ -743,16 +764,22 @@ export default function ProgramProjects() {
                         <SplitBar label="PS" bucket={project.ps} tone="ps" />
                         <SplitBar label="MOOE" bucket={project.mooe} tone="mooe" />
                       </td>
-                      <td className="pp-num">
+                      <td className="pp-num pp-col-remaining" data-label="Remaining">
                         <b>{moneyOrDash(project.remaining, peso)}</b>
                       </td>
-                      <td className="pp-col-period">
-                        <div>{projectPeriod(project.start_date, project.end_date)}</div>
-                        {lastEntry && <div className="pp-meta">Last entry: {lastEntry}</div>}
+                      <td className="pp-col-period" data-label="Period">
+                        <div>{periodForDisplay(project.start_date, project.end_date)}</div>
+                        {lastEntry && (
+                          <div className="pp-meta">
+                            Last entry: <span className="pp-nowrap">{lastEntry}</span>
+                          </div>
+                        )}
                       </td>
-                      <td>{project.status ? <ProgramPill value={project.status} {...statusPill(project)} /> : null}</td>
-                      <td className="pp-col-health">
-                        {closed ? null : (
+                      <td className="pp-col-status" data-label="Status">{project.status ? <ProgramPill value={project.status} {...statusPill(project)} /> : null}</td>
+                      <td className="pp-col-health" data-label="Health">
+                        {closed ? (
+                          <span className="pp-dash" aria-label="Not applicable">{DASH}</span>
+                        ) : (
                           <>
                             {project.health ? <ProgramPill value={project.health} /> : null}
                             {project.health_note && (
@@ -761,7 +788,7 @@ export default function ProgramProjects() {
                           </>
                         )}
                       </td>
-                      <td className="pp-num">
+                      <td className="pp-num pp-col-actions">
                         <div className="pp-approvals">
                           {project.pending_approvals > 0 && (
                             <Link
