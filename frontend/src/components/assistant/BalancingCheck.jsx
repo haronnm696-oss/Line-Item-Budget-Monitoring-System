@@ -58,7 +58,7 @@ export function BalanceFigures({ row, pendingTip = null }) {
   const negative = Number(row.available) < 0;
   const legacy = Number(row.pending) || 0;
   return (
-    <div className="ra-balance-grid">
+    <div className={`ra-balance-grid${legacy > 0 ? ' is-legacy' : ''}`}>
       <div className="ra-balance"><span>Allocated</span><b>{peso(row.allocated)}</b></div>
       <div className="ra-balance"><span>Spent</span><b>{peso(row.spent)}</b></div>
       <div className="ra-balance">

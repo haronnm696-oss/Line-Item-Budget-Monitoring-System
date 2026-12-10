@@ -251,3 +251,32 @@ test('Payroll: the PS line item picker says when it is used', () => {
   const page = source('pages/assistant/AssistantPayroll.jsx');
   assert.match(page, /id="ra-payroll-line-hint">Each person is charged to the line item on their Special Order\. This one is used only for people without one\.<\/p>/);
 });
+
+test('RA Overview recent rows: one fixed badge track on desktop, the card collapse under 900px', () => {
+  const css = source('styles/global.css');
+  // Fixed track (widest stage pill measured at 167px, "Approved (before routing)"): badge, date and amount line up row to row.
+  assert.match(css, /\.ra-recent-row\{display:grid;grid-template-columns:minmax\(0,1fr\) 170px 110px 130px;/);
+  assert.match(css, /\.ra-recent-row \.program-pill\{margin-top:0;justify-self:start\}/);
+  // Under 900px the rows collapse to cards exactly as before.
+  assert.match(css, /\.ra-recent-row\{grid-template-columns:minmax\(0,1fr\) auto;row-gap:6px\}/);
+});
+
+test('RA Overview balancing: the Line item picker on its own row, a 4-or-5-card grid that never leaves a card alone', () => {
+  const css = source('styles/global.css');
+  const check = source('components/assistant/BalancingCheck.jsx');
+  // The picker stacks above the grid, capped so the select is not full-bleed.
+  assert.match(css, /\.ra-balance-row\{display:grid;grid-template-columns:1fr;gap:12px;align-items:start\}/);
+  assert.match(css, /\.ra-balance-row \.ra-balance-line\{margin:0;max-width:340px\}/);
+  // "Older, waiting" still renders only while there is any (Option B), and the grid knows which count it has.
+  assert.match(check, /\{legacy > 0 && \(/);
+  assert.match(check, /className=\{`ra-balance-grid\$\{legacy > 0 \? ' is-legacy' : ''\}`\}/);
+  // Desktop: 4 cards in 4 columns, 5 in 5 — no orphaned 4+1.
+  assert.match(css, /\.ra-balance-grid\{display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\);gap:10px;margin-top:12px\}/);
+  assert.match(css, /\.ra-balance-grid\.is-legacy\{grid-template-columns:repeat\(5,minmax\(0,1fr\)\)\}/);
+  // 900–1200px: 2 columns for 4 cards (2+2), 3 for 5 (3+2) — never a lone card.
+  assert.match(css, /@media \(max-width: 1200px\)\{\s*\.ra-balance-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}\s*\.ra-balance-grid\.is-legacy\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}\s*\}/);
+  // ≤900px keeps two columns for both states (the existing rule, selector extended).
+  assert.match(css, /\.ra-balance-grid,\.ra-balance-grid\.is-legacy\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}/);
+  // Available: subtle green tint; the value stays text + icon, colour is extra.
+  assert.match(css, /\.ra-balance-grid \.ra-balance\.is-available\{border-color:#BFE3CD;background:#F2F9F5\}/);
+});
