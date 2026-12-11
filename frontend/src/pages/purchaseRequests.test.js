@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+// No JSX renderer is set up for node:test, so the page and its styles are
+// checked by source.
+const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const page = source('pages/assistant/PurchaseRequests.jsx');
+const css = source('styles/global.css');
+
+test('Purchase requests: client-side paging wired through the shared helpers', () => {
+  assert.match(page, /import \{ useRef, useState \} from 'react';/);
+  assert.match(page, /import Pagination from '\.\.\/\.\.\/components\/common\/Pagination';/);
+  assert.match(page, /import \{ pageSlice \} from '\.\.\/\.\.\/lib\/pagination';/);
+  assert.match(page, /const PER_PAGE = 8;/);
+  // The list page lives in the URL (?page=) and clamps to the last page.
+  assert.match(page, /const page = Math\.max\(1, Number\(get\('page'\)\) \|\| 1\);/);
+  assert.match(page, /const top = useRef\(null\);/);
+  assert.match(page, /<div className="ld-page" ref=\{top\}>/);
+});
+
+test('Purchase requests: the expanded line items are a two-column grid, 8 a page', () => {
+  assert.match(page, /const roomLast = Math\.max\(1, Math\.ceil\(lines\.length \/ PER_PAGE\)\);/);
+  assert.match(page, /const roomCurrent = Math\.min\(roomPage, roomLast\);/);
+  assert.match(page, /const roomShown = pageSlice\(lines, roomCurrent, PER_PAGE\);/);
+  assert.match(page, /<ul className="ld-mini-list pr-room-grid">/);
+  assert.match(page, /roomShown\.map\(\(line\) =>/);
+  assert.match(page, /<Pagination page=\{roomCurrent\} total=\{lines\.length\} perPage=\{PER_PAGE\} noun="line items" onChange=\{setRoomPage\} \/>/);
+  // Opening the panel starts at page 1.
+  assert.match(page, /if \(!roomOpen\) setRoomPage\(1\);/);
+});
+
+test('Purchase requests: the table is sliced 8 a page and the footer sits in the card', () => {
+  assert.match(page, /const last = Math\.max\(1, Math\.ceil\(items\.length \/ PER_PAGE\)\);/);
+  assert.match(page, /const currentPage = Math\.min\(page, last\);/);
+  assert.match(page, /const shown = pageSlice\(items, currentPage, PER_PAGE\);/);
+  assert.match(page, /<section className="program-card ld-list-card pr-list-card">/);
+  assert.match(page, /<SubmissionTable items=\{shown\}/);
+  assert.match(page, /<Pagination page=\{currentPage\} total=\{items\.length\} perPage=\{PER_PAGE\} noun="purchase requests" scrollTarget=\{top\} onChange=\{\(next\) => update\(\{ page: next > 1 \? String\(next\) : '' \}\)\} \/>/);
+});
+
+test('Purchase requests: the Status filter goes back to page 1; the rows keep their behaviour', () => {
+  assert.match(page, /onChange=\{\(event\) => update\(\{ status: event\.target\.value, page: '' \}\)\}/);
+  assert.match(page, /pillType="purchase_request"/);
+  assert.match(page, /onResubmit=\{actions\.resubmit\}/);
+  assert.match(page, /New purchase request/);
+  // The shared table (used by the Expenses page too) is not modified.
+  assert.match(source('components/assistant/SubmissionTable.jsx'), /<th scope="col">Status and next step<\/th>/);
+});
+
+test('Purchase requests styles: the grid collapses to one column and the table columns are fixed', () => {
+  assert.match(css, /\.pr-room-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\);column-gap:28px\}/);
+  assert.match(css, /\.pr-room-grid li:nth-child\(2\)\{border-top:none;padding-top:2px\}/);
+  // The ≤900px breakpoint puts the line items back in one column.
+  assert.match(css, /@media \(max-width: 900px\)\{\s*\.pr-room-grid\{grid-template-columns:1fr\}\s*\.pr-room-grid li:nth-child\(2\)\{border-top:1px solid var\(--pg2-line\);padding-top:11px\}\s*\}/);
+  // Fixed desktop columns so page 2 (a new table) keeps the same left edges.
+  assert.match(css, /@media \(min-width:901px\)\{\s*\.pr-list-card \.ra-table\{table-layout:fixed\}\s*\.pr-list-card \.ra-table th:nth-child\(1\)\{width:124px\}\s*\.pr-list-card \.ra-table th:nth-child\(3\)\{width:124px\}\s*\.pr-list-card \.ra-table th:nth-child\(4\)\{width:286px\}\s*\}/);
+});

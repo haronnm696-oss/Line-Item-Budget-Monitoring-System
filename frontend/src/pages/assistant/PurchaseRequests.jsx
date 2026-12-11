@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
@@ -12,10 +12,12 @@ import { canRecordSpending } from '../../lib/projectStatus';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import PurchaseRequestDialog from '../../components/assistant/PurchaseRequestDialog';
 import SubmissionTable from '../../components/assistant/SubmissionTable';
+import Pagination from '../../components/common/Pagination';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 import { purchaseRequestLineItems } from '../../lib/purchaseRequestItems';
+import { pageSlice } from '../../lib/pagination';
 import { forNewRequest, newRequestCardLabel } from '../../lib/routing';
 import { peso } from '../../components/money';
 
@@ -26,6 +28,8 @@ const STATUS = [
   ...SUBMISSION_TABS.map(([value, label]) => [value, TAB_LABEL[value] ?? label]),
 ];
 const DEFAULTS = { status: 'all' };
+// Both the line-item panel and the list page eight rows at a time.
+const PER_PAGE = 8;
 
 /**
  * Purchase requests (Research Assistant): create (draft, or save with the
@@ -40,6 +44,7 @@ const DEFAULTS = { status: 'all' };
 export default function PurchaseRequests() {
   const picker = useAssignedProject({ role: 'research-assistant' });
   const { get, update } = useUrlQuery(DEFAULTS);
+  const top = useRef(null);
   const status = STATUS.some(([value]) => value === get('status')) ? get('status') : 'all';
   // Older notification links use ?request=ID.
   const open = parseOpen(get('open')) ?? (get('request') ? { type: 'purchase_request', id: Number(get('request')) } : null);
@@ -47,6 +52,7 @@ export default function PurchaseRequests() {
   const [creating, setCreating] = useState(false);
   // "What a new purchase request can use": collapsed until opened.
   const [roomOpen, setRoomOpen] = useState(false);
+  const [roomPage, setRoomPage] = useState(1);
 
   const projectId = picker.projectId;
   const list = useApiData(projectId ? `${ENDPOINTS.mySubmissions(projectId)}?tab=${status}&type=purchase_request` : null);
@@ -58,9 +64,18 @@ export default function PurchaseRequests() {
   const lines = purchaseRequestLineItems(balancing.data?.line_items ?? []).filter((line) => Number(line.allocated) > 0);
   const actions = useRecordActions({ projectId, onChanged: reload });
   const items = Array.isArray(list.data?.items) ? list.data.items : [];
+  // The whole filtered list arrives at once (no server paging): page it here,
+  // with the page in the URL like the Tracking list.
+  const page = Math.max(1, Number(get('page')) || 1);
+  const last = Math.max(1, Math.ceil(items.length / PER_PAGE));
+  const currentPage = Math.min(page, last);
+  const shown = pageSlice(items, currentPage, PER_PAGE);
+  const roomLast = Math.max(1, Math.ceil(lines.length / PER_PAGE));
+  const roomCurrent = Math.min(roomPage, roomLast);
+  const roomShown = pageSlice(lines, roomCurrent, PER_PAGE);
 
   return (
-    <div className="ld-page">
+    <div className="ld-page" ref={top}>
       <div className="pl-head">
         <div>
           <h1 className="program-h1">Purchase requests</h1>
@@ -71,7 +86,7 @@ export default function PurchaseRequests() {
           <div className="pl-head-actions">
             <div className="program-field">
               <label htmlFor="ra-pr-status">Status</label>
-              <select id="ra-pr-status" className="program-select" value={status} onChange={(event) => update({ status: event.target.value })}>
+              <select id="ra-pr-status" className="program-select" value={status} onChange={(event) => update({ status: event.target.value, page: '' })}>
                 {STATUS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>
@@ -98,7 +113,10 @@ export default function PurchaseRequests() {
                 className="pr-room-toggle"
                 aria-expanded={roomOpen}
                 aria-controls="ra-pr-room-list"
-                onClick={() => setRoomOpen((value) => !value)}
+                onClick={() => {
+                  if (!roomOpen) setRoomPage(1);
+                  setRoomOpen((value) => !value);
+                }}
               >
                 <svg className="pr-room-chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
                   <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -108,8 +126,8 @@ export default function PurchaseRequests() {
             </h2>
             <div id="ra-pr-room-list" className="pr-room-body" hidden={!roomOpen}>
               <p className="program-card-sub">Available less what is already in routing. Checked again when routing starts and at the Cashier.</p>
-              <ul className="ld-mini-list">
-                {lines.map((line) => {
+              <ul className="ld-mini-list pr-room-grid">
+                {roomShown.map((line) => {
                   const room = forNewRequest(line, null);
                   return (
                     <li key={line.id}>
@@ -124,6 +142,9 @@ export default function PurchaseRequests() {
                   );
                 })}
               </ul>
+              {lines.length > PER_PAGE && (
+                <Pagination page={roomCurrent} total={lines.length} perPage={PER_PAGE} noun="line items" onChange={setRoomPage} />
+              )}
             </div>
           </section>
         )}
@@ -133,8 +154,9 @@ export default function PurchaseRequests() {
           emptyText={status === 'all' ? 'You have not made a purchase request yet.' : 'No purchase request in this status.'}
           isEmpty={items.length === 0}
         >
-          <section className="program-card ld-list-card">
-            <SubmissionTable items={items} pillType="purchase_request" caption="My purchase requests" onOpen={(item) => update({ open: item.key, request: '' })} onResubmit={actions.resubmit} busyKey={actions.busyKey} />
+          <section className="program-card ld-list-card pr-list-card">
+            <SubmissionTable items={shown} pillType="purchase_request" caption="My purchase requests" onOpen={(item) => update({ open: item.key, request: '' })} onResubmit={actions.resubmit} busyKey={actions.busyKey} />
+            <Pagination page={currentPage} total={items.length} perPage={PER_PAGE} noun="purchase requests" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />
           </section>
         </LoadState>
 
