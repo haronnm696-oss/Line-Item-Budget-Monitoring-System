@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
@@ -10,13 +10,17 @@ import ProjectLine from '../../components/ProjectLine';
 import LibBanner from '../../components/LibBanner';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import SubmissionTable from '../../components/assistant/SubmissionTable';
+import Pagination from '../../components/common/Pagination';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import { peso } from '../../components/money';
 import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
+import { pageSlice } from '../../lib/pagination';
 
 const STATUS = [['all', 'All'], ...SUBMISSION_TABS];
 const DEFAULTS = { status: 'all' };
+// The list pages eight rows at a time so the page height stays bounded.
+const PER_PAGE = 8;
 
 /**
  * Expenses and receipts (Research Assistant). Expenses are no longer
@@ -29,6 +33,7 @@ const DEFAULTS = { status: 'all' };
 export default function AssistantExpenses() {
   const picker = useAssignedProject({ role: 'research-assistant' });
   const { get, update } = useUrlQuery(DEFAULTS);
+  const top = useRef(null);
   const status = STATUS.some(([value]) => value === get('status')) ? get('status') : 'all';
   // Older notification links use ?expense=ID.
   const open = parseOpen(get('open')) ?? (get('expense') ? { type: 'expense', id: Number(get('expense')) } : null);
@@ -42,11 +47,17 @@ export default function AssistantExpenses() {
   const reload = () => { list.retry(); compliance.retry(); funds.refresh(); setRefreshKey((value) => value + 1); };
   const actions = useRecordActions({ projectId, onChanged: reload });
   const items = Array.isArray(list.data?.items) ? list.data.items : [];
+  // The whole filtered list arrives at once (no server paging): page it here,
+  // with the page in the URL like the Tracking and Purchase requests lists.
+  const page = Math.max(1, Number(get('page')) || 1);
+  const last = Math.max(1, Math.ceil(items.length / PER_PAGE));
+  const currentPage = Math.min(page, last);
+  const shown = pageSlice(items, currentPage, PER_PAGE);
   const missing = compliance.data?.missing_items ?? [];
   const missingCount = Number(compliance.data?.missing_receipt) || 0;
 
   return (
-    <div className="ld-page">
+    <div className="ld-page" ref={top}>
       <div className="pl-head">
         <div>
           <h1 className="program-h1">Expenses and receipts</h1>
@@ -63,15 +74,15 @@ export default function AssistantExpenses() {
       )}
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
-        <div className="pl-row pl-row-main">
-          <section className="program-card">
+        <div className="pl-row pl-row-main ra-expenses-layout">
+          <section className="program-card ra-expenses-card">
             <div className="program-card-head">
               <div>
                 <div className="program-card-title">My expenses</div>
               </div>
               <div className="program-field ra-inline-field">
                 <label htmlFor="ra-expenses-status">Status</label>
-                <select id="ra-expenses-status" className="program-select" value={status} onChange={(event) => update({ status: event.target.value })}>
+                <select id="ra-expenses-status" className="program-select" value={status} onChange={(event) => update({ status: event.target.value, page: '' })}>
                   {STATUS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </div>
@@ -85,7 +96,8 @@ export default function AssistantExpenses() {
             {list.status === 'ready' && items.length === 0 && (
               <p className="ld-empty">{status === 'all' ? 'You have no expense recorded before document routing.' : 'No expense in this status.'}</p>
             )}
-            {items.length > 0 && <SubmissionTable items={items} caption="My expenses" onOpen={(item) => update({ open: item.key, expense: '' })} busyKey={actions.busyKey} />}
+            {items.length > 0 && <SubmissionTable items={shown} caption="My expenses" onOpen={(item) => update({ open: item.key, expense: '' })} busyKey={actions.busyKey} />}
+            {items.length > 0 && <Pagination page={currentPage} total={items.length} perPage={PER_PAGE} noun="expenses" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />}
           </section>
 
           <section className="program-card">
