@@ -4174,6 +4174,17 @@ button.pp-menu-item{
   .pr-list-card .ra-table th:nth-child(3){width:124px}
   .pr-list-card .ra-table th:nth-child(4){width:286px}
 }
+/* Expenses: on the wide desktop the receipts card keeps only the width its
+   list needs (the mock's 2:1 split) so the table wraps less, and the table
+   gets fixed edges so page 2 lines up too; below 1200px the shared auto
+   layout keeps both cards responsive. */
+@media (min-width:1200px){
+  .ra-expenses-layout{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+  .ra-expenses-card .ra-table{table-layout:fixed}
+  .ra-expenses-card .ra-table th:nth-child(1){width:124px}
+  .ra-expenses-card .ra-table th:nth-child(3){width:120px}
+  .ra-expenses-card .ra-table th:nth-child(4){width:34%}
+}
 .ra-table-scroll{overflow-x:auto;min-width:0}
 .ra-table-scroll .program-table{min-width:640px}
 
