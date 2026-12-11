@@ -4200,9 +4200,23 @@ button.pp-menu-item{
 .program-tab.ra-tab-alert{color:var(--pg-risk)}
 .program-tab.ra-tab-alert::before{content:'⚠ '}
 .ra-docs-layout{align-items:start}
+/* The table needs the room: a 340px preview keeps all five columns inside the list card. */
+@media (min-width:901px){.ra-docs-layout{grid-template-columns:minmax(0,1fr) 340px}}
+.ra-table-scroll .ra-doc-table{min-width:620px}
 .ra-preview-card{position:sticky;top:16px}
-.ra-preview-card .ld-preview iframe{height:70vh}
-.ld-doc.ra-doc-on{background:#FBF3DF;margin:0 -12px;padding-left:12px;padding-right:12px;border-radius:8px}
+.ra-preview-card .ld-preview iframe{height:50vh}
+.ra-preview-card .ld-preview img{max-height:50vh}
+/* Documents table: the fixed widths keep every row's cells on the same left edge. */
+.ra-doc-table{table-layout:fixed}
+.ra-doc-table th.ra-doc-name-head{width:160px}
+.ra-doc-table th.ra-doc-type-head{width:88px}
+.ra-doc-table th.ra-doc-date-head{width:92px}
+.ra-doc-table th.ra-doc-actions-head{width:182px;text-align:right}
+.ra-doc-table .ld-doc-main span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ra-doc-record{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ra-doc-table .ra-doc-record a{color:var(--pg-brand);font-weight:650}
+.ra-doc-actions-cell .ld-doc-actions{justify-content:flex-end}
+.ra-doc-table tr.ra-doc-on,.ra-doc-table tr.ra-doc-on:hover{background:#FBF3DF}
 .ld-doc-main span a{color:var(--pg-brand);font-weight:650}
 .ra-own-docs{margin-top:14px;padding-top:12px;border-top:1px solid var(--pg2-line)}
 
@@ -4222,6 +4236,8 @@ button.pp-menu-item{
   .ra-table tr:first-child{border-top:none}
   .ra-table td{border:none;padding:3px 0;text-align:left}
   .ra-table td.num{text-align:left}
+  /* One card per document: no table floor, so nothing scrolls sideways. */
+  .ra-table-scroll .ra-doc-table{min-width:0}
   .ra-inline-form .program-field{min-width:0;flex:1 1 100%}
   .ld-page .pl-kpi-grid.ra-kpi-grid{grid-template-columns:1fr}
   .ra-balance-row{grid-template-columns:1fr}
