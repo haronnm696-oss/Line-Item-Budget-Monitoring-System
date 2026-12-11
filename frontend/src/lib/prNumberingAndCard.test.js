@@ -18,13 +18,13 @@ test('the card header is one line with the line-item count', () => {
 test('the card is collapsed by default and opens with a chevron button', () => {
   assert.match(page, /const \[roomOpen, setRoomOpen\] = useState\(false\);/);
   assert.match(page, /aria-expanded=\{roomOpen\}\s*aria-controls="ra-pr-room-list"/);
-  assert.match(page, /onClick=\{\(\) => setRoomOpen\(\(value\) => !value\)\}/);
+  assert.match(page, /onClick=\{\(\) => \{\s*if \(!roomOpen\) setRoomPage\(1\);\s*setRoomOpen\(\(value\) => !value\);\s*\}\}/);
   assert.match(page, /className="pr-room-chevron"/);
   assert.match(page, /\{newRequestCardLabel\(lines\.length\)\}/);
   // The list sits in the controlled region, hidden until opened.
   const region = page.slice(page.indexOf('<div id="ra-pr-room-list"'), page.indexOf('</section>', page.indexOf('<div id="ra-pr-room-list"')));
   assert.match(region, /hidden=\{!roomOpen\}/);
-  assert.match(region, /<ul className="ld-mini-list">/);
+  assert.match(region, /<ul className="ld-mini-list pr-room-grid">/);
   // The control is a real button, at least 44px tall, with the focus outline.
   const css = source('../styles/global.css');
   assert.match(css, /\.pr-room-toggle\{[^}]*min-height:44px/);
