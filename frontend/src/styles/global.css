@@ -4164,6 +4164,16 @@ button.pp-menu-item{
 .ra-desc{overflow-wrap:anywhere}
 .ra-details{font-size:12px;color:var(--pg-muted);margin-top:2px;overflow-wrap:anywhere}
 .ra-table .program-pill{margin-top:0}
+/* A reference code stays inside its own cell: the desktop track below is
+   wide enough for the longest real code, and anything longer wraps instead of
+   bleeding over the DESCRIPTION column (desktop and the <=900px cards). */
+.ra-expenses-card .ra-table td:first-child{white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-width:0}
+.ra-expenses-card .ra-table td:first-child .ld-link{display:inline-block;max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+/* Above the mobile cards the reference column keeps room for a normal code,
+   so the auto layout does not squeeze it into a four-line stack. */
+@media (min-width:901px){
+  .ra-expenses-card .ra-table td:first-child{min-width:148px}
+}
 .ra-next{font-size:12.5px;color:var(--pg-muted);margin-top:5px;line-height:1.4}
 .ra-next.is-returned{color:var(--pg-risk);font-weight:650;overflow-wrap:anywhere}
 /* Purchase requests table: fixed columns so every row (and every page) lines
@@ -4177,11 +4187,19 @@ button.pp-menu-item{
 /* Expenses: on the wide desktop the receipts card keeps only the width its
    list needs (the mock's 2:1 split) so the table wraps less, and the table
    gets fixed edges so page 2 lines up too; below 1200px the shared auto
-   layout keeps both cards responsive. */
+   layout keeps both cards responsive. Between 901 and 1199px the table card
+   needs a little more of the row so a normal reference stays on one line. */
+@media (min-width:901px) and (max-width:1199px){
+  .ra-expenses-layout{grid-template-columns:minmax(0,2.6fr) minmax(0,1fr)}
+  .ra-expenses-card{min-width:0}
+  /* Near the desktop edge the row is too narrow for all four columns: the
+     table scrolls inside its card instead of spilling over Missing receipts. */
+  .ra-expenses-card .ra-table-wrap{overflow-x:auto}
+}
 @media (min-width:1200px){
   .ra-expenses-layout{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
   .ra-expenses-card .ra-table{table-layout:fixed}
-  .ra-expenses-card .ra-table th:nth-child(1){width:124px}
+  .ra-expenses-card .ra-table th:nth-child(1){width:196px}
   .ra-expenses-card .ra-table th:nth-child(3){width:120px}
   .ra-expenses-card .ra-table th:nth-child(4){width:34%}
 }

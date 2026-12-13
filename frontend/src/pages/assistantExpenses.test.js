@@ -48,6 +48,18 @@ test('Expenses: Missing receipts stays the second card of the same row', () => {
 test('Expenses styles: fixed columns only on the wide desktop', () => {
   assert.match(
     css,
-    /@media \(min-width:1200px\)\{\s*\.ra-expenses-layout\{grid-template-columns:minmax\(0,2fr\) minmax\(0,1fr\)\}\s*\.ra-expenses-card \.ra-table\{table-layout:fixed\}\s*\.ra-expenses-card \.ra-table th:nth-child\(1\)\{width:124px\}\s*\.ra-expenses-card \.ra-table th:nth-child\(3\)\{width:120px\}\s*\.ra-expenses-card \.ra-table th:nth-child\(4\)\{width:34%\}\,?\s*\}/,
+    /@media \(min-width:1200px\)\{\s*\.ra-expenses-layout\{grid-template-columns:minmax\(0,2fr\) minmax\(0,1fr\)\}\s*\.ra-expenses-card \.ra-table\{table-layout:fixed\}\s*\.ra-expenses-card \.ra-table th:nth-child\(1\)\{width:196px\}\s*\.ra-expenses-card \.ra-table th:nth-child\(3\)\{width:120px\}\s*\.ra-expenses-card \.ra-table th:nth-child\(4\)\{width:34%\},?\s*\}/,
   );
+});
+
+test('Expenses styles: a long reference code stays inside its own cell', () => {
+  // A reference wider than the column wraps instead of bleeding over the
+  // DESCRIPTION cell, on every page and breakpoint.
+  assert.match(css, /\.ra-expenses-card \.ra-table td:first-child\{white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-width:0\}/);
+  assert.match(css, /\.ra-expenses-card \.ra-table td:first-child \.ld-link\{display:inline-block;max-width:100%;overflow-wrap:anywhere;word-break:break-word\}/);
+  // Between the mobile cards and the wide desktop the reference column keeps
+  // enough room for the normal code, and a too-narrow row scrolls the table
+  // inside its own card rather than over the Missing receipts card.
+  assert.match(css, /@media \(min-width:901px\)\{\s*\.ra-expenses-card \.ra-table td:first-child\{min-width:148px\}\s*\}/);
+  assert.match(css, /@media \(min-width:901px\) and \(max-width:1199px\)\{[\s\S]*?\.ra-expenses-card \.ra-table-wrap\{overflow-x:auto\}/);
 });
