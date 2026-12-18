@@ -267,8 +267,9 @@ export function LibEditor({ projectId, projectCode = '', state, onChanged }) {
           {canEdit && dialog?.kind === 'removeLine' && (
             <RemoveDialog
               title="Remove line item"
-              text={`Remove "${dialog.item.name}" (${peso(dialog.item.allocated)}) from the Line-Item Budget?`}
+              text={`Remove "${dialog.item.name}" (${peso(dialog.item.allocated)}) from the Line-Item Budget${projectCode ? ` of ${projectCode}` : ''}?`}
               url={dialog.url}
+              confirmLabel="Remove line item"
               onClose={() => setDialog(null)}
               onSaved={saved}
             />

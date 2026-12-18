@@ -116,8 +116,9 @@ export default function ProjectDocumentsSection({ projectId, onCount = null }) {
       {dialog?.kind === 'remove' && (
         <RemoveDialog
           title={`Remove ${dialog.doc.file_name}`}
-          text="Remove this file?"
+          text={`${dialog.doc.file_name} (${dialog.doc.type_label ?? TYPE_LABEL[dialog.doc.document_type] ?? 'document'}) is removed from this project's documents for everyone on the project. This cannot be undone.`}
           url={dialog.url}
+          confirmLabel="Remove document"
           onClose={() => setDialog(null)}
           onSaved={() => done('Document removed.')}
         />

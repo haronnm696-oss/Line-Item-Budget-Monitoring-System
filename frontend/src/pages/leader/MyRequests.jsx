@@ -16,6 +16,8 @@ import { libApproved } from '../../lib/libStatus';
 import { peso } from '../../components/money';
 import { formatDate } from '../../lib/datetime';
 import { statusLabel } from '../../lib/budgetRequestForm';
+import { withdrawConfirm } from '../../lib/confirmSummaries';
+import ConfirmDialog from '../../components/assistant/ConfirmDialog';
 
 const NEW_TYPES = ['fund_release', 'realignment', 'liquidation'];
 
@@ -59,7 +61,8 @@ export default function MyRequests() {
     setSearchParams(next, { replace: true });
   }
 
-  async function withdraw(row) {
+  // From the confirmation dialog: `fail` shows the error there.
+  async function withdraw(row, fail) {
     if (withdrawing) return;
     setWithdrawing(true);
     setFeedback(null);
@@ -69,7 +72,7 @@ export default function MyRequests() {
       setConfirmWithdraw(null);
       list.retry();
     } catch (error) {
-      setFeedback({ tone: 'error', text: errorText(error, 'Could not withdraw the request. Please try again.') });
+      fail({}, errorText(error, 'Could not withdraw the request. Please try again.'));
     } finally {
       setWithdrawing(false);
     }
@@ -154,13 +157,13 @@ export default function MyRequests() {
                           </div>
                         )}
                         {confirmWithdraw === row.id && (
-                          <div className="ld-doc-actions" role="group" aria-label="Confirm withdrawal">
-                            <span>Withdraw this request? It cannot be resubmitted afterwards.</span>
-                            <button type="button" className="program-btn sm danger" onClick={() => withdraw(row)} disabled={withdrawing}>
-                              {withdrawing ? 'Withdrawing…' : 'Withdraw'}
-                            </button>
-                            <button type="button" className="program-btn sm" onClick={() => setConfirmWithdraw(null)} disabled={withdrawing}>Keep</button>
-                          </div>
+                          <ConfirmDialog
+                            {...withdrawConfirm(row)}
+                            cancelLabel="Keep it"
+                            busy={withdrawing}
+                            onClose={() => setConfirmWithdraw(null)}
+                            onConfirm={(_reason, fail) => withdraw(row, fail)}
+                          />
                         )}
                       </td>
                     </tr>

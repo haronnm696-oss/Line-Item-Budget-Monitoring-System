@@ -136,6 +136,30 @@ class DisbursementRoutingTest extends TestCase
             $expenses->map(fn ($e) => [(int) $e->lib_category_id, (float) $e->amount, $e->check_no])->all());
     }
 
+    public function test_at_the_cashier_the_routing_lists_what_the_check_counts_as_spent_per_line_item(): void
+    {
+        $travel = AuditLogger::muted(fn () => LibCategory::create(['project_id' => $this->project->id, 'category_type' => 'MOOE', 'line_item_name' => 'Travel', 'allocated_amount' => 100000]));
+        $request = $this->draftRequest([[$this->lineItem->id, 2, 1000], [$travel->id, 1, 3000], [$this->lineItem->id, 1, 500]]);
+
+        // Before the Cashier: nothing listed (the check is not next yet).
+        $this->routeTo($request, 'ACCOUNTING');
+        $this->actingAs($this->assistant)->getJson("/api/projects/{$this->project->id}/routing")
+            ->assertOk()
+            ->assertJsonPath('routing.0.charges', []);
+
+        $this->postJson("/api/purchase-requests/{$request->id}/routing-steps", $this->step('CASHIER', 0))->assertOk();
+        $charges = $this->getJson("/api/projects/{$this->project->id}/routing")->assertOk()->json('routing.0.charges');
+        $this->assertSame([
+            ['lib_category_id' => $this->lineItem->id, 'line_item' => $this->lineItem->line_item_name, 'amount' => 2500],
+            ['lib_category_id' => $travel->id, 'line_item' => 'Travel', 'amount' => 3000],
+        ], $charges);
+
+        // Paid: nothing left to charge.
+        $this->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-78', 'date_issued' => $this->day(0)])
+            ->assertOk()
+            ->assertJsonPath('routing.charges', []);
+    }
+
     public function test_offices_follow_in_order_and_dates_never_go_back_or_into_the_future(): void
     {
         $request = $this->draftRequest();

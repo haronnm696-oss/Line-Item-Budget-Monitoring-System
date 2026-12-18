@@ -406,7 +406,35 @@ class DisbursementRoutingService
             'issued_by' => $record->issuedBy?->name,
             'issued_at' => $record->issued_at?->toIso8601String(),
             'cancel_reason' => $record->cancel_reason,
+            // At the Cashier only (the check is next): what the check counts
+            // as spent, per line item, for the "Enter the check" review.
+            'charges' => $record->workflow_status === 'routing' && $next === null ? $this->charges($record) : [],
         ];
+    }
+
+    /**
+     * What the Cashier's check will count as spent, one row per line item
+     * (funder and implementing agency shares added together), in line item order.
+     *
+     * @return array<int, array{lib_category_id: int, line_item: string, amount: float}>
+     */
+    public function charges(Model $record): array
+    {
+        $byLine = [];
+        foreach ($this->amounts($record) as $row) {
+            $id = $row['lib_category_id'];
+            $byLine[$id] = round(($byLine[$id] ?? 0.0) + $row['amount'], 2);
+        }
+        if ($byLine === []) {
+            return [];
+        }
+        $names = LibCategory::query()->whereIn('id', array_keys($byLine))->orderBy('id')->pluck('line_item_name', 'id');
+
+        return $names->map(fn ($name, $id) => [
+            'lib_category_id' => (int) $id,
+            'line_item' => (string) $name,
+            'amount' => $byLine[$id],
+        ])->values()->all();
     }
 
     /**

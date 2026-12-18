@@ -9,18 +9,24 @@ import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import ErrorSummary from '../ErrorSummary';
 import { FieldError, FormLabel, RequiredNote } from '../FormField';
 import { peso } from '../money';
+import { expenseCheckConfirm } from '../../lib/confirmSummaries';
+import { useEscapeKey } from '../../lib/useEscapeKey';
+import ConfirmDialog from './ConfirmDialog';
 
 /**
  * "Enter check" on an older expense that was submitted or approved before
  * document routing: the Research Assistant enters the check number and the
  * date issued, and the expense becomes verified (spent). POST
  * /api/expenses/:id/enter-check. The server refuses a check of a terminated
- * project dated after its termination.
+ * project dated after its termination. "Review check" first shows what
+ * will be counted as spent under which line item; Escape is Cancel / Back.
  */
 export default function EnterExpenseCheckDialog({ expense, onClose, onDone }) {
   const today = todayInManila();
   const [form, setForm] = useState({ check_no: '', date_issued: today });
   const [busy, setBusy] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  useEscapeKey(onClose, busy);
   const problems = useSubmitErrors(form, () => {
     const next = {};
     if (!form.check_no.trim()) next.check_no = 'Enter the check number.';
@@ -32,9 +38,15 @@ export default function EnterExpenseCheckDialog({ expense, onClose, onDone }) {
   const { errors } = problems;
   const label = expense.reference ?? `EXP-${expense.id}`;
 
-  async function save(event) {
+  // "Review check" shows the summary; "Save check" there saves.
+  function review(event) {
     event.preventDefault();
     if (busy || !problems.check()) return;
+    setReviewing(true);
+  }
+
+  async function save() {
+    setReviewing(false);
     setBusy(true);
     try {
       const data = await apiWrite('post', ENDPOINTS.enterExpenseCheck(expense.id), {
@@ -49,7 +61,7 @@ export default function EnterExpenseCheckDialog({ expense, onClose, onDone }) {
 
   return (
     <div className="program-modal-overlay" role="presentation" onClick={() => { if (!busy) onClose(); }}>
-      <form className="program-modal" role="dialog" aria-modal="true" aria-labelledby="ex-check-title" onClick={(event) => event.stopPropagation()} onSubmit={save} noValidate>
+      <form className="program-modal" role="dialog" aria-modal="true" aria-labelledby="ex-check-title" onClick={(event) => event.stopPropagation()} onSubmit={review} noValidate>
         <div className="program-modal-head">
           <div>
             <div className="program-modal-title" id="ex-check-title">Enter check</div>
@@ -80,9 +92,17 @@ export default function EnterExpenseCheckDialog({ expense, onClose, onDone }) {
         <ErrorSummary errors={errorList([['check_no', 'ex-check-no', 'Check number'], ['date_issued', 'ex-check-date', 'Date issued']], errors)} message={problems.message} attempt={problems.attempt} busy={busy} />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
-          <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save check'}</button>
+          <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Review check'}</button>
         </div>
       </form>
+      {reviewing && (
+        <ConfirmDialog
+          {...expenseCheckConfirm(expense, { check_no: form.check_no.trim(), date_issued: form.date_issued })}
+          cancelLabel="Back"
+          onClose={() => setReviewing(false)}
+          onConfirm={save}
+        />
+      )}
     </div>
   );
 }

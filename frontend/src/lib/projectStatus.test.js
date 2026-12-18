@@ -105,7 +105,7 @@ test('the header More menu keeps the lifecycle confirm dialogs; the Project stat
     assert.match(menu, new RegExp(`<Dialog title="${title}"`));
   }
   const page = source('pages/program/ProgramProjectDetail.jsx');
-  assert.match(page, /<ProjectLifecycleMenu projectId=\{project\.id\} lifecycle=\{data\.lifecycle\} onSaved=\{saved\} \/>/);
+  assert.match(page, /<ProjectLifecycleMenu projectId=\{project\.id\} project=\{project\} lifecycle=\{data\.lifecycle\} onSaved=\{saved\} \/>/);
   assert.doesNotMatch(page, /ProjectStatusCard/);
   // Header buttons in order: Edit details · More ▾ · Export Form B.
   const edit = page.indexOf('>Edit details</button>');
