@@ -207,8 +207,18 @@ export function modeOptions(preview) {
 /** Under the Import button when rows will be saved to be fixed. */
 export const FIX_NOTE = "Rows that need fixing are marked red in the LIB. You can't submit it until they are fixed.";
 
+/**
+ * The note under the Import button. In Add mode a row with the name of a
+ * line item already in the draft turns that draft item red too, so the LIB
+ * then shows more red rows than "need fixing" here: say how many.
+ */
 export function importNote(preview) {
-  return (preview?.counts?.fix ?? 0) > 0 ? FIX_NOTE : '';
+  if ((preview?.counts?.fix ?? 0) === 0) return '';
+  const draft = Number(preview?.counts?.draft_fix) || 0;
+  if (draft === 0) return FIX_NOTE;
+  return `${FIX_NOTE} ${draft === 1
+    ? '1 line item already in the draft has the same name as a row and will be marked red too.'
+    : `${draft} line items already in the draft have the same name as a row and will be marked red too.`}`;
 }
 
 /** Below the checks: what the import does to the draft. */

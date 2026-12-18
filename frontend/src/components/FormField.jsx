@@ -57,12 +57,30 @@ export function FieldError({ id, message }) {
 }
 
 /**
+ * What still needs fixing on a saved line item (LibIssueService), under its
+ * field: the same red text and ⚠ as the red rows of Form B (.fb-issues).
+ */
+export function FieldIssues({ id, messages }) {
+  if (!messages || messages.length === 0) return null;
+  return (
+    <ul className="fb-issues" id={`${id}-issue`}>
+      {messages.map((message) => (
+        <li key={message}><span aria-hidden="true">⚠ </span><span className="pa-sr-only">Needs fixing: </span>{message}</li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * Label + control + helper text + error. `children` is either the control
  * itself or a function receiving `{ id, aria-invalid, aria-describedby }`
- * to spread on the control.
+ * to spread on the control. `issue`: messages of what needs fixing on the
+ * saved value (FieldIssues), also in aria-describedby.
  */
-export default function FormField({ id, label, required = false, optional = false, hint, error, full = false, className = '', children }) {
-  const describedBy = error ? `${id}-error` : (hint ? `${id}-hint` : undefined);
+export default function FormField({ id, label, required = false, optional = false, hint, error, issue = null, full = false, className = '', children }) {
+  const issues = Array.isArray(issue) ? issue : (issue ? [issue] : []);
+  const describedBy = [error ? `${id}-error` : (hint ? `${id}-hint` : null), issues.length > 0 ? `${id}-issue` : null]
+    .filter(Boolean).join(' ') || undefined;
   const a11y = { id, 'aria-invalid': Boolean(error) || undefined, 'aria-describedby': describedBy };
   let control;
   if (typeof children === 'function') {
@@ -83,6 +101,7 @@ export default function FormField({ id, label, required = false, optional = fals
       {control}
       {hint && !error && <FormHint id={`${id}-hint`}>{hint}</FormHint>}
       {error && <p className="program-error" id={`${id}-error`}>{error}</p>}
+      <FieldIssues id={id} messages={issues} />
     </div>
   );
 }

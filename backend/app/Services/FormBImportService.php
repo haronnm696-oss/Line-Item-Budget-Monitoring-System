@@ -397,10 +397,13 @@ class FormBImportService
     /**
      * Each row through the single add's rules, split into what cannot be
      * saved (error) and what is saved but still needs fixing (fix: the live
-     * checks of LibIssueService, the draft's line items and the earlier rows
-     * of the file counted for duplicate names; with $replace the draft's
-     * line items are left out, as they will be removed). Returns the public
-     * result and the attributes of the rows to save (ok and fix).
+     * checks of LibIssueService). Duplicate names are marked as the LIB will
+     * mark them after the import: EVERY row that shares a name with another
+     * imported row, and every row with the name of a line item already in the
+     * draft (Add; that draft item turns red too, counted in `draft_fix`).
+     * With $replace the draft's line items are left out, as they will be
+     * removed. Returns the public result and the attributes of the rows to
+     * save (ok and fix).
      *
      * @return array{0: array, 1: array<int, array>}
      */
@@ -408,18 +411,18 @@ class FormBImportService
     {
         $project->loadMissing('fundingAgency');
         $agency = ProjectFinancialService::sourceLabels($project)['implementing_agency'];
+        // Duplicate key => how many draft line items have it.
         $saved = [];
         if (! $replace) {
             foreach ($project->libCategories()->get() as $item) {
-                $saved[LibIssueService::duplicateKey($item->only(['category_type', 'cost_type', 'expense_group', 'expense_subgroup', 'line_item_name']))] = true;
+                $key = LibIssueService::duplicateKey($item->only(['category_type', 'cost_type', 'expense_group', 'expense_subgroup', 'line_item_name']));
+                $saved[$key] = ($saved[$key] ?? 0) + 1;
             }
         }
 
-        $rows = [];
-        $ready = [];
+        // First pass: what each row is on its own (error, or its attributes and row issues).
+        $checked = [];
         $inFile = [];
-        $fix = 0;
-        $duplicateSaved = 0;
         foreach ($records as [$number, $cells]) {
             [$data, $errors, $suggestions] = $this->fields($cells);
 
@@ -441,19 +444,36 @@ class FormBImportService
                     $attributes = null;
                 }
             }
+            $key = null;
             if ($attributes !== null) {
                 $issues = LibIssueService::rowIssues($attributes, $agency);
                 $key = LibIssueService::duplicateKey($attributes);
-                if (isset($saved[$key]) || isset($inFile[$key])) {
+                $inFile[$key] = ($inFile[$key] ?? 0) + 1;
+            }
+            $checked[] = [$number, $data, $attributes, $errors, $suggestions, $issues, $key];
+        }
+
+        // Second pass: duplicate names, now that every imported row is known.
+        $rows = [];
+        $ready = [];
+        $fix = 0;
+        $duplicateSaved = 0;
+        $draftKeys = [];
+        foreach ($checked as [$number, $data, $attributes, $errors, $suggestions, $issues, $key]) {
+            if ($attributes !== null) {
+                if (isset($saved[$key])) {
+                    array_unshift($issues, LibIssueService::duplicateIssue($attributes['category_type'], true));
+                    $duplicateSaved++;
+                    $draftKeys[$key] = true;
+                } elseif ($inFile[$key] > 1) {
                     array_unshift($issues, LibIssueService::duplicateIssue($attributes['category_type']));
-                    $duplicateSaved += isset($saved[$key]) ? 1 : 0;
                 }
-                $inFile[$key] = true;
                 $ready[] = $attributes;
                 $fix += $issues !== [] ? 1 : 0;
             }
             $rows[] = $this->rowResult($number, $data, $attributes, $errors, $suggestions, $issues);
         }
+        $draftFix = array_sum(array_intersect_key($saved, $draftKeys));
 
         return [['rows' => $rows, 'counts' => [
             'rows' => count($rows),
@@ -464,6 +484,8 @@ class FormBImportService
             'errors' => count($rows) - count($ready),
             // Rows with the name of a line item already in the draft (Add).
             'duplicates_saved' => $duplicateSaved,
+            // Draft line items that turn red after the import (they share a name with a row).
+            'draft_fix' => $draftFix,
         ], 'totals' => $this->totals($project, $ready, $replace)], $ready];
     }
 

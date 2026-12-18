@@ -107,6 +107,10 @@ test('hard rows are not imported; soft rows are imported and counted in the butt
   assert.equal(importNote(preview), FIX_NOTE);
   assert.equal(FIX_NOTE, "Rows that need fixing are marked red in the LIB. You can't submit it until they are fixed.");
   assert.equal(importNote(PREVIEW), '');
+  // Add mode: a draft item with the same name as a row turns red too, so the LIB shows more than "need fixing".
+  assert.equal(importNote({ counts: { fix: 1, draft_fix: 1 } }), `${FIX_NOTE} 1 line item already in the draft has the same name as a row and will be marked red too.`);
+  assert.equal(importNote({ counts: { fix: 2, draft_fix: 2 } }), `${FIX_NOTE} 2 line items already in the draft have the same name as a row and will be marked red too.`);
+  assert.equal(importNote({ counts: { fix: 1, draft_fix: 0 } }), FIX_NOTE);
 
   // Can't import first, then to fix, then the ready rows (behind "N more").
   const first = visibleRows(preview.rows);

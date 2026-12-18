@@ -19,6 +19,26 @@ export function rowIssues(item, show = true) {
   return show && Array.isArray(item?.issues) ? item.issues : [];
 }
 
+/** The Edit dialog's fields an issue can point at (LibIssueService `field`). */
+const DIALOG_FIELDS = ['line_item_name', 'quantity', 'rate', 'rate_period', 'periods'];
+
+/**
+ * The issue messages of a line item by the Edit dialog field they go
+ * under: { rate: ['No amount: …'], … }. Periods are shown only for Monthly /
+ * Quarterly, so a periods issue goes under "Paid" when that field is hidden
+ * (a one-time item with periods). An unknown field goes under the item name.
+ */
+export function issuesByField(issues, { periodsShown = true } = {}) {
+  const out = {};
+  for (const issue of issues ?? []) {
+    if (!issue?.message) continue;
+    let field = DIALOG_FIELDS.includes(issue.field) ? issue.field : 'line_item_name';
+    if (field === 'periods' && !periodsShown) field = 'rate_period';
+    (out[field] ??= []).push(issue.message);
+  }
+  return out;
+}
+
 /**
  * The red box above the table, or null when nothing needs fixing:
  * "N line items need fixing before you can submit the LIB for approval."
