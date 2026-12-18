@@ -48,12 +48,12 @@ function RemainingCell({ value }) {
  * spent, pending and available under it; with `remaining`, the spent and
  * the balance; otherwise Spent stays blank.
  */
-function TotalRow({ className, label, totals, node, opts }) {
+function TotalRow({ className, label, totals, node, opts, scope = 'row' }) {
   const { balances } = opts;
   const spent = balances || opts.remaining ? spentOf(node) : null;
   return (
     <tr className={className}>
-      <th scope="row">{label}</th>
+      <th scope={scope}>{label}</th>
       <td className="num">{peso(totals.implementing_agency)}</td>
       <td className="num">{peso(totals.funder)}</td>
       <td className="num">{peso(totals.total)}</td>
@@ -109,18 +109,37 @@ function ItemRow({ item, inSub, opts }) {
   );
 }
 
+/** The line under each section banner: how that section's money is paid. */
+const SECTION_NOTES = {
+  PS: 'Honoraria · paid through Payroll',
+  MOOE: 'Paid through purchase requests',
+};
+
 /**
  * PS or MOOE in Form B order: Direct then Indirect cost, each with its
  * expense groups (and optional sub-groups), sub-totals per source at every
- * level.
+ * level. Its own <tbody> (fb-band-ps / fb-band-mooe): a coloured banner with
+ * the section totals, then every row with a stripe of the same colour.
  */
-function FormBSection({ section, opts }) {
+function FormBSection({ section, opts, gap }) {
   const span = 5 + (opts.balances ? 2 : opts.remaining ? 1 : 0) + (opts.setup ? 1 : 0);
+  const note = SECTION_NOTES[section.type];
   return (
-    <>
-      <tr className="fb-section">
-        <th scope="rowgroup" colSpan={span}>{section.label} ({section.type})</th>
-      </tr>
+    <tbody className={`fb-band fb-band-${String(section.type).toLowerCase()}`}>
+      {gap && <tr className="fb-gap" aria-hidden="true"><td colSpan={span} /></tr>}
+      <TotalRow
+        className="fb-section"
+        scope="rowgroup"
+        label={(
+          <>
+            <span className="fb-band-title">{section.label} ({section.type})</span>
+            {note && <span className="fb-band-note">{note}</span>}
+          </>
+        )}
+        totals={section.subtotal}
+        node={section}
+        opts={opts}
+      />
       {section.cost_types.map((cost) => (
         <Fragment key={cost.cost_type}>
           <tr className="fb-cost"><td colSpan={span}>{cost.label}</td></tr>
@@ -142,7 +161,7 @@ function FormBSection({ section, opts }) {
         </Fragment>
       ))}
       <TotalRow className="fb-sub-section" label={`Total ${section.type}`} totals={section.subtotal} node={section} opts={opts} />
-    </>
+    </tbody>
   );
 }
 
@@ -186,9 +205,7 @@ export default function FormBTable({ formB, setup = null, onOpen, remaining = fa
             {setup && <th scope="col"><span className="pa-sr-only">Actions</span></th>}
           </tr>
         </thead>
-        <tbody>
-          {sections.map((section) => <FormBSection key={section.type} section={section} opts={opts} />)}
-        </tbody>
+        {sections.map((section, index) => <FormBSection key={section.type} section={section} opts={opts} gap={index > 0} />)}
         {formB?.grand_total && (
           <tfoot>
             <TotalRow className="fb-grand" label="Grand total" totals={formB.grand_total} node={formB} opts={opts} />

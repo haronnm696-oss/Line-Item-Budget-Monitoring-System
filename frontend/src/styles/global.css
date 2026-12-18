@@ -4345,7 +4345,26 @@ button.pp-menu-item{
 /* R&D Form B layout on the Program Leader project page */
 .fb-table{min-width:880px}
 .fb-table .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.fb-section td{background:#F3EBDD;font-weight:800;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#6F1D2A}
+/* PS and MOOE bands: each section is its own tbody. A coloured banner with the
+   section totals (PS maroon, MOOE gold), a stripe of the same colour on every
+   row under it, and its Total row tinted to match. Contrast: white on #6F1D2A
+   ≈ 10.6:1, #2E2206 on #BE9A3E ≈ 5.9:1, the note (90% of the text colour)
+   stays above 4.5:1. */
+.fb-table tr.fb-section > *{
+  font-size:15px;font-weight:600;padding:12px;letter-spacing:normal;text-transform:none;
+  vertical-align:middle;border-bottom:none;
+}
+.fb-table tr.fb-section > th{white-space:normal}
+.fb-band-title{display:block;text-transform:uppercase;letter-spacing:.03em}
+.fb-band-note{display:block;margin-top:2px;font-size:11px;font-weight:500;letter-spacing:normal;opacity:.9}
+.fb-table .fb-band-ps tr.fb-section > *{background:#6F1D2A;color:#FFFFFF}
+.fb-table .fb-band-mooe tr.fb-section > *{background:#BE9A3E;color:#2E2206}
+/* An over-budget amount keeps its ⚠ and screen-reader text; red would vanish on the banner. */
+.fb-table tr.fb-section .ld-neg{color:inherit}
+.fb-band-ps tr:not(.fb-section):not(.fb-gap) > :first-child{box-shadow:inset 4px 0 0 #6F1D2A}
+.fb-band-mooe tr:not(.fb-section):not(.fb-gap) > :first-child{box-shadow:inset 4px 0 0 #BE9A3E}
+.fb-table tr.fb-gap,.fb-table tr.fb-gap:hover{background:transparent}
+.fb-table tr.fb-gap > td{height:18px;padding:0;border:none;background:transparent}
 .fb-cost td{background:#FAF7F2;font-weight:750;font-size:12.5px;padding-left:18px}
 .fb-group td:first-child{padding-left:30px;font-weight:700}
 .fb-subgroup td:first-child{padding-left:44px;font-weight:650;font-style:italic}
@@ -4354,6 +4373,8 @@ button.pp-menu-item{
 .fb-computation{font-size:12.5px;color:var(--pg2-muted);overflow-wrap:anywhere}
 .fb-sub td{font-weight:700;background:#FDFBF7}
 .fb-sub-section td{font-weight:800;background:#F7F1E7;border-top:1px solid #EDE4D6}
+.fb-table .fb-band-ps tr.fb-sub-section > *{font-weight:600;background:#F8E7E4;color:#6F1D2A;border-top:1.5px solid #6F1D2A}
+.fb-table .fb-band-mooe tr.fb-sub-section > *{font-weight:600;background:#F8EFD8;color:#6B4A0E;border-top:1.5px solid #BE9A3E}
 .fb-grand td{font-weight:800;border-top:2px solid #EDE4D6;background:#FDFBF7}
 .fb-form-grid .program-field.third{grid-column:span 1}
 .fb-computed{margin:4px 0 0;font-size:13px;color:var(--pg2-muted)}
