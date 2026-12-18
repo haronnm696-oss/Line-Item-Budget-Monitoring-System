@@ -20,6 +20,9 @@ import { purchaseRequestLineItems } from '../../lib/purchaseRequestItems';
 import { pageSlice } from '../../lib/pagination';
 import { forNewRequest, newRequestCardLabel } from '../../lib/routing';
 import { peso } from '../../components/money';
+import { useAuth } from '../../context/AuthContext';
+import { normalizeRole } from '../../lib/roles';
+import { canEncode } from '../../lib/sharedRecords';
 
 // The purchase request's own names for the shared tabs.
 const TAB_LABEL = { waiting: 'In routing', approved: 'Approved (before routing)', completed: 'Paid, fulfilled or cancelled' };
@@ -40,9 +43,16 @@ const PER_PAGE = 8;
  * a collapsed card: what a new request can still use on each line item and
  * what is in routing (opens on click). ?open= (also from a notification)
  * shows the side panel.
+ *
+ * Every purchase request of the project is listed, with who prepared it;
+ * only its maker gets the edit, cancel and routing buttons (the server's
+ * can_* flags). The Project Leader opens this same page read only: the
+ * list and each request's items, files, routing and check, with no "New
+ * purchase request" and no action.
  */
 export default function PurchaseRequests() {
-  const picker = useAssignedProject({ role: 'research-assistant' });
+  const encode = canEncode(normalizeRole(useAuth().user));
+  const picker = useAssignedProject();
   const { get, update } = useUrlQuery(DEFAULTS);
   const top = useRef(null);
   const status = STATUS.some(([value]) => value === get('status')) ? get('status') : 'all';
@@ -56,7 +66,8 @@ export default function PurchaseRequests() {
 
   const projectId = picker.projectId;
   const list = useApiData(projectId ? `${ENDPOINTS.mySubmissions(projectId)}?tab=${status}&type=purchase_request` : null);
-  const balancing = useApiData(projectId ? ENDPOINTS.balancing(projectId) : null);
+  // What a new request can use: only for the one who makes requests.
+  const balancing = useApiData(projectId && encode ? ENDPOINTS.balancing(projectId) : null);
   // Drafts can be saved before a release; routing waits for one (the server decides).
   const funds = useReleases(projectId);
   const reload = () => { list.retry(); balancing.retry(); funds.refresh(); setRefreshKey((value) => value + 1); };
@@ -90,7 +101,7 @@ export default function PurchaseRequests() {
                 {STATUS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>
-            {canRecordSpending(picker.project) && (
+            {encode && canRecordSpending(picker.project) && (
               <button type="button" className="program-btn primary" onClick={() => { actions.setFeedback(null); setCreating(true); }}>New purchase request</button>
             )}
           </div>
@@ -150,12 +161,12 @@ export default function PurchaseRequests() {
         )}
         <LoadState
           state={list}
-          loadingText="Loading your purchase requests…"
-          emptyText={status === 'all' ? 'You have not made a purchase request yet.' : 'No purchase request in this status.'}
+          loadingText="Loading purchase requests…"
+          emptyText={status === 'all' ? 'No purchase request on this project yet.' : 'No purchase request in this status.'}
           isEmpty={items.length === 0}
         >
           <section className="program-card ld-list-card pr-list-card">
-            <SubmissionTable items={shown} pillType="purchase_request" caption="Project purchase requests made by you" onOpen={(item) => update({ open: item.key, request: '' })} onResubmit={actions.resubmit} busyKey={actions.busyKey} />
+            <SubmissionTable items={shown} pillType="purchase_request" caption="Project purchase requests" onOpen={(item) => update({ open: item.key, request: '' })} onResubmit={encode ? actions.resubmit : null} busyKey={actions.busyKey} />
             <Pagination page={currentPage} total={items.length} perPage={PER_PAGE} noun="purchase requests" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />
           </section>
         </LoadState>

@@ -130,6 +130,8 @@ class NotificationController extends Controller
             'payroll_batch_id' => 'payroll',
             'purchase_request_id' => 'purchase_request',
             'approval_id' => 'approval',
+            // A file added with "Add document" (Documents page).
+            'document_id' => 'document',
             // New account request: opens that applicant's Review panel.
             'registration_user_id' => 'registration',
         ] as $field => $type) {

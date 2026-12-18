@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Notifications\WorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
 use App\Support\ManilaClock;
+use App\Support\RecordLinks;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -45,11 +46,14 @@ use Illuminate\Validation\ValidationException;
  *
  * Who acts: OFFICE_ACTORS (per office) and ISSUERS (the check). To give
  * Finance/Admin a step later, add its role there, or add a stage before
- * "paid"; nothing else here decides roles.
+ * "paid"; nothing else here decides roles. Within that role, only the
+ * Research Assistant who made the record records, corrects or takes back its
+ * steps, sends it back to draft or cancels it (requireMaker); any Research
+ * Assistant of the project may enter the check.
  *
  * One audit entry per action (AuditLogger); the Project Leader and
  * Finance/Admin are notified when routing starts and when the check is
- * issued.
+ * issued, and the Project Leader when the Cashier receives it (routing done).
  */
 class DisbursementRoutingService
 {
@@ -103,6 +107,7 @@ class DisbursementRoutingService
         $kind = $this->kind($record);
         $project = $record->project;
         $this->requireRole($project, $actor, self::OFFICE_ACTORS[$office] ?? ['research-assistant'], 'Only a Research Assistant of this project can record where a document is.');
+        $this->requireMaker($record, $actor, 'Only the Research Assistant who prepared it can record its routing.');
         $this->requireState($record, ['draft', 'routing'], 'routed');
         $starting = $record->workflow_status === 'draft';
 
@@ -157,6 +162,10 @@ class DisbursementRoutingService
         if ($starting) {
             $this->notifyWatchers($record, 'routing_started', $actor);
         }
+        // The last office: the routing is done and the check can be entered.
+        if ($office === RoutingStep::CASHIER) {
+            $this->notifyRoutingDone($record, $actor);
+        }
 
         return $record;
     }
@@ -166,6 +175,7 @@ class DisbursementRoutingService
     {
         $record = $this->recordOf($step);
         $this->requireRole($record->project, $actor, self::OFFICE_ACTORS[$step->office] ?? ['research-assistant'], 'Only a Research Assistant of this project can correct a routing step.');
+        $this->requireMaker($record, $actor, 'Only the Research Assistant who prepared it can correct its routing.');
 
         return AuditLogger::transaction(function () use ($step, $record, $receivedAt, $remarks, $actor) {
             $locked = $this->lockRecord($record);
@@ -189,6 +199,7 @@ class DisbursementRoutingService
     {
         $record = $this->recordOf($step);
         $this->requireRole($record->project, $actor, self::OFFICE_ACTORS[$step->office] ?? ['research-assistant'], 'Only a Research Assistant of this project can take back a routing step.');
+        $this->requireMaker($record, $actor, 'Only the Research Assistant who prepared it can take back a routing step.');
 
         return AuditLogger::transaction(function () use ($step, $record, $actor) {
             $locked = $this->lockRecord($record);
@@ -214,6 +225,7 @@ class DisbursementRoutingService
     public function returnToDraft(Model $record, string $remarks, User $actor): Model
     {
         $this->requireRole($record->project, $actor, ['research-assistant'], 'Only a Research Assistant of this project can send a document back to draft.');
+        $this->requireMaker($record, $actor, 'Only the Research Assistant who prepared it can send it back to draft.');
         $this->requireState($record, ['routing'], 'sent back to draft');
         $remarks = $this->requireReason($remarks, 'Say why it was sent back (remarks are required).');
 
@@ -233,9 +245,7 @@ class DisbursementRoutingService
     public function cancel(Model $record, string $reason, User $actor): Model
     {
         $this->requireRole($record->project, $actor, ['research-assistant'], 'Only the Research Assistant who made it can cancel it.');
-        if ((int) $this->makerId($record) !== (int) $actor->id) {
-            abort(403, 'Only the Research Assistant who made it can cancel it.');
-        }
+        $this->requireMaker($record, $actor, 'Only the Research Assistant who made it can cancel it.');
         $this->requireState($record, ['draft', 'routing'], 'cancelled');
         $reason = $this->requireReason($reason, 'A reason is required to cancel.');
 
@@ -265,6 +275,8 @@ class DisbursementRoutingService
         $kind = $this->kind($record);
         $project = $record->project;
         $this->requireRole($project, $actor, self::ISSUERS, 'Only a Research Assistant of this project can enter the check.');
+        // Like the routing steps: only the one who made it enters its check.
+        $this->requireMaker($record, $actor, 'Only the Research Assistant who prepared it can enter its check.');
         $this->requireState($record, ['routing'], 'paid');
         $checkNo = trim($checkNo);
         if ($checkNo === '') {
@@ -369,6 +381,8 @@ class DisbursementRoutingService
             'received_at' => $s->received_at?->toDateString(),
             'remarks' => $s->remarks,
             'recorded_by' => $s->recordedBy?->name,
+            // When the step was entered in the system (received_at is the office's day).
+            'recorded_at' => $s->created_at?->toIso8601String(),
         ];
 
         return [
@@ -390,6 +404,7 @@ class DisbursementRoutingService
             'check_no' => $record->check_no,
             'date_issued' => $record->date_issued?->toDateString(),
             'issued_by' => $record->issuedBy?->name,
+            'issued_at' => $record->issued_at?->toIso8601String(),
             'cancel_reason' => $record->cancel_reason,
         ];
     }
@@ -411,6 +426,8 @@ class DisbursementRoutingService
                 'payee' => $r->supplier,
                 'amount' => round((float) collect($this->amounts($r))->sum('amount'), 2),
                 'prepared_by' => $r->requestedBy?->name,
+                // Who may enter its check ("Add disbursement"); null: anyone (older rows).
+                'maker_id' => $r->requested_by !== null ? (int) $r->requested_by : null,
             ] + $this->summary($r));
 
         $batches = PayrollBatch::query()->where('project_id', $project->id)->where('workflow_status', 'routing')
@@ -422,6 +439,7 @@ class DisbursementRoutingService
                 'payee' => null,
                 'amount' => round((float) $b->rows()->sum('gross_pay'), 2),
                 'prepared_by' => $b->preparedBy?->name,
+                'maker_id' => $b->makerId() !== null ? (int) $b->makerId() : null,
             ] + $this->summary($b));
 
         return $requests->concat($batches)->sortBy('routed_at')->values()->all();
@@ -656,9 +674,16 @@ class DisbursementRoutingService
         return $record;
     }
 
-    private function makerId(Model $record)
+    /**
+     * Every Research Assistant of the project sees a purchase request or
+     * payroll, but only the one who made it routes, corrects, sends back or
+     * cancels it (403). The check is not limited to the maker.
+     */
+    private function requireMaker(Model $record, User $actor, string $message): void
     {
-        return $record instanceof PurchaseRequest ? $record->requested_by : $record->prepared_by;
+        if (! $record->madeBy($actor)) {
+            abort(403, $message);
+        }
     }
 
     /** A batch's rows follow its stage (no per-row audit entries). */
@@ -757,6 +782,34 @@ class DisbursementRoutingService
             // The List of disbursements: its "In routing" tab while it moves
             // through the offices, the list itself once the check is issued.
             'link' => '/disbursements?project=' . $record->project_id . ($event === 'routing_started' ? '&tab=routing' : ''),
+        ]), $actor);
+    }
+
+    /**
+     * The Cashier has it: the routing is done and only the check is left.
+     * The Project Leader is told, with a link to the record itself.
+     */
+    private function notifyRoutingDone(Model $record, User $actor): void
+    {
+        $record->loadMissing('project');
+        $kind = $this->kind($record);
+        $what = $kind === self::KIND_PURCHASE_REQUEST
+            ? 'purchase request ' . $record->reference() . ' "' . $record->description . '"'
+            : 'payroll ' . $record->reference() . ' (' . $record->monthLabel() . ')';
+        $amount = round((float) collect($this->amounts($record))->sum('amount'), 2);
+
+        $this->notifyUsers($this->projectMembers((int) $record->project_id, 'project-leader'), new WorkflowNotification([
+            'kind' => $kind,
+            'event' => 'routing_completed',
+            'title' => 'Routing completed',
+            'message' => "{$actor->name} recorded that the Cashier received {$what} (₱" . number_format($amount, 2) . '). Only the check is left.',
+            $kind === self::KIND_PAYROLL ? 'payroll_batch_id' : 'purchase_request_id' => $record->id,
+            'project_id' => $record->project_id,
+            'project' => $record->project?->title,
+            'actor' => $actor->name,
+            'reason' => null,
+            'amount' => $amount,
+            'link' => RecordLinks::record($record),
         ]), $actor);
     }
 

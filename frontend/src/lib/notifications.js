@@ -26,16 +26,30 @@ function disbursementTarget(link, record, projectId) {
   return `/disbursements?${params}`;
 }
 
+/** A document added with "Add document": selected on the Documents page. */
+function documentTarget(record, project) {
+  if (record?.type !== 'document' || !project) return null;
+  return `/documents?${new URLSearchParams({ project: String(project), doc: String(record.id) })}`;
+}
+
 /**
- * The Project Leader's page for a notification: records go to the List of
- * disbursements (disbursementTarget); budget request decisions highlight
- * the request on Project requests (/my-requests). Null when the notification names no record.
+ * The Project Leader's page for a notification: a purchase request or
+ * payroll the Research Assistant added (or whose routing completed) opens
+ * the record itself on the shared page, read only; a check and older
+ * notifications go to the List of disbursements (disbursementTarget); a
+ * document opens on Documents; budget request decisions highlight the
+ * request on Project requests (/my-requests). Null when the notification names no record.
  */
 function leaderTarget(link, record, projectId) {
   const project = projectOf(link, projectId);
   if (!record || !project) return null;
   if (record.type === 'approval' && typeof link === 'string' && link.startsWith('/my-requests')) {
     return `/my-requests?project=${encodeURIComponent(project)}&request=${record.id}`;
+  }
+  if (record.type === 'document') return documentTarget(record, project);
+  const onRecordPage = typeof link === 'string' && (link.startsWith('/payroll?') || link.startsWith('/purchase-requests?'));
+  if (onRecordPage && ['payroll', 'purchase_request'].includes(record.type)) {
+    return assistantTarget(link, record, projectId);
   }
   return disbursementTarget(link, record, projectId);
 }
@@ -65,7 +79,7 @@ function assistantTarget(link, record, projectId) {
     params.set('open', `payroll-${record.id}`);
     return `/payroll?${params}`;
   }
-  return null;
+  return documentTarget(record, project);
 }
 
 /**

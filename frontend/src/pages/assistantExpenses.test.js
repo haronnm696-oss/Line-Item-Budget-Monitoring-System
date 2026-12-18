@@ -23,7 +23,7 @@ test('Expenses: the table receives one page and the footer sits in the card', ()
   assert.match(page, /const currentPage = Math\.min\(page, last\);/);
   assert.match(page, /const shown = pageSlice\(items, currentPage, PER_PAGE\);/);
   assert.match(page, /<section className="program-card ra-expenses-card">/);
-  assert.match(page, /<SubmissionTable items=\{shown\} caption="Project expenses recorded by you"/);
+  assert.match(page, /<SubmissionTable items=\{shown\} caption="Project expenses"/);
   assert.match(page, /<Pagination page=\{currentPage\} total=\{items\.length\} perPage=\{PER_PAGE\} noun="expenses" scrollTarget=\{top\} onChange=\{\(next\) => update\(\{ page: next > 1 \? String\(next\) : '' \}\)\} \/>/);
 });
 
@@ -38,8 +38,9 @@ test('Expenses: Missing receipts stays the second card of the same row', () => {
   const row = page.slice(page.indexOf('<div className="pl-row pl-row-main ra-expenses-layout">'), page.indexOf('</LoadState>', page.indexOf('<div className="pl-row pl-row-main ra-expenses-layout">')));
   assert.match(row, /<section className="program-card ra-expenses-card">/);
   assert.match(row, /<section className="program-card">[\s\S]*program-card-title">Missing receipts</);
-  // The list is the project's expenses this user recorded: "Project expenses", "Recorded by you".
-  assert.match(row, /program-card-title">Project expenses<\/div>\s*\{\/\*[^*]*\*\/\}\s*<div className="program-card-sub">Recorded by you<\/div>/);
+  // Every expense of the project (each row says who prepared it): "Project expenses", no "by you".
+  assert.match(row, /program-card-title">Project expenses<\/div>/);
+  assert.doesNotMatch(row, /Recorded by you/);
   assert.doesNotMatch(page, /My expenses/);
   assert.ok(row.indexOf('Project expenses') > -1 && row.indexOf('Project expenses') < row.indexOf('Missing receipts'));
   // The shared 1.6fr / 1fr split stays the default; only wide desktops give
@@ -51,7 +52,7 @@ test('Expenses: Missing receipts stays the second card of the same row', () => {
 test('Expenses styles: fixed columns only on the wide desktop', () => {
   assert.match(
     css,
-    /@media \(min-width:1200px\)\{\s*\.ra-expenses-layout\{grid-template-columns:minmax\(0,2fr\) minmax\(0,1fr\)\}\s*\.ra-expenses-card \.ra-table\{table-layout:fixed\}\s*\.ra-expenses-card \.ra-table th:nth-child\(1\)\{width:196px\}\s*\.ra-expenses-card \.ra-table th:nth-child\(3\)\{width:120px\}\s*\.ra-expenses-card \.ra-table th:nth-child\(4\)\{width:34%\},?\s*\}/,
+    /@media \(min-width:1200px\)\{\s*\.ra-expenses-layout\{grid-template-columns:minmax\(0,2fr\) minmax\(0,1fr\)\}\s*\.ra-expenses-card \.ra-table\{table-layout:fixed\}\s*\.ra-expenses-card \.ra-table th:nth-child\(1\)\{width:196px\}\s*\.ra-expenses-card \.ra-table th:nth-child\(3\)\{width:120px\}\s*\.ra-expenses-card \.ra-table th:nth-child\(4\)\{width:132px\}\s*\.ra-expenses-card \.ra-table th:nth-child\(5\)\{width:30%\},?\s*\}/,
   );
 });
 

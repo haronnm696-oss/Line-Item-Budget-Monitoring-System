@@ -62,7 +62,9 @@ class PurchaseRequestTest extends TestCase
         foreach ([$this->projectLeader, $this->finance, $this->finance2] as $user) {
             $this->assertSame(1, $user->notifications()->get()->filter(fn ($n) => $n->data['event'] === 'routing_started')->count());
         }
-        $this->assertSame(3, DB::table('notifications')->count());
+        // Plus the Project Leader's "Purchase request added" when it was made.
+        $this->assertSame(1, $this->projectLeader->notifications()->get()->filter(fn ($n) => $n->data['event'] === 'created')->count());
+        $this->assertSame(4, DB::table('notifications')->count());
 
         // No approval routes, and no edits or uploads while in routing.
         $this->actingAs($this->projectLeader)->postJson("/api/purchase-requests/{$id}/endorse")->assertStatus(404);

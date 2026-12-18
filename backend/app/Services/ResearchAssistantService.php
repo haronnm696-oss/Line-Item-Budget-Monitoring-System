@@ -23,10 +23,14 @@ use Illuminate\Support\Collection;
  * Figures come from ProjectFinancialService (receipt compliance) and the
  * workflow services' labels; nothing is computed here.
  *
- * "Mine" = expenses the user recorded, purchase requests the user made and
- * payroll batches the user prepared or submitted.
+ * Every Research Assistant of a project sees all of its expenses, purchase
+ * requests, payroll and documents (not only their own), and the Project
+ * Leader reads the same lists and records (requireReader). Each row names
+ * who prepared it (`prepared_by`); only that Research Assistant gets the
+ * edit, cancel and routing-step buttons (the can_* flags; the workflow
+ * services refuse the rest).
  *
- * Tabs (one project, the user's own records):
+ * Tabs (one project, every record of it):
  *   drafts    draft
  *   waiting   submitted (the same records the Project Leader sees as "To review")
  *   returned  returned (by the Project Leader or rejected by Finance/Admin)
@@ -39,6 +43,9 @@ class ResearchAssistantService
 {
     public const TYPES = ['expense', 'payroll', 'purchase_request'];
     public const TABS = ['drafts', 'waiting', 'returned', 'approved', 'completed'];
+
+    /** Documents filter: files added with "Add document" (attached to the project). */
+    public const PROJECT_RECORD = 'project';
 
     private const TYPE_LABELS = [
         'expense' => 'Expense',
@@ -78,6 +85,20 @@ class ResearchAssistantService
         abort_unless($user->hasRoleOn($project, 'research-assistant'), 403, 'Only a Research Assistant of this project can open this page.');
     }
 
+    /**
+     * 403 unless the user is a Research Assistant or the Project Leader of
+     * this project: the Project Leader reads the purchase requests, payroll
+     * and expenses (with their routing) without changing them.
+     */
+    public function requireReader(Project $project, User $user): void
+    {
+        abort_unless(
+            $user->hasRoleOn($project, ['research-assistant', 'project-leader']),
+            403,
+            'Only the Research Assistants and the Project Leader of this project can open this page.'
+        );
+    }
+
     // ---------------------------------------------------------------- counts
 
     /** Size of one tab (all types, or one). */
@@ -85,11 +106,11 @@ class ResearchAssistantService
     {
         $types = $type ? [$type] : self::TYPES;
 
-        return array_sum(array_map(fn ($t) => $this->query($project, $user, $t, $tab)->count(), $types));
+        return array_sum(array_map(fn ($t) => $this->query($project, $t, $tab)->count(), $types));
     }
 
     /**
-     * Sidebar badge: "Tracking" = the user's purchase requests and payroll in
+     * Sidebar badge: "Tracking" = the project's purchase requests and payroll in
      * routing, and older expenses waiting for their check (the "waiting" tab).
      */
     public function badges(Project $project, User $user): array
@@ -109,7 +130,7 @@ class ResearchAssistantService
         }
 
         $items = collect($types)
-            ->flatMap(fn ($t) => $this->query($project, $user, $t, $tab)->get()->map(fn ($record) => $this->item($t, $record, $user)))
+            ->flatMap(fn ($t) => $this->query($project, $t, $tab)->get()->map(fn ($record) => $this->item($t, $record, $user)))
             ->sortByDesc(fn ($item) => [$item['updated_at'] ?? '', $item['key']])
             ->values()
             ->all();
@@ -132,7 +153,7 @@ class ResearchAssistantService
         $leaders = $project->usersWithRole('project-leader')->orderBy('name')->pluck('name');
 
         $latest = collect(self::TYPES)
-            ->flatMap(fn ($t) => $this->mine($project, $user, $t)->orderByDesc('updated_at')->orderByDesc('id')->limit(8)->get()
+            ->flatMap(fn ($t) => $this->records($project, $t)->orderByDesc('updated_at')->orderByDesc('id')->limit(8)->get()
                 ->map(fn ($record) => $this->item($t, $record, $user)))
             ->sortByDesc(fn ($item) => [$item['updated_at'] ?? '', $item['key']])
             ->take(8)
@@ -159,7 +180,9 @@ class ResearchAssistantService
 
     /**
      * Documents of the project's expenses, payroll batches and purchase
-     * requests (newest first), with the record each belongs to.
+     * requests, and the files the team added with "Add document" (newest
+     * first), with the record each belongs to, who uploaded it (name and
+     * role on the project) and whether this user may delete it.
      *
      * @param  array{document_type?: string|null, record?: string|null}  $filters
      */
@@ -170,21 +193,29 @@ class ResearchAssistantService
             'payroll' => PayrollBatch::class,
             'purchase_request' => PurchaseRequest::class,
         ];
-        $wanted = ! empty($filters['record']) ? [$filters['record'] => $classes[$filters['record']]] : $classes;
+        $record = $filters['record'] ?? null;
+        $wanted = $record && $record !== self::PROJECT_RECORD ? [$record => $classes[$record]] : ($record ? [] : $classes);
         // Payroll documents show personnel pay: only for those who may see it.
         if (! $user->canSeePersonnelPay($project)) {
             unset($wanted['payroll']);
         }
-        if ($wanted === []) {
+        // Files added with "Add document" (attached to the project itself, Document::SHARED_TYPES).
+        $shared = ! $record || $record === self::PROJECT_RECORD;
+        if ($wanted === [] && ! $shared) {
             return ['documents' => []];
         }
 
         $documents = Document::query()
             ->with(['uploader', 'documentable'])
-            ->where(function (Builder $q) use ($wanted, $project) {
+            ->where(function (Builder $q) use ($wanted, $project, $shared) {
                 foreach ($wanted as $class) {
                     $ids = $class::query()->where('project_id', $project->id)->pluck('id');
                     $q->orWhere(fn (Builder $one) => $one->where('documentable_type', (new $class())->getMorphClass())->whereIn('documentable_id', $ids));
+                }
+                if ($shared) {
+                    $q->orWhere(fn (Builder $one) => $one->where('documentable_type', $project->getMorphClass())
+                        ->where('documentable_id', $project->id)
+                        ->whereIn('document_type', Document::SHARED_TYPES));
                 }
             })
             ->when($filters['document_type'] ?? null, fn ($q, $type) => $q->where('document_type', $type))
@@ -193,23 +224,99 @@ class ResearchAssistantService
             ->get();
 
         $typeOf = array_flip(array_map(fn ($class) => (new $class())->getMorphClass(), $classes));
+        $roles = $this->memberRoles($project);
 
         return [
-            'documents' => $documents->map(function (Document $document) use ($typeOf) {
+            'documents' => $documents->map(function (Document $document) use ($typeOf, $roles, $user) {
                 $type = $typeOf[$document->documentable_type] ?? null;
-                $record = $document->documentable;
+                $owner = $document->documentable;
+                $row = \App\Http\Controllers\DocumentController::row($document);
+                if ($row['uploaded_by']) {
+                    $row['uploaded_by']['role'] = $roles[(int) $row['uploaded_by']['id']] ?? null;
+                }
+                $rules = $owner instanceof \App\Models\Contracts\HasDocuments ? $owner->documentRules() : null;
 
-                return \App\Http\Controllers\DocumentController::row($document) + [
-                    'record' => $type && $record ? [
+                return $row + [
+                    'record' => $type && $owner ? [
                         'type' => $type,
-                        'id' => $record->id,
+                        'id' => $owner->id,
                         'type_label' => self::TYPE_LABELS[$type],
-                        'reference' => $this->reference($type, $record),
-                        'title' => $this->title($type, $record),
+                        'reference' => $this->reference($type, $owner),
+                        'title' => $this->title($type, $owner),
                     ] : null,
+                    // Shared with the team through "Add document" (not tied to a record).
+                    'shared' => $owner instanceof Project,
+                    // Only the person who uploaded it, while its record allows it.
+                    'can_delete' => (int) $document->uploaded_by === (int) $user->id && ! ($rules['locked'] ?? false),
                 ];
             })->values()->all(),
         ];
+    }
+
+    /**
+     * The Project Leader's Overview: the latest things the project's Research
+     * Assistants did (purchase requests and payroll added, checks entered,
+     * documents uploaded), newest first, each with a link to the record.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function activity(Project $project, int $limit = 5): array
+    {
+        $assistants = $project->usersWithRole('research-assistant')->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+        if ($assistants === []) {
+            return [];
+        }
+        $names = User::query()->whereIn('id', $assistants)->pluck('name', 'id');
+        $entry = fn (string $key, $at, $userId, string $text, string $link) => [
+            'key' => $key,
+            'at' => $at?->toIso8601String(),
+            'actor' => $names[(int) $userId] ?? null,
+            'text' => $text,
+            'link' => $link,
+        ];
+
+        $requests = PurchaseRequest::query()->where('project_id', $project->id)->whereIn('requested_by', $assistants)
+            ->latest('created_at')->latest('id')->limit($limit)->get()
+            ->map(fn (PurchaseRequest $r) => $entry('pr-' . $r->id, $r->created_at, $r->requested_by,
+                'Added purchase request ' . $r->reference() . ' "' . $r->description . '" (₱' . number_format((float) $r->estimated_amount, 2) . ')',
+                \App\Support\RecordLinks::record($r)));
+
+        $batches = PayrollBatch::query()->where('project_id', $project->id)->whereIn('prepared_by', $assistants)
+            ->latest('created_at')->latest('id')->limit($limit)->get()
+            ->map(fn (PayrollBatch $b) => $entry('payroll-' . $b->id, $b->created_at, $b->prepared_by,
+                'Added payroll ' . $b->reference() . ' for ' . $b->monthLabel(),
+                \App\Support\RecordLinks::record($b)));
+
+        $checks = collect([PurchaseRequest::class, PayrollBatch::class])->flatMap(fn ($class) => $class::query()
+            ->where('project_id', $project->id)->whereIn('issued_by', $assistants)->whereNotNull('check_no')
+            ->latest('issued_at')->latest('id')->limit($limit)->get()
+            ->map(fn ($r) => $entry('check-' . class_basename($r) . '-' . $r->id, $r->issued_at, $r->issued_by,
+                'Added disbursement: check ' . $r->check_no . ' for ' . $r->reference(),
+                \App\Support\RecordLinks::disbursements((int) $project->id))));
+
+        $documents = Document::query()->where('documentable_type', $project->getMorphClass())->where('documentable_id', $project->id)
+            ->whereIn('document_type', Document::SHARED_TYPES)->whereIn('uploaded_by', $assistants)
+            ->latest('uploaded_at')->latest('id')->limit($limit)->get()
+            ->map(fn (Document $d) => $entry('doc-' . $d->id, $d->uploaded_at, $d->uploaded_by,
+                'Uploaded document ' . $d->file_name,
+                \App\Support\RecordLinks::document((int) $project->id, (int) $d->id)));
+
+        return collect()->concat($requests)->concat($batches)->concat($checks)->concat($documents)
+            ->sortByDesc(fn (array $row) => [$row['at'] ?? '', $row['key']])
+            ->take($limit)
+            ->values()
+            ->all();
+    }
+
+    /** user id => "Research Assistant", "Project Leader", … on this project. */
+    private function memberRoles(Project $project): array
+    {
+        $labels = ProgramUserService::ROLE_LABELS;
+
+        return \App\Models\ProjectUser::query()->where('project_id', $project->id)->with('role')->orderBy('id')->get()
+            ->groupBy('user_id')
+            ->map(fn ($rows) => $labels[$rows->first()->role?->slug] ?? $rows->first()->role?->name)
+            ->all();
     }
 
     // ---------------------------------------------------------------- queries
@@ -223,20 +330,15 @@ class ResearchAssistantService
         ][$type];
     }
 
-    private function mine(Project $project, User $user, string $type): Builder
+    /** Every record of the type on the project, whoever prepared it. */
+    private function records(Project $project, string $type): Builder
     {
-        $query = $this->model($type)::query()->where('project_id', $project->id);
-
-        return match ($type) {
-            'expense' => $query->where('recorded_by', $user->id),
-            'purchase_request' => $query->where('requested_by', $user->id),
-            'payroll' => $query->where(fn ($q) => $q->where('prepared_by', $user->id)->orWhere('submitted_by', $user->id)),
-        };
+        return $this->model($type)::query()->where('project_id', $project->id);
     }
 
-    private function query(Project $project, User $user, string $type, string $tab): Builder
+    private function query(Project $project, string $type, string $tab): Builder
     {
-        $query = $this->mine($project, $user, $type);
+        $query = $this->records($project, $type);
 
         // 'all': every stage (the Expenses and Purchase requests pages).
         return $tab === 'all' ? $query : $query->whereIn('workflow_status', self::STAGES[$tab][$type]);
@@ -274,6 +376,8 @@ class ResearchAssistantService
             'payroll' => $this->payrollItem($record, $user, $documents),
             'purchase_request' => $this->purchaseRequestItem($record, $user, $documents),
         };
+        // "Prepared by" on every row: the person who encoded it.
+        $item['prepared_by'] = empty($item['submitted_by']['id']) ? null : $item['submitted_by'];
 
         if (! $full) {
             unset($item['fields'], $item['edit']);
@@ -335,8 +439,9 @@ class ResearchAssistantService
         $batch->loadMissing(['rows', 'verifiedBy', 'plReviewedBy']);
         $rows = $batch->rows;
         $people = $rows->count() . ' ' . ($rows->count() === 1 ? 'person' : 'people');
-        $mine = in_array((int) $user->id, [(int) $batch->prepared_by, (int) $batch->submitted_by], true);
-        $routing = $this->routing($batch, $user, $mine);
+        // Only the Research Assistant who prepared it changes it.
+        $mine = $this->isAssistant($batch, $user) && $batch->madeBy($user);
+        $routing = $this->routing($batch, $mine);
 
         return [
             'details' => $people . ' · gross ₱' . number_format((float) $rows->sum('gross_pay'), 2),
@@ -353,7 +458,7 @@ class ResearchAssistantService
                 'verified' => 'Verified (counted in spent)',
                 default => null,
             },
-            'submitted_by' => ['id' => $batch->submitted_by ?? $batch->prepared_by, 'name' => optional(User::find($batch->submitted_by ?? $batch->prepared_by))->name],
+            'submitted_by' => ['id' => $batch->makerId(), 'name' => optional(User::find($batch->makerId()))->name],
             'fields' => [
                 ['label' => 'Pay period', 'value' => $batch->monthLabel()],
                 ['label' => 'People', 'value' => (string) $rows->count()],
@@ -373,14 +478,15 @@ class ResearchAssistantService
     private function purchaseRequestItem(PurchaseRequest $request, User $user, Collection $documents): array
     {
         $request->loadMissing(['libCategory', 'requestedBy', 'plReviewedBy', 'expenses', 'items.libCategory']);
-        $mine = (int) $request->requested_by === (int) $user->id;
+        // Only the Research Assistant who made it changes it.
+        $mine = $this->isAssistant($request, $user) && $request->madeBy($user);
         $editable = in_array($request->workflow_status, ['draft', 'returned'], true);
         $supporting = $documents->whereIn('document_type', ['quotation', 'invoice'])->count();
         $items = PurchaseRequestItems::rows($request);
         $count = count($items);
         $lineSummary = PurchaseRequestItems::lineSummary($request);
         $linked = $request->expenses->map(fn ($expense) => ($expense->reference_no ?: 'EXP-' . $expense->id) . ' · ' . $expense->description)->implode('; ');
-        $routing = $this->routing($request, $user, $mine);
+        $routing = $this->routing($request, $mine);
 
         return [
             'details' => trim(implode(' · ', array_filter([$lineSummary, $count . ' ' . ($count === 1 ? 'item' : 'items')]))),
@@ -439,26 +545,33 @@ class ResearchAssistantService
      *   can_issue_check   enter the check (at the Cashier)
      *   can_back_to_draft an office sent it back (in routing, remarks)
      *   can_undo_step     take back the last office recorded (not the first)
-     *   can_cancel        the maker only, draft or in routing, reason
+     *   can_cancel        draft or in routing, reason
+     * Each one is the maker's only ($mine: the Research Assistant who made it).
      * The server checks every rule again; these only decide the buttons.
      */
-    private function routing($record, User $user, bool $mine): array
+    private function routing($record, bool $mine): array
     {
         $summary = app(DisbursementRoutingService::class)->summary($record);
         $status = $record->workflow_status;
-        $assistant = $record->project && $user->hasRoleOn($record->project, 'research-assistant');
         $atCashier = $record->current_office === \App\Models\RoutingStep::CASHIER;
         // Starting the routing is new spending: not once the project is closing.
         $open = $status === 'routing' || ($record->project && ! in_array($record->project->lifecycleStatus(), \App\Models\Project::NO_SPENDING_STATUSES, true));
 
+        // Steps, the check, sending back and cancelling: the maker only.
         return [
             'routing' => $summary,
-            'can_route' => $assistant && $open && in_array($status, ['draft', 'routing'], true) && $summary['next_office'] !== null && ! $atCashier,
-            'can_issue_check' => $assistant && $status === 'routing' && $atCashier,
-            'can_back_to_draft' => $assistant && $status === 'routing',
-            'can_undo_step' => $assistant && $status === 'routing' && count($summary['steps']) > 1,
-            'can_cancel' => $mine && $assistant && in_array($status, ['draft', 'routing'], true),
+            'can_route' => $mine && $open && in_array($status, ['draft', 'routing'], true) && $summary['next_office'] !== null && ! $atCashier,
+            'can_issue_check' => $mine && $status === 'routing' && $atCashier,
+            'can_back_to_draft' => $mine && $status === 'routing',
+            'can_undo_step' => $mine && $status === 'routing' && count($summary['steps']) > 1,
+            'can_cancel' => $mine && in_array($status, ['draft', 'routing'], true),
         ];
+    }
+
+    /** The user is a Research Assistant of the record's project. */
+    private function isAssistant($record, User $user): bool
+    {
+        return $record->project !== null && $user->hasRoleOn($record->project, 'research-assistant');
     }
 
     /** "At the Budget Office since Nov 3, 2026. Record when Accounting receives it." */

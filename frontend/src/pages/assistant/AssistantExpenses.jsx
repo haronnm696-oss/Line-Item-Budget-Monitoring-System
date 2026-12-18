@@ -25,7 +25,7 @@ const PER_PAGE = 8;
 /**
  * Expenses and receipts (Research Assistant). Expenses are no longer
  * recorded by hand: each one comes from a check (purchase request or
- * payroll). Listed: the expenses they recorded earlier, with their next
+ * payroll). Listed: every expense of the project, with who prepared it and its next
  * step ("Enter check" on one submitted or approved before routing; archived
  * ones are not counted), and the project's verified expenses still missing a
  * receipt. ?open= shows an expense's side panel.
@@ -78,9 +78,8 @@ export default function AssistantExpenses() {
           <section className="program-card ra-expenses-card">
             <div className="program-card-head">
               <div>
+                {/* Every expense of the project (my-submissions); each row says who prepared it. */}
                 <div className="program-card-title">Project expenses</div>
-                {/* The list holds the expenses this user recorded on the project (my-submissions). */}
-                <div className="program-card-sub">Recorded by you</div>
               </div>
               <div className="program-field ra-inline-field">
                 <label htmlFor="ra-expenses-status">Status</label>
@@ -94,11 +93,11 @@ export default function AssistantExpenses() {
                 {list.error?.message} <button type="button" className="program-btn sm" onClick={list.retry}>Try again</button>
               </div>
             )}
-            {(list.status === 'loading' || list.status === 'idle') && <p className="ld-muted" aria-busy="true">Loading your expenses…</p>}
+            {(list.status === 'loading' || list.status === 'idle') && <p className="ld-muted" aria-busy="true">Loading expenses…</p>}
             {list.status === 'ready' && items.length === 0 && (
-              <p className="ld-empty">{status === 'all' ? 'You have no expense recorded before document routing.' : 'No expense in this status.'}</p>
+              <p className="ld-empty">{status === 'all' ? 'No expense on this project yet.' : 'No expense in this status.'}</p>
             )}
-            {items.length > 0 && <SubmissionTable items={shown} caption="Project expenses recorded by you" onOpen={(item) => update({ open: item.key, expense: '' })} busyKey={actions.busyKey} />}
+            {items.length > 0 && <SubmissionTable items={shown} caption="Project expenses" onOpen={(item) => update({ open: item.key, expense: '' })} busyKey={actions.busyKey} />}
             {items.length > 0 && <Pagination page={currentPage} total={items.length} perPage={PER_PAGE} noun="expenses" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />}
           </section>
 

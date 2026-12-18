@@ -58,9 +58,11 @@ export const ROUTE_ROLES = {
   '/my-requests': ['PL'],
   '/reports': ['PL', 'FIN', 'RES'],
   '/expenses': ['RA'],
-  '/payroll': ['RA', 'FIN'],
-  '/purchase-requests': ['RA', 'FIN'],
-  '/documents': ['RA'],
+  // The Project Leader reads the Research Assistant's payroll and purchase
+  // requests on the same pages, and adds documents.
+  '/payroll': ['RA', 'PL', 'FIN'],
+  '/purchase-requests': ['RA', 'PL', 'FIN'],
+  '/documents': ['RA', 'PL'],
   '/tracking': ['RA'],
   // Old address of Tracking (redirects).
   '/my-submissions': ['RA'],

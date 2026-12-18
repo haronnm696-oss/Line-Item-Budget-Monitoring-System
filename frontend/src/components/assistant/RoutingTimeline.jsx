@@ -1,4 +1,4 @@
-import { formatDate } from '../../lib/datetime';
+import { formatDate, formatDateTime } from '../../lib/datetime';
 import { timelineRows } from '../../lib/routing';
 
 /**
@@ -28,7 +28,7 @@ export default function RoutingTimeline({ routing, heading = 'Routing' }) {
               {(row.date || row.recordedBy) && (
                 <div className="rt-meta">
                   {row.date && <span>{row.key === 'CHECK' ? 'Issued' : 'Received'} {formatDate(row.date)}</span>}
-                  {row.recordedBy && <span>Recorded by {row.recordedBy}</span>}
+                  {row.recordedBy && <span>Recorded by {row.recordedBy}{row.recordedAt ? ` on ${formatDateTime(row.recordedAt)}` : ''}</span>}
                 </div>
               )}
               {row.remarks && <p className="rt-remarks">“{row.remarks}”</p>}

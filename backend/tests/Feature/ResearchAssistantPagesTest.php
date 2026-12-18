@@ -92,10 +92,10 @@ class ResearchAssistantPagesTest extends TestCase
         $this->assertSame(['routing', 'OVCRED', 'BUDGET'], [$at['routing']['workflow_status'], $at['routing']['current_office'], $at['routing']['next_office']]);
         $this->assertSame([true, false, true, false, true, false], [$at['can_route'], $at['can_issue_check'], $at['can_back_to_draft'], $at['can_undo_step'], $at['can_cancel'], $at['can_submit']]);
 
-        // Another Research Assistant routes too, but only the maker cancels.
+        // Another Research Assistant sees it but only the maker routes or cancels.
         $other = $this->member('research-assistant');
         $theirs = $item($other);
-        $this->assertSame([true, false], [$theirs['can_route'], $theirs['can_cancel']]);
+        $this->assertSame([false, false], [$theirs['can_route'], $theirs['can_cancel']]);
 
         // At the Cashier: only the check is left.
         foreach (['BUDGET', 'ACCOUNTING', 'CASHIER'] as $office) {
@@ -118,7 +118,7 @@ class ResearchAssistantPagesTest extends TestCase
         $this->expenseIn('submitted');
         $this->purchaseRequestRouted();
         $this->purchaseRequestDraft(); // not tracked
-        // Someone else's records are not "yours".
+        // Another Research Assistant's record counts too: every one of them sees the whole project.
         $other = $this->member('research-assistant');
         $this->expenseIn('submitted', $other);
 
@@ -126,7 +126,7 @@ class ResearchAssistantPagesTest extends TestCase
         $badges = $this->getJson($this->url('assistant-badges'))->assertOk();
         $tracking = $this->getJson($this->url('my-submissions?tab=waiting'))->assertOk();
 
-        $this->assertSame(2, $badges->json('tracking'));
+        $this->assertSame(3, $badges->json('tracking'));
         $this->assertSame($overview->json('kpis.waiting'), $badges->json('tracking'));
         $this->assertSame($badges->json('tracking'), $tracking->json('counts.waiting'));
         $this->assertArrayNotHasKey('my_submissions', $badges->json());

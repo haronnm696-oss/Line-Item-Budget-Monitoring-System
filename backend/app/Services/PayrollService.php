@@ -185,6 +185,7 @@ class PayrollService
             throw ValidationException::withMessages(['period' => [$overlap]]);
         }
         if ($existingBatch) {
+            $this->requireMaker($existingBatch, $actor);
             $this->requireState($existingBatch, PayrollBatch::EDITABLE, 'changed');
         }
 
@@ -203,7 +204,7 @@ class PayrollService
             ]);
         }
 
-        return AuditLogger::transaction(function () use ($toCreate, $project, $from, $to, $lineItem, $actor) {
+        $created = AuditLogger::transaction(function () use ($toCreate, $project, $from, $to, $lineItem, $actor) {
             $oneMonth = $from->eq($to);
             $batch = PayrollBatch::query()->firstOrCreate(
                 ['project_id' => $project->id, 'pay_year' => $from->year, 'pay_month' => $from->month],
@@ -247,6 +248,43 @@ class PayrollService
                 return $payroll->fresh();
             });
         });
+
+        // A new payroll (not people added to one): the Project Leader is told.
+        $batch = $existingBatch ? null : PayrollBatch::find($created->first()?->payroll_batch_id);
+        if ($batch) {
+            $this->notifyCreated($batch, $actor);
+        }
+
+        return $created;
+    }
+
+    /** The Project Leader sees what the Research Assistant adds (link to the payroll itself). */
+    private function notifyCreated(PayrollBatch $batch, User $actor): void
+    {
+        $batch->loadMissing('project');
+        $gross = round((float) $batch->rows()->sum('gross_pay'), 2);
+        $people = $batch->rows()->count();
+
+        $this->notifyUsers($this->projectMembers((int) $batch->project_id, 'project-leader'), new \App\Notifications\WorkflowNotification([
+            'kind' => 'payroll',
+            'event' => 'created',
+            'title' => 'Payroll added',
+            'message' => "{$actor->name} prepared payroll {$batch->reference()} for {$batch->monthLabel()}: {$people} " . ($people === 1 ? 'person' : 'people') . ', ₱' . number_format($gross, 2) . '.',
+            'payroll_batch_id' => $batch->id,
+            'project_id' => $batch->project_id,
+            'project' => $batch->project?->title,
+            'actor' => $actor->name,
+            'reason' => null,
+            'link' => \App\Support\RecordLinks::record($batch),
+        ]), $actor);
+    }
+
+    /** Only the Research Assistant who prepared a batch changes it (every one of them sees it). */
+    private function requireMaker(PayrollBatch $batch, User $actor): void
+    {
+        if (! $batch->madeBy($actor)) {
+            abort(403, 'Only the Research Assistant who prepared this payroll can change it.');
+        }
     }
 
     /**
@@ -302,6 +340,7 @@ class PayrollService
                 'month' => ['There is no payroll for ' . self::monthLabel($year, $month) . ' to compute.'],
             ]);
         }
+        $this->requireMaker($batch, $actor);
         $this->requireState($batch, PayrollBatch::EDITABLE, 'computed');
 
         $payees = $this->payees($project, $batch->periodStart(), $batch->periodEnd());
@@ -340,6 +379,7 @@ class PayrollService
     public function update(Payroll $payroll, array $data, User $actor): Payroll
     {
         $this->requireRole($payroll->project, $actor, self::ENCODERS, 'Only a Research Assistant of this project can edit payroll.');
+        $this->requireMaker($payroll->batch, $actor);
         $this->requireState($payroll->batch, PayrollBatch::EDITABLE, 'edited');
 
         return AuditLogger::transaction(function () use ($payroll, $data, $actor) {

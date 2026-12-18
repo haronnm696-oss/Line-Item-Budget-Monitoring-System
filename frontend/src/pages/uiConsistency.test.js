@@ -71,6 +71,8 @@ const SUBMIT_WITHOUT_FORM = [
 // the Profile photo picker (saved as soon as a photo is chosen).
 const NO_SUBMIT = [
   'pages/AuditTrail.jsx',
+  // Only a choice (radio): the check is entered in IssueCheckDialog, which has its summary.
+  'components/disbursements/AddDisbursementDialog.jsx',
   'pages/Profile.jsx',
   'pages/Projects.jsx',
   'pages/Reports.jsx',

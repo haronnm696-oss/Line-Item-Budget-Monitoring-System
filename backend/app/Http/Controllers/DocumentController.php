@@ -15,6 +15,7 @@ use App\Services\AuditLogger;
 use App\Services\DocumentStorage;
 use App\Services\ExpenseWorkflowService;
 use App\Services\PersonnelService;
+use App\Services\SharedDocumentService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -47,6 +48,28 @@ class DocumentController extends Controller
     public function storeForPurchaseRequest(Request $request, PurchaseRequest $purchaseRequest) { return $this->store($request, $purchaseRequest); }
     public function indexForApproval(ApprovalRequest $approval) { return $this->index($approval); }
     public function storeForApproval(Request $request, ApprovalRequest $approval) { return $this->store($request, $approval); }
+
+    /**
+     * POST /api/projects/{project}/documents (file, document_type) — "Add
+     * document": a file shared by the Research Assistants and the Project
+     * Leader, attached to the project (SharedDocumentService).
+     */
+    public function storeForProject(Request $request, Project $project, SharedDocumentService $shared)
+    {
+        // Who may upload is checked before the file.
+        $shared->requireUploader($project, $request->user());
+        $data = $request->validate([
+            'file' => self::fileRules(),
+            'document_type' => ['required', Rule::in(Document::SHARED_TYPES)],
+        ], self::fileMessages() + [
+            'document_type.required' => 'Choose the document type.',
+            'document_type.in' => 'Choose the document type.',
+        ]);
+
+        $document = $shared->upload($project, $data['file'], $data['document_type'], $request->user());
+
+        return response()->json(['message' => 'Document uploaded.', 'document' => self::row($document->load('uploader'))], 201);
+    }
 
     private function index(HasDocuments $record)
     {

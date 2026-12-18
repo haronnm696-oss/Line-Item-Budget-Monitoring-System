@@ -86,9 +86,12 @@ export function hasPeople(row) {
   return row?.kind === 'payroll' && Array.isArray(row?.people) && row.people.length > 1;
 }
 
-/** Where a payroll row's batch opens (its month on the Payroll page), or null. */
+/**
+ * Where a payroll row's batch opens (its month on the Payroll page), or
+ * null. The Project Leader reads the Research Assistant's Payroll page too.
+ */
 export function batchLink(row, role, projectId) {
-  if (row?.kind !== 'payroll' || !row.payroll_batch_id || !['RA', 'FIN'].includes(role)) return null;
+  if (row?.kind !== 'payroll' || !row.payroll_batch_id || !['RA', 'PL', 'FIN'].includes(role)) return null;
   const params = new URLSearchParams();
   if (projectId) params.set('project', String(projectId));
   params.set('open', `payroll-${row.payroll_batch_id}`);

@@ -8,14 +8,15 @@ const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'u
 const page = source('pages/assistant/Documents.jsx');
 const css = source('styles/global.css');
 
-test('Documents rows: a real table with DOCUMENT / TYPE / RECORD / DATE UPLOADED / ACTIONS headers', () => {
+test('Documents rows: a real table with DOCUMENT / TYPE / RECORD / UPLOADED BY / DATE UPLOADED / ACTIONS headers', () => {
   assert.match(page, /<table className="program-table ld-table ra-table ra-doc-table">/);
   assert.match(page, /<th scope="col" className="ra-doc-name-head">Document<\/th>/);
   assert.match(page, /<th scope="col" className="ra-doc-type-head">Type<\/th>/);
   assert.match(page, /<th scope="col" className="ra-doc-record-head">Record<\/th>/);
+  assert.match(page, /<th scope="col" className="ra-doc-by-head">Uploaded by<\/th>/);
   assert.match(page, /<th scope="col" className="ra-doc-date-head num">Date uploaded<\/th>/);
   assert.match(page, /<th scope="col" className="ra-doc-actions-head">Actions<\/th>/);
-  for (const label of ['Document', 'Type', 'Record', 'Date uploaded', 'Actions']) {
+  for (const label of ['Document', 'Type', 'Record', 'Uploaded by', 'Date uploaded', 'Actions']) {
     assert.match(page, new RegExp(`data-label="${label}"`), label);
   }
   // The shared .ld-doc list (five other views use it) is gone from this page.
@@ -29,10 +30,11 @@ test('Documents columns: fixed widths so rows align; name/meta and record trunca
   assert.match(css, /\.ra-doc-table\{table-layout:fixed\}/);
   assert.match(css, /\.ra-doc-table th\.ra-doc-name-head\{width:160px\}/);
   assert.match(css, /\.ra-doc-table th\.ra-doc-type-head\{width:88px\}/);
+  assert.match(css, /\.ra-doc-table th\.ra-doc-by-head\{width:150px\}/);
   assert.match(css, /\.ra-doc-table th\.ra-doc-date-head\{width:112px\}/);
-  assert.match(css, /\.ra-doc-table th\.ra-doc-actions-head\{width:182px;text-align:right\}/);
+  assert.match(css, /\.ra-doc-table th\.ra-doc-actions-head\{width:250px;text-align:right\}/);
   // The doc table has its own floor and the list gets the wider column of the layout.
-  assert.match(css, /\.ra-table-scroll \.ra-doc-table\{min-width:620px\}/);
+  assert.match(css, /\.ra-table-scroll \.ra-doc-table\{min-width:760px\}/);
   assert.match(css, /\.ra-table-scroll \.ra-doc-table\{min-width:0\}/);
   assert.match(css, /@media \(min-width:901px\)\{\.ra-docs-layout\{grid-template-columns:minmax\(0,1fr\) 340px\}\}/);
   assert.match(css, /\.ra-doc-table \.ld-doc-main span\{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\}/);
@@ -46,7 +48,8 @@ test('Documents columns: fixed widths so rows align; name/meta and record trunca
 
 test('Documents: client-side pagination, 8 a page, ?page= in the URL, filters back to page 1', () => {
   assert.match(page, /const DOCUMENTS_PER_PAGE = 8;/);
-  assert.match(page, /const page = Math\.max\(1, Number\(get\('page'\)\) \|\| 1\);/);
+  // Without ?page=, the page of the document a notification names (?doc=), else 1.
+  assert.match(page, /const page = Math\.max\(1, Number\(get\('page'\)\) \|\| focusPage\);/);
   assert.match(page, /const last = Math\.max\(1, Math\.ceil\(documents\.length \/ DOCUMENTS_PER_PAGE\)\);/);
   assert.match(page, /const currentPage = Math\.min\(page, last\);/);
   assert.match(page, /pageSlice\(documents, currentPage, DOCUMENTS_PER_PAGE\)/);
@@ -57,9 +60,10 @@ test('Documents: client-side pagination, 8 a page, ?page= in the URL, filters ba
   assert.match(page, /update\(\{ type: '', record: '', page: '' \}\)/);
 });
 
-test('Documents cells: name + size/uploader main, type, record link + title, date, Preview/Hide and Download', () => {
+test('Documents cells: name + size, type, record link + title, uploader (name and role), date, Preview/Hide and Download', () => {
   assert.match(page, /<b title=\{doc\.file_name\}>\{doc\.file_name\}<\/b>/);
-  assert.match(page, /\{sizeLabel\(doc\.size\)\}\{doc\.uploaded_by \? ` · \$\{doc\.uploaded_by\.name\}` : ''\}/);
+  assert.match(page, /<span>\{sizeLabel\(doc\.size\)\}<\/span>/);
+  assert.match(page, /<td data-label="Uploaded by" className="ra-doc-by-cell">.*\{uploaderText\(doc\)\}/);
   assert.match(page, /\{TYPE_LABEL\[doc\.document_type\] \?\? doc\.document_type\}/);
   assert.match(page, /<Link to=\{recordLink\(doc\.record\)\}>\{doc\.record\.reference\}<\/Link>/);
   assert.match(page, /title=\{`\$\{doc\.record\.reference\} · \$\{doc\.record\.title\}`\}/);

@@ -112,6 +112,16 @@ class PurchaseRequest extends Model implements HasDocuments
         return $this->belongsTo(User::class, 'requested_by');
     }
 
+    /**
+     * The Research Assistant who made it: only they edit, cancel or route it
+     * (every Research Assistant of the project sees it). An older request
+     * with no maker recorded is open to any of them.
+     */
+    public function madeBy(User $user): bool
+    {
+        return $this->requested_by === null || (int) $this->requested_by === (int) $user->id;
+    }
+
     public function plReviewedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'pl_reviewed_by');

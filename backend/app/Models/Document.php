@@ -14,6 +14,14 @@ class Document extends Model
 
     public const TYPES = ['receipt', 'invoice', 'quotation', 'payroll_file', 'other'];
 
+    /**
+     * Types of a file the Research Assistant or Project Leader adds with "Add
+     * document" (attached to the project, not to a record). None of them is
+     * a Program Leader project document type (Project::DOCUMENT_TYPES), so
+     * the two lists never mix.
+     */
+    public const SHARED_TYPES = ['receipt', 'invoice', 'quotation', 'report', 'letter', 'supporting'];
+
     protected $fillable = [
         'documentable_type', 'documentable_id', 'uploaded_by', 'document_type',
         'file_name', 'file_path', 'disk', 'size', 'mime', 'uploaded_at', 'file_missing_at',

@@ -18,6 +18,7 @@ import { peso } from '../../components/money';
 import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 import { formatDate } from '../../lib/datetime';
+import { preparedByText } from '../../lib/sharedRecords';
 
 const RECENT_LIMIT = 5;
 
@@ -71,14 +72,13 @@ export default function ResearchAssistantDashboard() {
               <section className="program-card">
                 <div className="program-card-head">
                   <div>
+                    {/* The newest records of the project (assistant-overview); each row says who prepared it. */}
                     <div className="program-card-title">Latest project records</div>
-                    {/* The newest records this user encoded on the project (assistant-overview). */}
-                    <div className="program-card-sub">Encoded by you</div>
                   </div>
                   <Link className="program-card-link" to={`/tracking${q}`}>Tracking</Link>
                 </div>
                 {data.submissions.length === 0 ? (
-                  <p className="ld-empty">You have not encoded anything yet. <Link to={`/purchase-requests${q}`}>Prepare a purchase request</Link> to start.</p>
+                  <p className="ld-empty">Nothing has been encoded on this project yet. <Link to={`/purchase-requests${q}`}>Prepare a purchase request</Link> to start.</p>
                 ) : (
                   <RecentList items={data.submissions.slice(0, RECENT_LIMIT)} onOpen={(item) => update({ open: item.key })} />
                 )}
@@ -119,12 +119,12 @@ function TrackingKpi({ value, to }) {
 /** The newest submissions (the server sends them newest first). */
 function RecentList({ items, onOpen }) {
   return (
-    <ul className="ra-recent" aria-label="Latest project records encoded by you">
+    <ul className="ra-recent" aria-label="Latest project records">
       {items.map((item) => (
         <li key={item.key} className="ra-recent-row">
           <div className="ra-recent-main">
             <button type="button" className="ld-link ra-recent-title" onClick={() => onOpen(item)}>{item.title || item.reference}</button>
-            <div className="ra-recent-meta">{item.line_item || item.type_label}</div>
+            <div className="ra-recent-meta">{item.line_item || item.type_label} · Prepared by {preparedByText(item)}</div>
           </div>
           <StagePill status={item.workflow_status} type={['purchase_request', 'expense'].includes(item.type) ? item.type : null} fulfilment={item.fulfilment} />
           <span className="ra-recent-date">{formatDate(item.updated_at ?? item.submitted_at)}</span>

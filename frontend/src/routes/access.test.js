@@ -30,7 +30,7 @@ test('every guarded route is in the table (no route open to nobody)', () => {
 test("a role cannot open another role's pages", () => {
   const denied = {
     PRG: ['/dashboard/project-leader', '/expenses', '/payroll', '/reports', '/verification', '/projects', '/audit'],
-    PL: ['/program-dashboard', '/program-users', '/expenses', '/payroll', '/verification', '/verification-queue', '/purchase-requests', '/dashboard/finance'],
+    PL: ['/program-dashboard', '/program-users', '/expenses', '/verification', '/verification-queue', '/dashboard/finance', '/tracking'],
     RA: ['/program-approvals', '/reports', '/audit', '/projects', '/budget', '/submissions', '/verification', '/verification-queue', '/transaction-history', '/dashboard/researcher'],
     FIN: ['/program-audit', '/submissions', '/my-requests', '/documents', '/budget', '/dashboard/project-leader', '/tracking'],
     RES: ['/program-reports', '/expenses', '/payroll', '/audit', '/submissions', '/verification', '/verification-queue', '/transaction-history', '/my-submissions', '/tracking', '/purchase-requests', '/documents'],
@@ -65,6 +65,18 @@ test('the List of disbursements and Tracking replace the review queues in the si
   }
   // The Program Leader sees disbursements on the project page, not in the menu.
   assert.equal(canOpen('PRG', '/disbursements'), false);
+});
+
+test("the Project Leader reads the Research Assistant's Purchase requests, Payroll and Documents (same pages)", () => {
+  const menu = ROLE_NAV.PL.flatMap((group) => group.items);
+  for (const [to, label] of [['/purchase-requests', 'Purchase requests'], ['/payroll', 'Payroll'], ['/documents', 'Documents']]) {
+    assert.equal(menu.find((item) => item.to === to)?.label, label, to);
+    assert.ok(canOpen('PL', `${to}?project=4`), to);
+  }
+  const ra = ROLE_NAV.RA.flatMap((group) => group.items).map((item) => item.to);
+  for (const to of ['/documents', '/payroll', '/purchase-requests', '/disbursements']) assert.ok(ra.includes(to), to);
+  // Finance stays read only on payroll and purchase requests, with no Documents page.
+  assert.equal(canOpen('FIN', '/documents'), false);
 });
 
 test('the bell leads to the List of disbursements or Tracking', () => {

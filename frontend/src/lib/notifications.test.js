@@ -89,6 +89,29 @@ test('a Project Leader opens the List of disbursements, on "In routing" when rou
   assert.equal(notificationTarget('FIN', LINK, { type: 'approval', id: 17 }, 4), '/disbursements?project=4');
 });
 
+test('a Project Leader opens what the Research Assistant added: the record itself, read only', () => {
+  // "Purchase request added" / "Routing completed": the record's panel on the shared page.
+  assert.equal(
+    notificationTarget('PL', '/purchase-requests?project=4&open=purchase_request-3', { type: 'purchase_request', id: 3 }, 4),
+    '/purchase-requests?project=4&open=purchase_request-3'
+  );
+  assert.equal(
+    notificationTarget('PL', '/payroll?project=4&month=2026-11&open=payroll-9', { type: 'payroll', id: 9 }, 4),
+    '/payroll?project=4&month=2026-11&open=payroll-9'
+  );
+  // "Disbursement added" (a check) stays on the List of disbursements.
+  assert.equal(
+    notificationTarget('PL', '/disbursements?project=4', { type: 'purchase_request', id: 3 }, 4),
+    '/disbursements?project=4'
+  );
+});
+
+test('a document either side uploaded opens on Documents with it selected', () => {
+  for (const role of ['PL', 'RA']) {
+    assert.equal(notificationTarget(role, '/documents?project=4&doc=12', { type: 'document', id: 12 }, 4), '/documents?project=4&doc=12', role);
+  }
+});
+
 test('badge text is capped', () => {
   assert.equal(unreadBadge(0), '');
   assert.equal(unreadBadge(7), '7');

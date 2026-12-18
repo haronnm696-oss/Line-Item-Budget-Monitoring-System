@@ -36,6 +36,11 @@ export const ROLE_NAV = {
       items: [
         { to: '/disbursements', label: 'List of disbursements', icon: 'disbursements' },
         { to: '/my-requests', label: 'Project requests', icon: 'requests', badge: 'requests' },
+        // What the Research Assistant encodes, on the same pages, read only
+        // (the Project Leader adds documents only).
+        { to: '/purchase-requests', label: 'Purchase requests', icon: 'cart' },
+        { to: '/payroll', label: 'Payroll', icon: 'payroll' },
+        { to: '/documents', label: 'Documents', icon: 'documents' },
       ],
     },
     {
