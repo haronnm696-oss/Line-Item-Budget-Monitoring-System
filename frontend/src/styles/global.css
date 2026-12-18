@@ -1853,7 +1853,7 @@ select.signin-input:disabled{
   flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font-size:15px;font-weight:600;color:var(--pg2-ink);
 }
-.program-shell .program-topbar > :not(.program-topbar-title):not(.spacer):not(.ws-switch-static):not(:has(.ws-switch-btn)){flex-shrink:0}
+.program-shell .program-topbar > :not(.program-topbar-title):not(.spacer):not(:has(.ws-switch-btn)){flex-shrink:0}
 .program-topbar-date{
   display:inline-flex;align-items:center;gap:8px;white-space:nowrap;
   font-size:12.5px;color:var(--pg2-muted);padding:0 8px 0 4px;
@@ -3788,23 +3788,20 @@ button.pp-menu-item{
 .pu-menu-check{flex:0 0 14px;color:#6F1D2A;font-weight:700}
 /* Group headings inside an ActionMenu ({ heading }): "Your projects", "Past projects". */
 .pu-menu-heading{padding:8px 12px 4px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6B6060}
-/* Project switcher at the left of the top bar (components/WorkspaceSwitcher.jsx), where the greeting was:
-   a small "Project · you are <Role>" over "<CODE> · <Title>", cut with "…" (the whole of it on hover). */
-.ws-switch-btn,.ws-switch-static{
-  display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px;
-  border:1px solid var(--pg2-border,#E1D9CD);border-radius:11px;background:#fff;
+/* Project switcher at the left of the top bar (components/WorkspaceSwitcher.jsx), only with several projects:
+   a small button with the code alone ("RP-2026-101 ▾"); the H1 names the project, the menu has the whole titles. */
+.ws-switch-btn{
+  display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 10px 4px 12px;
+  border:1px solid var(--pg2-border,#E1D9CD);border-radius:11px;background:#fff;cursor:pointer;
   font:inherit;font-size:13px;color:#2B2023;white-space:nowrap;text-align:left;
-  min-width:0;max-width:min(520px, 100%);
+  min-width:0;max-width:min(240px, 100%);
 }
-/* The switcher is the one item of the bar that gives way (it shrinks and cuts its text with "…"). */
-.program-shell .program-topbar > .ws-switch-static,
+/* The switcher is the one item of the bar that gives way (it shrinks and cuts the code with "…"). */
 .program-shell .program-topbar > .pu-menu-wrap:has(.ws-switch-btn){display:flex;flex:0 1 auto;min-width:0}
-.ws-switch-btn{cursor:pointer}
 .ws-switch-btn:hover{background:#FAF7F2;border-color:#DCD3C4}
 .ws-switch-btn:focus-visible{outline:3px solid rgba(111,29,42,.4);outline-offset:2px}
-.ws-switch-text{display:flex;flex-direction:column;min-width:0;line-height:1.25}
-.ws-switch-eyebrow{font-size:11px;font-weight:550;color:#6B6060;overflow:hidden;text-overflow:ellipsis}
-.ws-switch-name{font-size:13.5px;font-weight:650;color:#2B2023;overflow:hidden;text-overflow:ellipsis}
+.ws-switch-code{font-size:13.5px;font-weight:650;color:#2B2023;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ws-switch-icon{display:none;flex:0 0 22px;width:22px;height:22px}
 .ws-switch-caret{flex:0 0 16px;width:16px;height:16px}
 /* The greeting is shown whole or not at all (RoleShell useFitsWhole). */
 .program-topbar-title.is-clipped{visibility:hidden}
@@ -3820,11 +3817,11 @@ button.pp-menu-item{
   .program-shell .program-topbar .program-topbar-date{display:none}
 }
 @media (max-width: 640px){
-  /* Mobile (390px): smaller text, still cut with "…"; tighter bar. */
-  .ws-switch-btn,.ws-switch-static{gap:4px;padding:3px 8px}
-  .ws-switch-eyebrow{font-size:10.5px}
-  .ws-switch-name{font-size:12.5px}
-  .ws-switch-caret{flex-basis:14px;width:14px;height:14px}
+  /* Mobile (390px): the same menu behind an icon-size button (its aria-label still names the project). */
+  .ws-switch-btn{justify-content:center;width:44px;min-width:44px;height:44px;padding:0}
+  .program-shell .program-topbar > .pu-menu-wrap:has(.ws-switch-btn){flex-shrink:0}
+  .ws-switch-icon{display:block}
+  .ws-switch-code,.ws-switch-caret{display:none}
   .program-shell .program-topbar{gap:6px}
   .program-shell .program-topbar,.program-shell .program-main{min-width:0}
   /* The account chip is the avatar alone (46px, menu still on tap): with Back shown the bar was 3-5px wider than 390. */

@@ -50,22 +50,25 @@ export function workspaceLabel(workspace) {
   return [workspace.code, workspace.role_label].filter(Boolean).join(' · ');
 }
 
-/** The switcher's small line: "Project · you are Project Leader" (the account role before a project is chosen). */
-export function switcherEyebrow(workspace, accountRoleLabel = null) {
-  const role = workspace?.role_label ?? accountRoleLabel;
-  return role ? `Project · you are ${role}` : 'Project';
-}
-
-/** The switcher's main line: "RP-2026-101 · Title" (CSS cuts it with "…"), or "Choose a project". */
-export function switcherName(workspace) {
+/**
+ * The switcher button's only text: the project code ("RP-2026-101"). The
+ * project header's H1 already names the project, so the title is not repeated
+ * in the top bar. No project chosen yet: "Choose a project".
+ */
+export function switcherCode(workspace) {
   if (!workspace) return 'Choose a project';
-  return [workspace.code, workspace.title].filter(Boolean).join(' · ');
+  return workspace.code || workspace.title || 'Project';
 }
 
-/** Hover text and accessible name: the whole "<CODE> · <Title>" and the role. */
-export function switcherTooltip(workspace) {
-  if (!workspace) return '';
-  return workspace.role_label ? `${switcherName(workspace)} (you are ${workspace.role_label})` : switcherName(workspace);
+/**
+ * The switcher button's accessible name and hover text:
+ * "Switch project, current: <Title> as <Role>". No project chosen yet:
+ * "Choose a project, working as <account role>".
+ */
+export function switcherLabel(workspace, accountRoleLabel = null) {
+  if (!workspace) return accountRoleLabel ? `Choose a project, working as ${accountRoleLabel}` : 'Choose a project';
+  const name = workspace.title || workspace.code || 'project';
+  return workspace.role_label ? `Switch project, current: ${name} as ${workspace.role_label}` : `Switch project, current: ${name}`;
 }
 
 /** Every role code the user may work in: the account role and each project role. */

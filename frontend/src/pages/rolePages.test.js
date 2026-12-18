@@ -60,29 +60,30 @@ test('project pages say "Project …", not "My …" (the URL /my-requests stays)
   }
 });
 
-test('the project switcher: "Project · you are <Role>" over "<CODE> · <Title>" (cut with …, whole on hover), one ActionMenu, headings, role pills', () => {
+test('the project switcher: a code-only button (title and role in its label) with several projects, nothing with one; one ActionMenu, headings, role pills', () => {
   const switcher = source('components/WorkspaceSwitcher.jsx');
-  // The same text for the menu button and the one-project chip.
-  assert.match(switcher, /<span className="ws-switch-eyebrow">\{switcherEyebrow\(workspace, roleLabel\)\}<\/span>\s*<b className="ws-switch-name">\{switcherName\(workspace\)\}<\/b>/);
-  assert.match(switcher, /<span className="ws-switch-static" title=\{switcherTooltip\(only\)\}>\s*<SwitcherText workspace=\{only\} \/>/);
-  assert.match(switcher, /buttonLabel=\{workspace \? switcherTooltip\(workspace\)/);
-  assert.match(switcher, /<SwitcherText workspace=\{workspace\} roleLabel=\{roleInfo\?\.label\} \/>/);
+  // The button shows the code alone (the H1 names the project); the label names title and role.
+  assert.match(switcher, /<b className="ws-switch-code">\{switcherCode\(workspace\)\}<\/b>/);
+  assert.match(switcher, /buttonLabel=\{switcherLabel\(workspace, roleInfo\?\.label\)\}/);
+  assert.doesNotMatch(switcher, /ws-switch-static|ws-switch-eyebrow|you are/);
   assert.match(switcher, /<ActionMenu/);
   assert.match(switcher, /heading: 'Your projects'/);
   assert.match(switcher, /heading: 'Past projects'/);
   // Each row: code (bold), title (ellipsis), role pill on the right (the system's pill).
   assert.match(switcher, /<b>\{workspace\.code\}<\/b> <span className="ws-option-title">\{workspace\.title\}<\/span>/);
   assert.match(switcher, /className=\{`pu-role \$\{workspace\.role_slug\}`\}/);
-  // Hidden with no workspaces (Program Leader); plain text with one.
+  // Hidden with no workspaces (Program Leader), and with one (working in it).
   assert.match(switcher, /if \(!workspaces\?\.length\) return null;/);
-  assert.match(switcher, /workspaces\.length === 1 && workspace/);
+  assert.match(switcher, /if \(workspaces\.length === 1 && workspace\) return null;/);
   // Nothing to add a project or change a role.
   assert.doesNotMatch(switcher, /Add project|Change role|api\/program|assignToProject|updateProgramUserRole/);
   const css = source('styles/global.css');
   assert.match(css, /\.ws-option-text\{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/);
-  // The switcher gives way: it shrinks and cuts "<CODE> · <Title>" with "…".
-  assert.match(css, /\.ws-switch-name\{[^}]*overflow:hidden;text-overflow:ellipsis\}/);
-  assert.match(css, /\.ws-switch-btn,\.ws-switch-static\{[^}]*min-width:0;max-width:min\(520px, 100%\);/);
+  // The switcher gives way: it shrinks and cuts the code with "…"; on phones it is icon-size.
+  assert.match(css, /\.ws-switch-code\{[^}]*overflow:hidden;text-overflow:ellipsis\}/);
+  assert.match(css, /\.ws-switch-btn\{[^}]*min-width:0;max-width:min\(240px, 100%\);/);
+  assert.match(css, /\.ws-switch-btn\{justify-content:center;width:44px;min-width:44px;height:44px;padding:0\}/);
+  assert.doesNotMatch(css, /ws-switch-(static|eyebrow|name|text)\b/);
   // The Program Leader's greeting is still shown whole or not at all.
   assert.match(css, /\.program-topbar-title\.is-clipped\{visibility:hidden\}/);
   assert.match(source('layouts/RoleShell.jsx'), /className=\{`program-topbar-title\$\{greetingFits \? '' : ' is-clipped'\}`\}/);
