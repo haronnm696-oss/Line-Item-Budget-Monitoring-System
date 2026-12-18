@@ -5,9 +5,9 @@ import { homeFor } from '../routes/access';
 import { withProject } from '../lib/projectChoice';
 import { useReleases } from '../lib/releasedFunds';
 import { useGreeting } from '../lib/useGreeting';
-import { RELEASES_TIP, breadcrumbItems, funderName, projectBadge, projectMetaLine, releaseCards } from '../lib/projectHeader';
+import { breadcrumbItems, projectBadge, projectMetaLine } from '../lib/projectHeader';
 import ProgramPill from './program/ProgramPill';
-import Tip from './Tip';
+import ProjectKpiRow from './ProjectKpiRow';
 
 /** "Good morning, Aminah!": small text above the header, on the Overview only. */
 function OverviewGreeting() {
@@ -17,47 +17,25 @@ function OverviewGreeting() {
 }
 
 /**
- * The funder's releases as one thin, full-width bar: three numbers side by
- * side (one compact box of three rows on a phone), with an ⓘ saying they
- * count only what was released, not the whole budget.
- */
-function ReleasesSummary({ releases, funder }) {
-  return (
-    <div className="ph-summary">
-      <dl className="ph-summary-list" aria-label="From the funder's releases">
-        {releaseCards(releases, funder).map((card) => (
-          <div key={card.key} className="ph-summary-item">
-            <dt className="ph-summary-label">{card.label}</dt>
-            <dd className="ph-summary-value">{card.value}</dd>
-          </div>
-        ))}
-      </dl>
-      <Tip icon label="About these numbers" text={RELEASES_TIP} />
-    </div>
-  );
-}
-
-/**
  * The one header on every page of a project, for every role (the panel:
  * the biggest title of a project page is the project's name, not the
  * page's). Breadcrumb "Projects › <code> › <page>", the project title as
  * the H1 with its status badge (Ongoing, Completed, Terminated, Archived…),
- * "<code> · Funded by <funder> · <start> – <end>", and a thin summary bar:
- * Released by <funder>, Used from releases (spent + pending), Available
- * from releases (GET /projects/:id/balancing -> releases; nothing new is
- * computed). The Overviews and the Program Leader's project page leave the
- * bar out (`summary={false}`): they show the releases as a KPI card
- * (components/ReleasesKpi.jsx) beside Total budget / Spent / Remaining, so
- * no number is shown twice. The page's own name is an H2 below it, with the
- * page actions. Rules and text: lib/projectHeader.js.
+ * "<code> · Funded by <funder> · <start> – <end>", and under it the one KPI
+ * row (ProjectKpiRow: Total budget, Total spent, Remaining balance,
+ * Available from releases, In routing), from GET /projects/:id/balancing ->
+ * kpis and releases; nothing new is computed. The page's own name is an H2
+ * below it, with the page actions. Rules and text: lib/projectHeader.js,
+ * lib/projectKpiRow.js.
  *
  * @param {object} props
  * @param {object} props.project        the project (list row or Program Leader payload)
  * @param {string} [props.page]         page name: the last breadcrumb item
- * @param {object|null} [props.releases] the page's useReleases().releases; left out, the header loads them
+ * @param {object} [props.funds]        the page's useReleases() result; left out, the header loads it
+ * @param {object} [props.kpiLinks]     pages the KPI cards open ({ budget, spent, remaining, routing }; the Overviews)
+ * @param {React.ReactNode} [props.kpiExtra] the Overview's own KPI cards: a second row in the same style
  * @param {string} [props.funder]       a fuller funder name than the project row's
  * @param {boolean} [props.greeting]    the Overview's greeting above the header
- * @param {boolean} [props.summary]     the releases summary bar (false on the Overviews)
  * @param {string} [props.leader]       the Project Leader, joined to the meta line (Program Leader project page)
  * @param {React.ReactNode} [props.details] lines behind "More details" (Funder ref., MOA, Duration…)
  * @param {string} [props.projectsTo]   "Projects" link (the Program Leader's project list)
@@ -67,10 +45,11 @@ function ReleasesSummary({ releases, funder }) {
 export default function ProjectHeader({
   project,
   page = null,
-  releases,
+  funds,
+  kpiLinks = null,
+  kpiExtra = null,
   funder = null,
   greeting = false,
-  summary = true,
   leader,
   details = null,
   projectsTo = null,
@@ -78,10 +57,9 @@ export default function ProjectHeader({
   children = null,
 }) {
   const { user } = useAuth();
-  // Pages that already load the releases pass them; the others load them here (one request either way).
-  // Without the summary bar nothing is loaded.
-  const own = useReleases(summary && releases === undefined ? project?.id ?? null : null);
-  const shown = releases === undefined ? own.releases : releases;
+  // Pages that already load GET /balancing pass it (funds); the others load it here (one request either way).
+  const own = useReleases(funds === undefined ? project?.id ?? null : null);
+  const shown = funds ?? own;
 
   if (!project) return greeting ? <OverviewGreeting /> : null;
 
@@ -90,7 +68,6 @@ export default function ProjectHeader({
   const overviewTo = role && role !== 'PRG' ? withProject(homeFor(role), project.id) : null;
   const crumbs = breadcrumbItems({ code: project.code, page, projectsTo, overviewTo });
   const badge = projectBadge(project);
-  const funderShown = String(funder ?? '').trim() || funderName(project);
 
   return (
     <div className="project-header">
@@ -127,7 +104,7 @@ export default function ProjectHeader({
         {actions && <div className="program-head-actions ph-actions">{actions}</div>}
       </div>
 
-      {summary && <ReleasesSummary releases={shown} funder={funderShown} />}
+      <ProjectKpiRow kpis={shown.kpis} releases={shown.releases} links={kpiLinks} extra={kpiExtra} />
     </div>
   );
 }

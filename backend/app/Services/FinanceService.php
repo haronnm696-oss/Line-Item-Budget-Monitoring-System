@@ -137,7 +137,7 @@ class FinanceService
         $project = $expense->project;
         $this->requireFinance($project, $actor);
         if (! $expense->awaitsLateReceipt()) {
-            throw ValidationException::withMessages(['expense' => ['Only a verified expense without a receipt can be asked for one.']]);
+            throw ValidationException::withMessages(['expense' => ['Only a paid expense without a receipt can be asked for one.']]);
         }
 
         $recipients = $this->activeUser($expense->recorded_by)
@@ -155,7 +155,7 @@ class FinanceService
             'kind' => 'expense',
             'event' => 'receipt_requested',
             'title' => 'Receipt needed',
-            'message' => "{$actor->name} (Finance/Admin) asks for the receipt of a verified expense: {$what} (₱" . number_format((float) $expense->amount, 2) . ').',
+            'message' => "{$actor->name} (Finance/Admin) asks for the receipt of a paid expense: {$what} (₱" . number_format((float) $expense->amount, 2) . ').',
             'expense_id' => $expense->id,
             'project_id' => $expense->project_id,
             'project' => $project->title,
@@ -200,7 +200,7 @@ class FinanceService
             'workflow_label' => PayrollService::LABELS[$batch->workflow_status] ?? $batch->workflow_status,
             'next_step' => match ($batch->workflow_status) {
                 'draft', 'returned' => 'Being prepared',
-                'verified' => 'Verified (counted in spent)',
+                'verified' => 'Recorded (counted in spent)',
                 'paid' => 'Paid by check' . ($batch->check_no ? ' no. ' . $batch->check_no : '') . ' (counted in spent)',
                 'cancelled' => 'Cancelled' . ($batch->cancel_reason ? ': “' . $batch->cancel_reason . '”' : ''),
                 default => $this->payroll->waitingText($batch),

@@ -6,14 +6,10 @@ import { notAssignedText } from '../../lib/myProjects';
 import { formatDate, formatDateTime } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
 import ProjectHeader from '../../components/ProjectHeader';
-import ReleasesKpi from '../../components/ReleasesKpi';
-import AnimatedNumber from '../../components/program/AnimatedNumber';
 import ProgramPill from '../../components/program/ProgramPill';
 import MonthlyExpenseTrend from '../../components/program/MonthlyExpenseTrend';
 import PsMooeCard from '../../components/program/PsMooeCard';
 import RecentDisbursements from '../../components/disbursements/RecentDisbursements';
-import Tip from '../../components/Tip';
-import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
 import { formatPct, peso } from '../../components/money';
 import { REQUEST_STATUS } from '../../lib/budgetRequestForm';
 import { spendingAlert } from '../../lib/leaderOverview';
@@ -48,8 +44,8 @@ export default function ProjectLeaderDashboard() {
 
   return (
     <div className="ld-page">
-      {/* The releases are a KPI card below (ReleasesKpi), so the header has no summary bar here. */}
-      <ProjectHeader project={picker.project} page="Overview" funder={data?.project?.funder} greeting summary={false} />
+      {/* The header's KPI row (ProjectKpiRow) is this Overview's KPI cards; each opens its page. */}
+      <ProjectHeader project={picker.project} page="Overview" funder={data?.project?.funder} greeting funds={funds} kpiLinks={links} />
       <div className="pl-head">
         <div>
           <h2 className="page-h2">Overview</h2>
@@ -77,8 +73,6 @@ export default function ProjectLeaderDashboard() {
         <LoadState state={overview} loadingText="Loading project data…">
           {data && (
             <>
-              <Kpis kpis={data.kpis} funder={data.project?.funder} agency={data.project?.implementing_agency} links={links} releases={funds.releases} />
-
               <div className="pl-row pl-row-main">
                 <RecentDisbursements rows={data.disbursements} listHref={links.disbursements} />
                 <BudgetAlerts alerts={data.alerts} projectQuery={projectQuery} />
@@ -129,51 +123,6 @@ function PastProjects({ projects }) {
         ))}
       </ul>
     </section>
-  );
-}
-
-function Kpis({ kpis, funder, agency, links, releases }) {
-  const utilization = Number(kpis.utilization_pct) || 0;
-  const budget = Number(kpis.total_budget) || 0;
-  const remaining = Number(kpis.remaining) || 0;
-  const inRouting = Number(kpis?.in_routing) || 0;
-
-  return (
-    <div className="pl-kpi-grid kpi-grid-5">
-      <KpiCard
-        featured
-        icon={KPI_ICONS.budget}
-        label="Total budget"
-        value={<AnimatedNumber value={budget} format={peso} />}
-        sub={`${funder || 'Funder'} ${peso(kpis.funder_share)} + ${agency || 'Implementing agency'} counterpart ${peso(kpis.counterpart)}`}
-        bar={utilization}
-        to={links.budget}
-      />
-      <KpiCard
-        icon={KPI_ICONS.spent}
-        label={<Tip>Total spent</Tip>}
-        value={<AnimatedNumber value={kpis.total_spent} format={peso} />}
-        sub={`${formatPct(utilization)} of budget`}
-        bar={utilization}
-        to={links.spent}
-        split
-      />
-      <KpiCard
-        icon={KPI_ICONS.remaining}
-        label="Remaining balance"
-        value={<AnimatedNumber value={remaining} format={peso} />}
-        sub={`${formatPct(budget > 0 ? (remaining / budget) * 100 : 0)} still available`}
-        to={links.remaining}
-      />
-      <ReleasesKpi releases={releases} funder={funder} />
-      <KpiCard
-        icon={KPI_ICONS.time}
-        label="In routing"
-        value={<AnimatedNumber value={inRouting} />}
-        sub={inRouting > 0 ? `${peso(kpis.in_routing_amount)} moving through the offices` : 'Nothing moving through the offices'}
-        to={links.routing}
-      />
-    </div>
   );
 }
 
@@ -246,7 +195,7 @@ function BudgetAlerts({ alerts, projectQuery }) {
       </AlertRow>
 
       <AlertRow
-        title="Verified expenses without a receipt"
+        title="Paid expenses without a receipt"
         pill={missing.count > 0
           ? <ProgramPill value="Missing" label={`${missing.count} missing`} tone="risk" icon="!" />
           : <ProgramPill value="None" label="None missing" tone="healthy" icon="✓" />}
@@ -276,7 +225,7 @@ function TransactionSummary({ rows, projectQuery }) {
         <Link className="program-card-link" to={`/transactions${projectQuery}`}>View transaction history</Link>
       </div>
       {rows.length === 0 ? (
-        <p className="ld-empty">No verified expenses or payroll yet.</p>
+        <p className="ld-empty">No paid expenses or recorded payroll yet.</p>
       ) : (
         <ul className="ld-mini-list">
           {rows.map((row) => (

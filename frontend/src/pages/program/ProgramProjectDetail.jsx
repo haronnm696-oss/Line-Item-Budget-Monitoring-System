@@ -20,7 +20,6 @@ import QuarterlyReportCard from '../../components/reports/QuarterlyReportCard';
 import { useAuth } from '../../context/AuthContext';
 import { lifecycleHeadline } from '../../lib/projectStatus';
 import ProjectHeader from '../../components/ProjectHeader';
-import ReleasesKpi from '../../components/ReleasesKpi';
 import { useReleases } from '../../lib/releasedFunds';
 import { archivedNote, isArchived } from '../../lib/projectArchive';
 import { DETAIL_SUB_TABS, DETAIL_TABS, detailTabCounts, detailTabSearch, readDetailTab } from '../../lib/projectDetailTabs';
@@ -36,7 +35,6 @@ import { canAssignTo } from '../../lib/assignForm';
 import { activityTitle, menuOptions, trancheActions } from '../../lib/projectRowActions';
 import Tip from '../../components/Tip';
 import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
-import { budgetSplitText, remainingPct } from '../../lib/projectKpis';
 
 const LIQUIDATION_TONE = { Approved: 'healthy', Pending: 'watch', Rejected: 'risk', 'Not submitted': 'watch' };
 
@@ -196,12 +194,22 @@ export default function ProgramProjectDetail() {
     <>
       {/* The same project header as every role's project pages: breadcrumb, title with its status
           (Archived when archived) and one line "<code> · Funded by <funder> · <start> – <end> · Project Leader: …".
-          Funder ref. and the MOA lines (with Duration) are behind "More details". The releases are a KPI
-          card below (ReleasesKpi), so the header has no summary bar here. */}
+          Funder ref. and the MOA lines (with Duration) are behind "More details". Under it the same KPI
+          row as every project page (ProjectKpiRow), then Time elapsed as a second row in the same style. */}
       <ProjectHeader
         project={{ ...project, archived }}
         projectsTo="/program-projects"
-        summary={false}
+        funds={funds}
+        kpiExtra={(
+          <KpiCard
+            icon={KPI_ICONS.time}
+            label="Time elapsed"
+            value={formatPct(project.time_pct)}
+            sub={`${project.elapsed_days} of ${project.total_days} days`}
+            bar={project.time_pct}
+            barLabel="Time elapsed"
+          />
+        )}
         leader={project.project_leader}
         details={moreDetails.length > 0 && (
           <ul className="pd-agreement" aria-label="Project details">
@@ -251,39 +259,6 @@ export default function ProgramProjectDetail() {
         {notice && <div className="program-banner ok">{notice}</div>}
       </div>
 
-      {/* The Overview's KPI cards (KpiCard), with this project's numbers; the funder's releases beside them. */}
-      <div className="pl-kpi-grid kpi-grid-5">
-        <KpiCard
-          featured
-          icon={KPI_ICONS.budget}
-          label="Total budget"
-          value={peso(project.budget)}
-          sub={budgetSplitText(setup, project)}
-          bar={project.spent_pct}
-        />
-        <KpiCard
-          icon={KPI_ICONS.spent}
-          label={<Tip>Spent</Tip>}
-          value={peso(project.spent)}
-          sub={`${formatPct(project.spent_pct)} of the budget`}
-          bar={project.spent_pct}
-        />
-        <KpiCard
-          icon={KPI_ICONS.remaining}
-          label="Remaining balance"
-          value={peso(project.remaining)}
-          sub={`${formatPct(remainingPct(project))} still available`}
-        />
-        <ReleasesKpi releases={funds.releases} funder={project.funder} />
-        <KpiCard
-          icon={KPI_ICONS.time}
-          label="Time elapsed"
-          value={formatPct(project.time_pct)}
-          sub={`${project.elapsed_days} of ${project.total_days} days`}
-          bar={project.time_pct}
-          barLabel="Time elapsed"
-        />
-      </div>
 
       {/* One tab shows at a time; the others stay mounted (hidden), so switching never reloads their data. */}
       <DetailTabs label="Project sections" idPrefix="pd" tabs={DETAIL_TABS} current={tab} counts={counts} onSelect={(key) => selectTab(key)} />
@@ -325,7 +300,7 @@ export default function ProgramProjectDetail() {
               {setup.allocations_locked && (
                 <>
                   {' · '}
-                  <Tip text="Verified expenses or payroll exist: allocated amounts change only through a realignment request.">
+                  <Tip text="Paid expenses or recorded payroll exist: allocated amounts change only through a realignment request.">
                     <span aria-hidden="true">🔒 </span>Locked
                   </Tip>
                 </>
@@ -495,11 +470,11 @@ export default function ProgramProjectDetail() {
           <section className="program-card">
             <div className="program-card-head">
               <div>
-                <div className="program-card-title">Recent verified expenses</div>
+                <div className="program-card-title">Recent paid expenses</div>
               </div>
             </div>
             {expenses.length === 0 ? (
-              <p className="pl-inbox-empty">No verified expenses yet.</p>
+              <p className="pl-inbox-empty">No paid expenses yet.</p>
             ) : (
               <div className="program-scroll">
                 <table className="program-table pd-table">

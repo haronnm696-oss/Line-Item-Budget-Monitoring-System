@@ -166,6 +166,32 @@ class BalancingTest extends TestCase
         $this->assertRouting(6000, 494000);
     }
 
+    /**
+     * The KPI row under every project header (ProjectKpiRow) reads GET
+     * /balancing -> kpis: the same figures for every role, and the same as
+     * the Project Leader Overview's.
+     */
+    public function test_the_kpi_row_is_one_source_for_every_role(): void
+    {
+        $this->buildWorkflowFixtures();
+        $this->releaseFunds();
+        AuditLogger::muted(fn () => $this->expenseIn('verified', null, true, ['amount' => 1000]));
+
+        $url = "/api/projects/{$this->project->id}/balancing";
+        $kpis = $this->actingAs($this->projectLeader)->getJson($url)->assertOk()->json('kpis');
+        $this->assertEquals(1000, $kpis['total_spent']);
+        $this->assertEquals(round($kpis['total_budget'] - 1000, 2), $kpis['remaining']);
+        $this->assertSame(0, $kpis['in_routing']);
+        $this->assertArrayHasKey('funder', $kpis);
+        $this->assertArrayHasKey('implementing_agency', $kpis);
+
+        foreach ([$this->assistant, $this->finance, $this->researcher, $this->programLeader] as $user) {
+            $this->actingAs($user)->getJson($url)->assertOk()->assertJsonPath('kpis', $kpis);
+        }
+        $this->actingAs($this->projectLeader)->getJson("/api/projects/{$this->project->id}/leader-overview")
+            ->assertOk()->assertJsonPath('kpis', $kpis);
+    }
+
     private function approvedRequest(float $amount): PurchaseRequest
     {
         return AuditLogger::muted(fn () => PurchaseRequest::create([

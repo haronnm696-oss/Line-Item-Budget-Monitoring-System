@@ -25,7 +25,7 @@ export const DETAIL_SUB_TABS = {
     { key: 'personnel', label: 'Personnel' },
   ],
   spending: [
-    { key: 'expenses', label: 'Verified expenses' },
+    { key: 'expenses', label: 'Paid expenses' },
     { key: 'requests', label: 'Purchase requests' },
   ],
 };

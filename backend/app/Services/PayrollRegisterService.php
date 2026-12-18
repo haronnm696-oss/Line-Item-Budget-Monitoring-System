@@ -82,7 +82,7 @@ class PayrollRegisterService
         $rows[] = ['Payroll register'];
         $rows[] = ['Project', $register['project']['title'] . ' (' . $register['project']['code'] . ')'];
         $rows[] = ['Period', $register['period_label']];
-        $rows[] = ['Source', 'Verified payroll batches only. Project honoraria have no deductions and no allowances.'];
+        $rows[] = ['Source', 'Recorded payroll batches only. Project honoraria have no deductions and no allowances.'];
         $rows[] = [];
         $rows[] = array_merge(['Pay period', 'Name', 'Position', 'Monthly honorarium', 'Months', 'Computation', 'Gross pay'], $legacy ? ['Recorded deductions'] : [], ['Net pay']);
 

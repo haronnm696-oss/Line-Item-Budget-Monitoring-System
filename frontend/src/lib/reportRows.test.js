@@ -67,11 +67,11 @@ test('the pending note is shown only when records are waiting for verification',
   assert.equal(ledgerPendingNote(undefined), '');
   assert.equal(
     ledgerPendingNote([{ amount: 500 }, { amount: 30000 }]),
-    'Only verified expenses and verified payroll are included. 2 records still pending verification (₱30,500.00) are not counted.',
+    'Only paid expenses and recorded payroll are included. 2 records still pending (₱30,500.00) are not counted.',
   );
   assert.equal(
     ledgerPendingNote([{ amount: 1234.5 }]),
-    'Only verified expenses and verified payroll are included. 1 record still pending verification (₱1,234.50) is not counted.',
+    'Only paid expenses and recorded payroll are included. 1 record still pending (₱1,234.50) is not counted.',
   );
 });
 

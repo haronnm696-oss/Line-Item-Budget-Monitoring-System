@@ -31,7 +31,16 @@ test('"routing" is a tab of the List of disbursements', () => {
 test('the Overview has no "waiting for you" card: in routing and the newest disbursements instead', () => {
   const page = readFileSync(new URL('../pages/dashboards/ProjectLeaderDashboard.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(page, /waiting for you|to_review|links\.review/i);
-  assert.match(page, /links\.routing/);
-  assert.match(page, /kpis\?\.in_routing/);
+  // In routing is a card of the header's KPI row (ProjectKpiRow); its link is links.routing.
+  assert.match(page, /<ProjectHeader [^>]*kpiLinks=\{links\}/);
+  assert.equal(leaderOverviewLinks(7).routing, '/disbursements?tab=routing&project=7');
   assert.match(page, /<RecentDisbursements /);
+});
+
+test('Budget alerts: "Paid expenses without a receipt"; no user-facing "Verified" labels left', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  assert.match(read('../pages/dashboards/ProjectLeaderDashboard.jsx'), /title="Paid expenses without a receipt"/);
+  for (const path of ['../pages/dashboards/ProjectLeaderDashboard.jsx', '../pages/program/ProgramProjectDetail.jsx', '../components/program/ApprovalPanel.jsx', '../pages/Reports.jsx', './projectDetailTabs.js', './payrollRegister.js']) {
+    assert.doesNotMatch(read(path), /['">]Verified (expenses|payroll|By)\b/, path);
+  }
 });

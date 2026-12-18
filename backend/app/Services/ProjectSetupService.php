@@ -38,7 +38,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ProjectSetupService
 {
-    public const REALIGNMENT_ONLY = 'This project already has verified expenses or payroll. Change allocated amounts through a realignment request.';
+    public const REALIGNMENT_ONLY = 'This project already has paid expenses or recorded payroll. Change allocated amounts through a realignment request.';
 
     public function __construct(private ProjectFinancialService $financials, private LibApprovalService $lib)
     {

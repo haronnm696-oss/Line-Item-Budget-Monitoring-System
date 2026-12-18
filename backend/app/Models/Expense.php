@@ -144,9 +144,9 @@ class Expense extends Model implements HasDocuments
             // for its check, or a verified one missing its receipt, may still
             // get documents; an archived one may not.
             'open' => in_array($this->workflow_status, ['submitted', 'endorsed'], true) || $this->awaitsLateReceipt(),
-            'closed_message' => 'Documents can be attached only to an older expense waiting for its check, or a verified expense still missing its receipt.',
+            'closed_message' => 'Documents can be attached only to an older expense waiting for its check, or a paid expense still missing its receipt.',
             'locked' => $this->workflow_status === 'verified',
-            'locked_message' => 'Documents of a verified expense cannot be deleted.',
+            'locked_message' => 'Documents of a paid expense cannot be deleted.',
         ];
     }
 

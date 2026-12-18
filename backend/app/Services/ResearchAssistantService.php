@@ -435,7 +435,7 @@ class ResearchAssistantService
                 ['label' => 'Purchase request', 'value' => $expense->purchaseRequest ? $expense->purchaseRequest->reference() . ' · ' . $expense->purchaseRequest->description : null],
                 ['label' => 'Pays items', 'value' => $itemsText ?: null],
                 ['label' => 'Project Leader', 'value' => $expense->plReviewedBy?->name],
-                ['label' => 'Verified by', 'value' => $expense->workflow_status === 'verified' ? $expense->verifiedBy?->name : null],
+                ['label' => 'Check recorded by', 'value' => $expense->workflow_status === 'verified' ? $expense->verifiedBy?->name : null],
             ],
             // Expenses are no longer recorded, edited or submitted by hand.
             'can_edit' => false,
@@ -470,7 +470,7 @@ class ResearchAssistantService
                 'paid' => 'Paid by check no. ' . $batch->check_no . ' (counted in spent)',
                 'cancelled' => 'Cancelled' . ($batch->cancel_reason ? ': “' . $batch->cancel_reason . '”' : ''),
                 'returned' => 'Correct it, then route it',
-                'verified' => 'Verified (counted in spent)',
+                'verified' => 'Recorded (counted in spent)',
                 default => null,
             },
             'submitted_by' => ['id' => $batch->makerId(), 'name' => optional(User::find($batch->makerId()))->name],

@@ -173,7 +173,7 @@ test('no Researcher page shows a "Read-only access" badge', () => {
   for (const [path, title] of RESEARCHER_PAGES) {
     const page = source(path);
     assert.match(page, title, path);
-    assert.match(page, /<ProjectHeader /, path);
+    assert.match(page, /<ProjectHeader\s/, path);
     assert.doesNotMatch(page, /Read-only access|res-readonly|readOnly=/, path);
   }
   assert.doesNotMatch(source('components/ProjectHeader.jsx'), /Read-only access|res-readonly|readOnly/);

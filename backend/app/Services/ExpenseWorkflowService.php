@@ -37,7 +37,7 @@ class ExpenseWorkflowService
         'submitted' => 'Submitted',
         'endorsed' => 'Approved by Project Leader',
         'returned' => 'Returned',
-        'verified' => 'Verified',
+        'verified' => 'Paid',
         'archived' => 'Archived',
     ];
 

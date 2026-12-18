@@ -1,10 +1,8 @@
 // The one project header (components/ProjectHeader.jsx) on every page of a
 // project: breadcrumb "Projects › <code> › <page>", the project title as the
 // page's H1 with its status badge, "<code> · Funded by <funder> · <start> –
-// <end>", and (except on the Overviews, which show them as a KPI card) a thin
-// summary bar of the funder's releases. Every number
-// comes from GET /projects/:id/balancing -> releases (the same data as the
-// "From the funder: released…" line); nothing is computed here.
+// <end>", and under it the one KPI row (lib/projectKpiRow.js). Every number
+// comes from GET /projects/:id/balancing; nothing is computed here.
 //
 // Kept free of JSX and React so it can be unit-tested.
 
@@ -37,7 +35,7 @@ export function projectMetaLine(project, { funder = null, leader, format = forma
 /**
  * The releases' numbers count only what the funder has released so far, so
  * they differ from Total budget / Spent / Remaining (the whole budget). This
- * says so wherever they are shown (summary bar, Overview KPI card).
+ * says so on the releases KPI card.
  */
 export const RELEASES_TIP = 'Based on the funds the funder has released so far, not the whole budget.';
 
@@ -57,19 +55,9 @@ export function projectBadge(project) {
   return { value: project.status, ...statusPill(project) };
 }
 
-/** The three numbers of the header's summary bar (pages other than the Overview); "—" until loaded. */
-export function releaseCards(releases, funder = null) {
-  const amount = (value) => (releases ? peso(value) : '—');
-  return [
-    { key: 'released', label: releasedByLabel(funder), value: amount(releases?.released) },
-    { key: 'spent_pending', label: 'Used from releases (spent + pending)', value: amount(releases?.spent_pending) },
-    { key: 'left', label: 'Available from releases', value: amount(releases?.left) },
-  ];
-}
-
 /**
- * The Overviews' releases KPI card (beside Total budget / Spent / Remaining):
- * "Available from releases" with "Released by <funder>: ₱…" under it.
+ * The releases card of the KPI row (lib/projectKpiRow.js): "Available from
+ * releases" with "Released by <funder>: ₱…" under it; "—" until loaded.
  */
 export function releaseKpi(releases, funder = null) {
   const amount = (value) => (releases ? peso(value) : '—');

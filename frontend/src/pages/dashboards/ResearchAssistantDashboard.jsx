@@ -8,8 +8,6 @@ import { useUrlQuery } from '../../lib/useUrlQuery';
 import { parseOpen } from '../../lib/assistantStatus';
 import LoadState from '../../components/LoadState';
 import ProjectHeader from '../../components/ProjectHeader';
-import ReleasesKpi from '../../components/ReleasesKpi';
-import AnimatedNumber from '../../components/program/AnimatedNumber';
 import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import StagePill from '../../components/assistant/StagePill';
@@ -47,8 +45,21 @@ export default function ResearchAssistantDashboard() {
 
   return (
     <div className="ld-page">
-      {/* The releases are a KPI card below (ReleasesKpi), so the header has no summary bar here. */}
-      <ProjectHeader project={picker.project} page="Overview" funder={data?.project?.funder} greeting summary={false}>
+      {/* The header's KPI row (ProjectKpiRow); this Overview's own cards are a second row in the same style. */}
+      <ProjectHeader
+        project={picker.project}
+        page="Overview"
+        funder={data?.project?.funder}
+        greeting
+        funds={funds}
+        kpiExtra={data && (
+          <>
+            <TrackingKpi value={data.kpis.waiting} to={`/tracking${q}`} />
+            <Kpi to={`/purchase-requests${q}`} label="Drafts not yet routed" value={data.kpis.drafts} icon={KPI_ICONS.waiting} />
+            <Kpi to={`/expenses${q}`} label="Missing receipts" value={data.kpis.missing_receipts} icon={KPI_ICONS.receipt} />
+          </>
+        )}
+      >
         {data?.project?.project_leader && <p className="program-sub pl-meta">Project Leader: {data.project.project_leader}</p>}
       </ProjectHeader>
       <div className="pl-head">
@@ -65,13 +76,6 @@ export default function ResearchAssistantDashboard() {
         <LoadState state={overview} loadingText="Loading your submissions…">
           {data && (
             <>
-              <div className="pl-kpi-grid ra-kpi-grid">
-                <TrackingKpi value={data.kpis.waiting} to={`/tracking${q}`} />
-                <Kpi to={`/purchase-requests${q}`} label="Drafts not yet routed" value={data.kpis.drafts} icon={KPI_ICONS.waiting} />
-                <Kpi to={`/expenses${q}`} label="Missing receipts" value={data.kpis.missing_receipts} icon={KPI_ICONS.receipt} />
-                <ReleasesKpi releases={funds.releases} funder={data.project?.funder ?? picker.project?.agency} />
-              </div>
-
               <section className="program-card">
                 <div className="program-card-head">
                   <div>
@@ -101,19 +105,21 @@ export default function ResearchAssistantDashboard() {
   );
 }
 
+/** Exact counts, never a counting animation (like the KPI row). */
+const count = (value) => Number(value || 0).toLocaleString('en-PH');
+
 function Kpi({ label, value, to, icon }) {
-  return <KpiCard to={to} icon={icon} label={label} value={<AnimatedNumber value={value} />} />;
+  return <KpiCard to={to} icon={icon} label={label} value={count(value)} />;
 }
 
-/** The hero card: the whole card opens Tracking, at any count. */
+/** The whole card opens Tracking, at any count. */
 function TrackingKpi({ value, to }) {
   return (
     <KpiCard
-      featured
       to={to}
       icon={KPI_ICONS.time}
       label="Tracking"
-      value={<AnimatedNumber value={value} />}
+      value={count(value)}
       sub={value > 0 ? 'In routing or waiting for a check' : 'Nothing in routing'}
     />
   );

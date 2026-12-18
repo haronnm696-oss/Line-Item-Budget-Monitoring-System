@@ -247,7 +247,7 @@ class ReportController extends Controller
             ['Project Title', $project->title],
             ['Compliance filter', $compliance],
             [],
-            ['Date', 'Reference', 'Description', 'Category', 'Amount', 'Status', 'Receipt Attached', 'Verified By'],
+            ['Date', 'Reference', 'Description', 'Category', 'Amount', 'Status', 'Receipt Attached', 'Check Recorded By'],
         ];
 
         $total = 0.0;

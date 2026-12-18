@@ -57,7 +57,7 @@ export default function AssistantExpenses() {
 
   return (
     <div className="ld-page" ref={top}>
-      <ProjectHeader project={picker.project} page="Expenses and receipts" releases={funds.releases} />
+      <ProjectHeader project={picker.project} page="Expenses and receipts" funds={funds} />
       <div className="pl-head">
         <div>
           <h2 className="page-h2">Expenses and receipts</h2>
@@ -110,7 +110,7 @@ export default function AssistantExpenses() {
                 {compliance.error?.message} <button type="button" className="program-btn sm" onClick={compliance.retry}>Try again</button>
               </div>
             )}
-            {compliance.status === 'ready' && missing.length === 0 && <p className="ld-empty">✓ Every verified expense has a receipt.</p>}
+            {compliance.status === 'ready' && missing.length === 0 && <p className="ld-empty">✓ Every paid expense has a receipt.</p>}
             {missing.length > 0 && (
               <ul className="ld-mini-list">
                 {missing.map((row) => (

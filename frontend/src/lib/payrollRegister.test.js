@@ -52,7 +52,7 @@ test('the printed register lists people, computations and totals', () => {
   assert.match(html, /Ana/);
   assert.match(html, /\(8,800 x 2 months\) = 17,600\.00/);
   assert.match(html, /P44000\.00/);
-  assert.match(registerTableHtml({ ...register, months: [] }, escape, money), /No verified payroll/);
+  assert.match(registerTableHtml({ ...register, months: [] }, escape, money), /No recorded payroll/);
 
   // Report template table: money headers carry "(₱)", period totals bold, grand total is TOTAL.
   assert.match(html, /<th class="r">Gross pay \(₱\)<\/th>/);

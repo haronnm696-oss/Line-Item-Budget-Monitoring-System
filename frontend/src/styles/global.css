@@ -1887,6 +1887,8 @@ select.signin-input:disabled{
   flex:0 0 1px;width:1px;height:24px;margin:0 2px;align-self:center;
   background:var(--line);
 }
+/* Nothing after it (a role with one project: no switcher): no line next to a gap. */
+.program-back-divider:has(+ .spacer){display:none}
 .program-icon-dot{
   position:absolute;top:9px;right:9px;width:6px;height:6px;border-radius:50%;
   background:#BE9A3E;box-shadow:0 0 0 2px #fff;
@@ -3861,39 +3863,30 @@ button.pp-menu-item{
 .ph-details[open] > summary::before{content:"▾"}
 .ph-details > summary:focus-visible{outline:3px solid rgba(111,29,42,.4);outline-offset:2px;border-radius:4px}
 .ph-details-body .pd-agreement{margin:0 0 4px}
-/* The funder's releases: one thin full-width bar, three numbers side by side (14px label, 18px value). */
-.ph-summary{
-  display:flex;align-items:flex-start;gap:8px;width:100%;padding:8px 10px 8px 16px;
-  border:1px solid var(--pg2-border,#E1D9CD);border-radius:12px;background:#fff;
-}
-.ph-summary-list{flex:1;min-width:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 24px;margin:0}
-.ph-summary-item{display:flex;flex-direction:column;min-width:0}
-.ph-summary-label{font-size:14px;line-height:1.3;color:var(--pg2-muted,#6B6060);font-weight:500}
-.ph-summary-value{margin:0;font-size:18px;line-height:1.25;font-weight:700;color:var(--pg2-ink,#2B2023);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.ph-summary .tip-btn.is-icon{min-width:44px;min-height:44px;margin:-6px 0;font-size:16px}
 /* The page's own name, below the project header and above the filters; its actions on the right. */
 .page-h2{margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2;color:var(--pg2-ink,#2B2023)}
 @media (max-width: 640px){
-  /* Mobile (390px): a 24px title; the summary is still one box, three compact rows (label left, value right). */
+  /* Mobile (390px): a 24px title. */
   .program-h1.ph-title{font-size:24px}
   .ph-status{margin-top:3px}
-  .ph-summary{padding:6px 6px 6px 12px}
-  .ph-summary-list{grid-template-columns:1fr;gap:2px}
-  .ph-summary-item{flex-direction:row;align-items:baseline;justify-content:space-between;gap:10px}
-  .ph-summary-label{font-size:13px}
-  .ph-summary-value{font-size:16px;text-align:right;white-space:nowrap}
 }
-/* Overviews and the Program Leader's project page: Total budget, Spent, Remaining, the releases card, one more. */
-.pl-kpi-grid.kpi-grid-5,.ld-page .pl-kpi-grid.kpi-grid-5{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
-.pl-kpi-grid.kpi-grid-5 .pl-kpi{padding:18px 18px}
-@media (max-width: 1300px){
-  .pl-kpi-grid.kpi-grid-5,.ld-page .pl-kpi-grid.kpi-grid-5{grid-template-columns:repeat(3,minmax(0,1fr))}
+/*
+ * The one KPI row under the project header (components/ProjectKpiRow.jsx), on every project page:
+ * 5 cards at ≥1280px, 3 + 2 narrower, 2 columns at ≤768px, 1 at ≤480px. An Overview's own cards are a
+ * second row on the same columns. Cards in a row are the same height (grid stretch); labels left-aligned.
+ */
+.project-kpis{display:flex;flex-direction:column;gap:14px;margin-top:8px;min-width:0}
+.project-header .project-kpis > .pl-kpi-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;align-items:stretch}
+.project-header .project-kpis .pl-kpi{height:100%;padding:18px 18px;text-align:left}
+.project-header .project-kpis .pl-kpi-label{text-align:left}
+@media (max-width: 1279px){
+  .project-header .project-kpis > .pl-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
-@media (max-width: 1100px){
-  .pl-kpi-grid.kpi-grid-5,.ld-page .pl-kpi-grid.kpi-grid-5{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width: 768px){
+  .project-header .project-kpis > .pl-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
-@media (max-width: 640px){
-  .pl-kpi-grid.kpi-grid-5,.ld-page .pl-kpi-grid.kpi-grid-5{grid-template-columns:1fr}
+@media (max-width: 480px){
+  .project-header .project-kpis > .pl-kpi-grid{grid-template-columns:1fr}
 }
 /* Row "⋯" actions menu (components/ActionMenu.jsx RowMenu). */
 .program-btn.sm.pd-row-menu,.program-shell .program-btn.sm.pd-row-menu{min-height:44px;min-width:44px;padding:0 10px;font-size:18px;line-height:1}
@@ -4301,11 +4294,7 @@ button.pp-menu-item{
 .ra-balance.is-over{border-color:#F1CFCA;background:var(--pg-risk-bg)}
 .ra-balance.is-over b{color:var(--pg-risk)}
 
-/* Overview: 4 KPI cards (Tracking is the hero, the funder's releases last), recent list, one-row balancing. */
-.ld-page .pl-kpi-grid.ra-kpi-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-@media (max-width: 1100px){
-  .ld-page .pl-kpi-grid.ra-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
+/* Overview: recent list, one-row balancing (the KPI cards are the header's ProjectKpiRow). */
 .ra-drafts-note{margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#FBF3DF;border:1px solid #EFE3C4;font-size:13px;color:var(--pg2-ink)}
 .ra-drafts-note a{color:var(--pg-brand);font-weight:700}
 .ra-recent{list-style:none;margin:0;padding:0}
@@ -4383,7 +4372,6 @@ button.pp-menu-item{
   /* One card per document: no table floor, so nothing scrolls sideways. */
   .ra-table-scroll .ra-doc-table{min-width:0}
   .ra-inline-form .program-field{min-width:0;flex:1 1 100%}
-  .ld-page .pl-kpi-grid.ra-kpi-grid{grid-template-columns:1fr}
   .ra-balance-row{grid-template-columns:1fr}
   .ra-recent-row{grid-template-columns:minmax(0,1fr) auto;row-gap:6px}
   .ra-recent-main{grid-column:1 / -1}
@@ -4406,14 +4394,10 @@ button.pp-menu-item{
 }
 .fin-note{margin:12px 0 0;padding:12px 14px;border-radius:10px;background:var(--pg-page);font-size:12.5px;color:var(--pg-muted);line-height:1.5}
 .res-cat{display:inline-block;padding:2px 8px;border-radius:6px;background:var(--pg-neutral-bg);color:var(--pg-neutral);font-size:11.5px;font-weight:700;letter-spacing:.03em}
-/* Finance Overview: 4 equal KPI cards (To verify keeps the hero color), RA-style rows without a pill. */
+/* Finance Overview: RA-style rows without a pill (the KPI cards are the header's ProjectKpiRow). */
 .fin-recent-row{grid-template-columns:minmax(0,1fr) 110px 130px}
 .fin-no-receipt{display:inline-block;margin-top:4px;font-size:12px;font-weight:650;color:var(--pg-risk)}
-@media (max-width: 1100px){
-  .ld-page .pl-kpi-grid.fin-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
 @media (max-width: 900px){
-  .ld-page .pl-kpi-grid.fin-kpi-grid{grid-template-columns:1fr}
   .fin-recent-row{grid-template-columns:minmax(0,1fr) auto}
   .fin-recent-row .ra-recent-date{grid-column:1;grid-row:2}
   .fin-recent-row .ra-recent-amount{grid-column:2;grid-row:2}
@@ -4623,7 +4607,7 @@ button.pp-menu-item{
 
 /* Tip: an explanation on a word ("Spent"); opens on hover, focus and tap. */
 .tip{position:relative;display:inline-flex;align-items:center}
-.tip-btn{border:0;padding:0;margin:0;background:transparent;font:inherit;color:inherit;text-transform:inherit;letter-spacing:inherit;cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
+.tip-btn{border:0;padding:0;margin:0;background:transparent;font:inherit;color:inherit;text-align:inherit;text-transform:inherit;letter-spacing:inherit;cursor:help;text-decoration:underline dotted;text-underline-offset:3px}
 .tip-btn.is-icon{text-decoration:none;margin-left:4px;min-width:24px;min-height:24px;justify-content:center;display:inline-flex;align-items:center;color:var(--pg-muted, #6B5F5F)}
 .tip-btn:focus-visible{outline:2px solid var(--pg-brand, #6F1D2A);outline-offset:2px;border-radius:3px}
 /* Placed by Tip.jsx (position:fixed, kept inside the viewport, above the word

@@ -101,6 +101,14 @@ test('Back look: 36px round, transparent, brand chevron, gold on hover/focus, di
   assert.match(css, /\.program-shell \.program-icon-btn\.program-menu-btn\{display:inline-flex\}\s*\.program-back-divider\{display:none\}/, 'divider hidden on mobile');
 });
 
+test('desktop: no divider beside Back when nothing follows it (no switcher)', () => {
+  const css = readFileSync(new URL('../styles/global.css', import.meta.url), 'utf8');
+  // WorkspaceSwitcher renders nothing with one project: the divider is then right before the spacer.
+  assert.match(css, /\.program-back-divider:has\(\+ \.spacer\)\{display:none\}/);
+  const order = header.slice(header.indexOf('program-back-divider'));
+  assert.ok(order.indexOf('<WorkspaceSwitcher />') < order.indexOf('<span className="spacer" />'), 'the switcher sits between the divider and the spacer');
+});
+
 // Public pages (sign-in, registration, policies, 404) sit outside the shell and keep their own links.
 const PUBLIC_PAGES = new Set(['ForgotPassword.jsx', 'Landing.jsx', 'Login.jsx', 'NotFound.jsx', 'Policy.jsx', 'Register.jsx', 'ResetPassword.jsx']);
 

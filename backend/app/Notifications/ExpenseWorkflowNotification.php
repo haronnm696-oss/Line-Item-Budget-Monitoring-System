@@ -37,7 +37,7 @@ class ExpenseWorkflowNotification extends Notification
             'returned' => "{$actor} returned your expense: {$what}.{$reason}",
             'rejected' => "{$actor} rejected your expense and sent it back: {$what}.{$reason}",
             'verified' => "{$actor} verified your expense: {$what} ({$amount}).",
-            'late_receipt' => "{$actor} uploaded the missing receipt for a verified expense: {$what} ({$amount}).",
+            'late_receipt' => "{$actor} uploaded the missing receipt for a paid expense: {$what} ({$amount}).",
             'check_issued' => "{$actor} entered check {$expense->check_no} for an older expense: {$what} ({$amount}). It is now spent.",
             default => "{$actor} updated an expense: {$what}.",
         };

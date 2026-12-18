@@ -26,7 +26,7 @@ function subPanel(prefix, key) {
 test('tabs in order; Line-item budget first', () => {
   assert.deepEqual(DETAIL_TABS.map((tab) => tab.label), ['Line-item budget', 'Releases', 'Team', 'Spending', 'Disbursements', 'Documents', 'Activity']);
   assert.deepEqual(DETAIL_SUB_TABS.team.map((tab) => tab.label), ['Members', 'Personnel']);
-  assert.deepEqual(DETAIL_SUB_TABS.spending.map((tab) => tab.label), ['Verified expenses', 'Purchase requests']);
+  assert.deepEqual(DETAIL_SUB_TABS.spending.map((tab) => tab.label), ['Paid expenses', 'Purchase requests']);
 });
 
 test('Line-item budget is the default, also for a missing or unknown ?tab', () => {
@@ -113,11 +113,13 @@ test('the page reads the tab from the URL and writes it back (refresh, Back, sha
   assert.match(page, /function saved\(message\) \{\s*setDialog\(null\);\s*setNotice\(message\);\s*setReloadKey\(\(value\) => value \+ 1\);\s*refreshFunds\(\);\s*\}/);
 });
 
-test('header stays above the tabs: KPI cards, then the tab row', () => {
-  const kpis = page.indexOf('<div className="pl-kpi-grid kpi-grid-5">');
+test('header stays above the tabs: the header (with its KPI row), then the tab row', () => {
   const tabRow = page.indexOf('<DetailTabs label="Project sections"');
   const head = page.indexOf('<ProjectHeader');
-  assert.ok(head > 0 && head < kpis && kpis < tabRow);
+  assert.ok(head > 0 && head < tabRow);
+  // The KPI row is the header's (ProjectKpiRow); Time elapsed is its second row.
+  assert.doesNotMatch(page, /className="pl-kpi-grid/);
+  assert.match(page, /funds=\{funds\}\s*kpiExtra=\{\(\s*<KpiCard\s*icon=\{KPI_ICONS\.time\}\s*label="Time elapsed"/);
   assert.match(page, /\{headline && <span className="pd-runs">\{headline\}<\/span>\}/);
 });
 
@@ -147,9 +149,9 @@ test('Team tab: Members (Add member, Users and roles) and Personnel sub-tabs', (
   assert.match(subPanel('pd-team', 'personnel'), /<PersonnelSection key=\{teamVersion\} projectId=\{project\.id\} teamCount=\{team\.length\} formB=\{formB\} onCount=\{setPersonnelCount\} \/>/);
 });
 
-test('Spending tab: Verified expenses and Purchase requests sub-tabs', () => {
+test('Spending tab: Paid expenses and Purchase requests sub-tabs', () => {
   assert.match(panel('spending'), /<DetailTabs label="Spending" idPrefix="pd-spending" variant="underline"/);
-  assert.match(subPanel('pd-spending', 'expenses'), /Recent verified expenses/);
+  assert.match(subPanel('pd-spending', 'expenses'), /Recent paid expenses/);
   assert.match(subPanel('pd-spending', 'requests'), /<PurchaseRequestsSection projectId=\{project\.id\} onCount=\{setRequestCount\} \/>/);
 });
 

@@ -49,7 +49,8 @@ test('the Finance Overview has no Record expense and no Missing receipts card; i
   assert.doesNotMatch(page, /transaction-history|Transaction history|transaction history/);
   // Read only: nothing waits for Finance/Admin, so there is no queue, Verify or Resubmit.
   assert.doesNotMatch(page, /returned_to_you|to_verify|resubmit|useVerifyActions|FinanceRecordPanel/);
-  assert.match(page, /label="In routing"/);
+  // In routing is a card of the header's KPI row; here it opens the routing tab.
+  assert.match(page, /routing: pageUrl\('\/disbursements', \{ tab: 'routing' \}, picker\.projectId\)/);
   assert.match(page, /<RecentDisbursements rows=\{data\.disbursements\}/);
   assert.match(page, /<LateReceipts items=\{data\.late_receipts\}/);
 });
