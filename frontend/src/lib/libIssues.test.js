@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { issueCountText, issuesAlert, rowIssues } from './libIssues.js';
+import { issueCountText, issuesAlert, issuesByField, rowIssues } from './libIssues.js';
 import { libSummary } from './libStatus.js';
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -23,6 +23,41 @@ test('the alert above the LIB table: line items to fix, then the LIB checks', ()
   assert.deepEqual(rowIssues(item), item.issues);
   assert.deepEqual(rowIssues(item, false), []); // pages that do not show issues
   assert.deepEqual(rowIssues({}), []);
+});
+
+test('Fix: each issue goes under its field in the Edit dialog', () => {
+  const issues = [
+    { code: 'duplicate_name', field: 'line_item_name', message: 'Same name as another MOOE line item in this group. Rename or remove one.' },
+    { code: 'computation', field: 'quantity', message: 'Quantity: Enter a whole number from 1 to 9,999.' },
+    { code: 'no_amount', field: 'rate', message: 'No amount: enter a rate or an MSU counterpart funding amount.' },
+    { code: 'computation', field: 'periods', message: 'Periods: A one-time item is paid once. Choose Monthly or Quarterly for more periods.' },
+    { code: 'other', field: 'something_else', message: 'X' },
+  ];
+  assert.deepEqual(issuesByField(issues, { periodsShown: true }), {
+    line_item_name: [issues[0].message, 'X'],
+    quantity: [issues[1].message],
+    rate: [issues[2].message],
+    periods: [issues[3].message],
+  });
+  // One time: the periods field is hidden, so the message goes under "Paid".
+  assert.deepEqual(issuesByField(issues, { periodsShown: false }).rate_period, [issues[3].message]);
+  assert.deepEqual(issuesByField(undefined), {});
+});
+
+test('the Edit dialog shows the issue under the field, red like Form B, and describes the field with it', () => {
+  const field = source('components/FormField.jsx');
+  // The same class as the red rows of Form B (no new color).
+  assert.match(field, /<ul className="fb-issues" id=\{`\$\{id\}-issue`\}>/);
+  assert.match(field, /issues\.length > 0 \? `\$\{id\}-issue` : null/);
+  assert.match(field, /<FieldIssues id=\{id\} messages=\{issues\} \/>/);
+  assert.doesNotMatch(field, /#[0-9A-Fa-f]{6}/);
+
+  const dialog = source('components/program/ProjectSetup.jsx');
+  assert.match(dialog, /const issueFor = \(key\) => \(form\[key\] === start\.form\[key\] \? savedIssues\[key\] \?\? null : null\);/);
+  for (const key of ['line_item_name', 'rate', 'rate_period']) assert.match(dialog, new RegExp(`issue=\\{issueFor\\('${key}'\\)\\}`), key);
+  assert.match(dialog, /hint=\{extra\.hint\} issue=\{issueFor\(key\)\}/); // quantity and periods
+  // Fix opens this Edit dialog with the Form B row (and its issues).
+  assert.match(source('components/projects/FormBTable.jsx'), /onOpen\(\{ kind: 'line', item \}\)/);
 });
 
 test('Submit for approval says the red rows come first', () => {

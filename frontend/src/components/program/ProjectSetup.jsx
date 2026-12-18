@@ -22,6 +22,7 @@ import MoneyInput from '../MoneyInput';
 import FormField, { RequiredMark, RequiredNote } from '../FormField';
 import ErrorSummary from '../ErrorSummary';
 import { errorList, fieldRows, generalMessage, invalidProps } from '../../lib/formErrors';
+import { issuesByField } from '../../lib/libIssues';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import SectionHead from '../SectionHead';
 import { moneyLockHint } from '../../lib/libStatus';
@@ -539,6 +540,11 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
   const groups = groupOptions(form.category_type, lists, saved?.group);
   const subgroups = subgroupOptions(chosenGroups(form).group, lists, saved?.subgroup);
   const periods = periodsField(form.rate_period);
+  // Fix (a line item marked red in Form B): what needs fixing, under its
+  // field, until that field is changed. Placed by the SAVED "Paid", so a
+  // one-time item's periods issue stays under Paid.
+  const savedIssues = editing ? issuesByField(item.issues, { periodsShown: Boolean(periodsField(start.form.rate_period)) }) : {};
+  const issueFor = (key) => (form[key] === start.form[key] ? savedIssues[key] ?? null : null);
   const budgetError = errors.funder_amount ?? errors.allocated_amount;
   const classificationKept = canAddAnother && sameClassification(form, kept);
   const errorLines = errorList([
@@ -638,7 +644,7 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
     />
   );
   const whole = (key, label, max, extra = {}) => (
-    <Field id={`ps-li-${key}`} label={label} required error={errors[key]} hint={extra.hint}>
+    <Field id={`ps-li-${key}`} label={label} required error={errors[key]} hint={extra.hint} issue={issueFor(key)}>
       {(a11y) => (
         <Affixed suffix={extra.suffix}>
           <input
@@ -719,18 +725,18 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
         <section className="li-section" aria-labelledby="li-item-amount">
           <h3 className="li-section-label" id="li-item-amount">Item and amount</h3>
           <div className="li-grid">
-            <Field id="ps-li-line_item_name" label="Item" required error={errors.line_item_name} className="li-span-all" hint={leadingCountHint(form.line_item_name) ?? 'For example Project Leader, Laptop or Bond paper'}>
+            <Field id="ps-li-line_item_name" label="Item" required error={errors.line_item_name} issue={issueFor('line_item_name')} className="li-span-all" hint={leadingCountHint(form.line_item_name) ?? 'For example Project Leader, Laptop or Bond paper'}>
               {(a11y) => <input {...a11y} className="program-input" maxLength={LIMITS.name} value={form.line_item_name} disabled={busy} onChange={set('line_item_name')} />}
             </Field>
             {whole('quantity', 'Quantity', LIMITS.quantity)}
-            <Field id="ps-li-rate" label={<>Rate<span className="pa-sr-only"> ({rateUnit(form.rate_period)})</span></>} required error={errors.rate}>
+            <Field id="ps-li-rate" label={<>Rate<span className="pa-sr-only"> ({rateUnit(form.rate_period)})</span></>} required error={errors.rate} issue={issueFor('rate')}>
               {(a11y) => (
                 <Affixed suffix={rateUnit(form.rate_period)}>
                   <MoneyInput {...a11y} {...(budgetError && !errors.rate ? invalidProps('ps-li-budget', budgetError) : {})} value={form.rate} disabled={busy || amountLocked} onChange={set('rate')} />
                 </Affixed>
               )}
             </Field>
-            <Field id="ps-li-rate_period" label="Paid" required error={errors.rate_period}>
+            <Field id="ps-li-rate_period" label="Paid" required error={errors.rate_period} issue={issueFor('rate_period')}>
               {(a11y) => (
                 <select {...a11y} className="program-select" value={form.rate_period} disabled={busy || amountLocked} onChange={(event) => setForm(withRatePeriod(form, event.target.value))}>
                   {PAID_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}

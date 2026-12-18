@@ -375,14 +375,47 @@ class FormBImportTest extends TestCase
         $this->assertSame($audits, AuditTrail::count());
     }
 
-    public function test_a_row_repeated_in_the_file_is_imported_to_be_fixed(): void
+    public function test_a_row_repeated_in_the_file_marks_both_rows_like_the_lib_will(): void
     {
-        $rows = $this->preview($this->csv([
+        $file = fn () => $this->csv([
             'MOOE,,Utilities,,Electricity,1,100,,,',
+            'MOOE,,Utilities,,Water,1,100,,,',
             'MOOE,,utilities,,electricity,1,100,,,',
-        ]))->json('rows');
-        $this->assertSame(['ok', 'fix'], array_column($rows, 'status'));
-        $this->assertSame(['column' => 'item', 'message' => 'Same name as another MOOE line item in this group. Rename or remove one.', 'code' => 'duplicate_name'], $rows[1]['errors'][0]);
+        ]);
+        $preview = $this->preview($file())->assertJsonPath('counts.fix', 2)->assertJsonPath('counts.draft_fix', 0);
+        $rows = $preview->json('rows');
+        $this->assertSame(['fix', 'ok', 'fix'], array_column($rows, 'status'));
+        $duplicate = ['column' => 'item', 'message' => 'Same name as another MOOE line item in this group. Rename or remove one.', 'code' => 'duplicate_name'];
+        $this->assertSame($duplicate, $rows[0]['errors'][0]);
+        $this->assertSame($duplicate, $rows[2]['errors'][0]);
+
+        // The same count in the LIB after the import.
+        $this->import($file())->assertCreated()->assertJsonPath('need_fixing', 2);
+        $this->getJson("/api/projects/{$this->project->id}/lib")->assertJsonPath('form_b.issue_count', 2);
+    }
+
+    public function test_a_row_with_the_name_of_a_draft_item_says_so_and_counts_that_item(): void
+    {
+        // The fixture "Supplies" (MOOE, group = its name) is in the draft.
+        $file = fn () => $this->csv([
+            'MOOE,,Other: Supplies,,Supplies,1,100,,,',
+            'MOOE,,Utilities,,Water,1,100,,,',
+        ]);
+        $rows = $this->preview($file())
+            ->assertJsonPath('counts.fix', 1)
+            ->assertJsonPath('counts.duplicates_saved', 1)
+            ->assertJsonPath('counts.draft_fix', 1)
+            ->json('rows');
+        $this->assertSame(['fix', 'ok'], array_column($rows, 'status'));
+        $this->assertSame('Same name as a MOOE line item already in the draft, in this group. Rename or remove one.', $rows[0]['errors'][0]['message']);
+
+        // Replace: the draft's names do not count.
+        $this->post($this->url(), ['file' => $file(), 'mode' => 'replace'], ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('counts.fix', 0)->assertJsonPath('counts.draft_fix', 0);
+
+        // Add: the LIB has one more red row than the preview's "need fixing", the draft item.
+        $this->import($file())->assertCreated()->assertJsonPath('need_fixing', 1);
+        $this->getJson("/api/projects/{$this->project->id}/lib")->assertJsonPath('form_b.issue_count', 2);
     }
 
     public function test_both_endpoints_are_rate_limited_per_user(): void

@@ -153,13 +153,19 @@ class LibIssueService
         return $issues;
     }
 
-    /** The duplicate issue (on every row that shares the name). */
-    public static function duplicateIssue(string $category): array
+    /**
+     * The duplicate issue (on every row that shares the name). `$inDraft`:
+     * the import preview's wording when the other one is a line item already
+     * in the draft (that draft item is marked too once the row is imported).
+     */
+    public static function duplicateIssue(string $category, bool $inDraft = false): array
     {
         return [
             'code' => self::DUPLICATE_NAME,
             'field' => 'line_item_name',
-            'message' => "Same name as another {$category} line item in this group. Rename or remove one.",
+            'message' => $inDraft
+                ? "Same name as a {$category} line item already in the draft, in this group. Rename or remove one."
+                : "Same name as another {$category} line item in this group. Rename or remove one.",
         ];
     }
 
