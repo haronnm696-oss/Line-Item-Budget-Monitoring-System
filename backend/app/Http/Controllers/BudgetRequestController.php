@@ -144,8 +144,9 @@ class BudgetRequestController extends Controller
             'resubmitted_at' => $approval->resubmitted_at?->toIso8601String(),
             'withdrawn_at' => $approval->withdrawn_at?->toIso8601String(),
             'withdrawn_by' => $approval->withdrawnBy?->name,
-            'can_resubmit' => $mine && $approval->isReturned(),
-            'can_withdraw' => $mine && $approval->isReturned(),
+            // Never on an archived project (read-only).
+            'can_resubmit' => $mine && $approval->isReturned() && ! $approval->project?->isArchived(),
+            'can_withdraw' => $mine && $approval->isReturned() && ! $approval->project?->isArchived(),
             // Values the "Edit and resubmit" form starts from (the maker only).
             'edit' => $mine && $approval->isReturned() ? [
                 'type' => $type,

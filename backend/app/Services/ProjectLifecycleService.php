@@ -260,6 +260,9 @@ class ProjectLifecycleService
         $closeout = $status === Project::STATUS_FOR_CLOSEOUT;
         $checks = $closeout ? $this->closeoutChecks($project) : [];
         $ready = $closeout && collect($checks)->every(fn (array $check) => $check['ok']);
+        // An archived project is read-only: no lifecycle action until it is restored.
+        $open = ! $project->isArchived();
+        $archive = app(ProjectArchiveService::class)->state($project);
 
         return $project->statusFields() + [
             'start_date' => $project->start_date?->toDateString(),
@@ -274,11 +277,18 @@ class ProjectLifecycleService
             'checks' => $checks,
             'closeout_ready' => $ready,
             'spending_blocked' => in_array($status, Project::NO_SPENDING_STATUSES, true),
+            'archived_by' => $archive['archived_by'],
+            'archive_blocker' => $archive['archive_blocker'],
+            // Records by kind and total (the Archive / Restore confirmation summary).
+            'records' => $archive['records'],
             'actions' => [
-                'extend' => in_array($status, self::RUNNING, true),
-                'complete' => $closeout,
-                'terminate' => in_array($status, self::RUNNING, true),
-                'reopen' => in_array($status, Project::CLOSED_STATUSES, true),
+                'extend' => $open && in_array($status, self::RUNNING, true),
+                'complete' => $open && $closeout,
+                'terminate' => $open && in_array($status, self::RUNNING, true),
+                'reopen' => $open && in_array($status, Project::CLOSED_STATUSES, true),
+                // ProjectArchiveService: Completed / Terminated with nothing pending; Restore once archived.
+                'archive' => $archive['can_archive'],
+                'restore' => $archive['can_restore'],
             ],
         ];
     }

@@ -36,10 +36,12 @@ class DashboardService
         if ($request->filled('project_id')) {
             $query->whereKey((int) $request->query('project_id'));
         } else {
-            $query->where('status', 'ongoing')->orderBy('id');
+            // Dashboards never open on an archived project by default.
+            $query->notArchived()->where('status', 'ongoing')->orderBy('id');
         }
 
         $project = $query->first() ?? Project::query()
+            ->notArchived()
             ->when($projectIds !== null, fn ($q) => $q->whereIn('id', $projectIds))
             ->orderBy('id')
             ->first();
@@ -57,11 +59,13 @@ class DashboardService
      */
     /**
      * @param array<int, int>|null $projectIds limit to these projects (null = all)
+     * @param bool $includeArchived also list archived projects (Reports); every row carries `archived`
      */
-    public function projectSummaries(?array $projectIds = null): array
+    public function projectSummaries(?array $projectIds = null, bool $includeArchived = false): array
     {
         return Project::query()
             ->with('fundingAgency')
+            ->when(! $includeArchived, fn ($query) => $query->notArchived())
             ->when($projectIds !== null, fn ($query) => $query->whereIn('id', $projectIds))
             ->orderBy('code')
             ->get()

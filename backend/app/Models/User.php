@@ -299,7 +299,8 @@ class User extends Authenticatable
             ->with(['role', 'project'])
             ->orderBy('id')
             ->get()
-            ->filter(fn (ProjectUser $row) => $row->project !== null && $row->role !== null)
+            // Archived projects leave the switcher (ProjectArchiveService).
+            ->filter(fn (ProjectUser $row) => $row->project !== null && $row->role !== null && ! $row->project->isArchived())
             ->groupBy('project_id')
             ->map(function ($rows) use ($labels, $accountRole) {
                 $project = $rows->first()->project;

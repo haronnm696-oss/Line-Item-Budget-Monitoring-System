@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Project;
 use App\Rules\DateInRange;
+use App\Services\ProjectArchiveService;
 use App\Services\ProjectLifecycleService;
 use App\Support\ManilaClock;
 use Illuminate\Http\Request;
@@ -81,6 +82,33 @@ class ProgramProjectStatusController extends Controller
         $project = $this->lifecycle->reopen($project, $data['reason'], $request->user());
 
         return $this->respond($project, 'Project reopened.');
+    }
+
+    /**
+     * POST /api/program/projects/{project}/archive (reason?)
+     * Completed or Terminated only, nothing pending (ProjectArchiveService).
+     */
+    public function archive(Request $request, Project $project, ProjectArchiveService $archive)
+    {
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $project = $archive->archive($project, (string) ($data['reason'] ?? ''), $request->user());
+
+        return $this->respond($project, 'Project archived. It is read-only and listed under Archived.');
+    }
+
+    /** POST /api/program/projects/{project}/restore (reason?) — the one write an archived project accepts. */
+    public function restore(Request $request, Project $project, ProjectArchiveService $archive)
+    {
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $project = $archive->restore($project, (string) ($data['reason'] ?? ''), $request->user());
+
+        return $this->respond($project, 'Project restored. It is back in the active lists.');
     }
 
     private function respond(Project $project, string $message)

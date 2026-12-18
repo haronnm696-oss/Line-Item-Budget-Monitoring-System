@@ -477,8 +477,9 @@ class ProgramUserService
             ->groupBy('project_id')
             ->map(fn ($rows) => ['id' => (int) $rows->first()->user->id, 'name' => $rows->first()->user->name]);
 
+        // Archived projects are read-only: never offered for assignment.
         return Project::query()
-            ->when($only, fn ($query) => $query->whereKey($only->id))
+            ->when($only, fn ($query) => $query->whereKey($only->id), fn ($query) => $query->notArchived())
             ->orderBy('title')
             ->get(['id', 'title', 'code', 'status', 'start_date', 'end_date', 'extended_end_date'])
             ->map(fn (Project $project) => [

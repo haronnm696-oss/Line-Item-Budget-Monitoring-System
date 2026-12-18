@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { downloadProgramProjectsCsv, fetchProgramProject, fetchProgramProjects } from '../../api/program';
 import ProgramPill from '../../components/program/ProgramPill';
 import { PROJECT_STATUSES, statusPill, statusText } from '../../lib/projectStatus';
+import { archivedFilterLabel } from '../../lib/projectArchive';
 import DownloadMenu from '../../components/DownloadMenu';
 import { reportDownloadOptions } from '../../lib/reportDownloads';
 import { projectsSummaryLine } from '../../lib/programOverview';
@@ -14,7 +15,7 @@ import { formatPct, peso } from '../../components/money';
 import { formatDateTime, formatInManila, todayInManila } from '../../lib/datetime';
 import Tip, { SPENT_RULE } from '../../components/Tip';
 
-const FILTER_KEYS = ['q', 'status', 'funder', 'leader', 'year', 'risk'];
+const FILTER_KEYS = ['q', 'status', 'funder', 'leader', 'year', 'risk', 'archived'];
 const DASH = '—';
 
 function projectPeriod(start, end) {
@@ -333,6 +334,8 @@ export default function ProgramProjects() {
   const leader = params.get('leader') ?? '';
   const year = params.get('year') ?? '';
   const atRiskOnly = params.get('risk') === '1';
+  // Archived projects are listed only under this filter (read-only; lib/projectArchive.js).
+  const archivedOnly = params.get('archived') === '1';
   const sortKey = params.get('sort') ?? '';
   const sortDir = params.get('dir') === 'desc' ? 'desc' : 'asc';
   const hasFilters = FILTER_KEYS.some((key) => params.get(key));
@@ -351,6 +354,7 @@ export default function ProgramProjects() {
     leader,
     year,
     risk: atRiskOnly ? 1 : '',
+    archived: archivedOnly ? 1 : '',
     sort: sortKey,
     dir: sortKey ? sortDir : '',
   };
@@ -428,6 +432,7 @@ export default function ProgramProjects() {
   const years = Array.isArray(data?.years) ? data.years : [];
   const summary = data?.summary ?? null;
   const atRiskCount = data?.at_risk_count ?? 0;
+  const archivedCount = data?.archived_count ?? 0;
   const leaderConflicts = Array.isArray(data?.leader_conflicts) ? data.leader_conflicts : [];
 
   function ariaSort(key) {
@@ -675,6 +680,16 @@ export default function ProgramProjects() {
           At risk · {atRiskCount}
         </button>
 
+        <button
+          type="button"
+          className={`program-btn pp-toggle${archivedOnly ? ' is-active' : ''}`}
+          aria-pressed={archivedOnly}
+          onClick={() => setFilter('archived', archivedOnly ? '' : '1')}
+        >
+          {archivedOnly && <span aria-hidden="true">✓ </span>}
+          {archivedFilterLabel(archivedCount)}
+        </button>
+
         {hasFilters && (
           <button type="button" className="pp-clear" onClick={clearFilters}>
             Clear filters
@@ -682,12 +697,20 @@ export default function ProgramProjects() {
         )}
       </div>
 
+      {archivedOnly && (
+        <p className="pu-hint" role="note">
+          <span aria-hidden="true">🗄 </span>Archived projects are read-only. Open one to see its records, or restore it from its page (More ▾ › Restore project).
+        </p>
+      )}
+
       <section className="program-card">
         {loading && !data ? (
           <div className="program-empty">Loading projects…</div>
         ) : rows.length === 0 ? (
           <div className="program-empty pp-empty">
-            No projects match these filters.{' '}
+            {archivedOnly && !FILTER_KEYS.some((key) => key !== 'archived' && params.get(key))
+              ? 'No archived projects.'
+              : 'No projects match these filters.'}{' '}
             {hasFilters && (
               <button type="button" className="pp-clear" onClick={clearFilters}>Clear filters</button>
             )}
@@ -775,7 +798,10 @@ export default function ProgramProjects() {
                           </div>
                         )}
                       </td>
-                      <td className="pp-col-status" data-label="Status">{project.status ? <ProgramPill value={project.status} {...statusPill(project)} /> : null}</td>
+                      <td className="pp-col-status" data-label="Status">
+                        {project.status ? <ProgramPill value={project.status} {...statusPill(project)} /> : null}
+                        {project.archived && <div className="pp-meta"><span aria-hidden="true">🗄 </span>Archived · read-only</div>}
+                      </td>
                       <td className="pp-col-health" data-label="Health">
                         {closed ? (
                           <span className="pp-dash" aria-label="Not applicable">{DASH}</span>

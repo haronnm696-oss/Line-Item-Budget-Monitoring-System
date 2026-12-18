@@ -198,7 +198,9 @@ class ProgramDashboardService
     {
         $today = ManilaClock::today();
         $funder = $filters['funder'] ?? null;
-        $all = $this->projects($funder)
+        // The "Archived" filter lists only archived projects; otherwise they are left out.
+        $archived = ! empty($filters['archived']);
+        $all = $this->projects($funder, $archived)
             ->map(fn (Project $project) => $this->projectRow($project, $today))
             ->values();
 
@@ -215,7 +217,10 @@ class ProgramDashboardService
                 'generated_at' => now()->toIso8601String(),
                 'funder' => $funder,
                 'project_count' => $rows->count(),
+                'archived' => $archived,
             ],
+            // How many projects are archived (the Archived filter's count).
+            'archived_count' => Project::query()->onlyArchived()->count(),
             'totals' => [
                 'budget' => round((float) $rows->sum('budget'), 2),
                 'spent' => round((float) $rows->sum('spent'), 2),
@@ -690,9 +695,14 @@ class ProgramDashboardService
         return $approval->fresh()->load(['requestedBy', 'tranche', 'liquidation']);
     }
 
-    protected function projects(?string $funder): Collection
+    /**
+     * @param bool $archived false: the active projects (Overview, Projects);
+     *                       true: only the archived ones (Projects > Archived)
+     */
+    protected function projects(?string $funder, bool $archived = false): Collection
     {
         return $this->projectQuery()
+            ->when($archived, fn ($query) => $query->onlyArchived(), fn ($query) => $query->notArchived())
             ->when($funder, function ($query) use ($funder) {
                 if (ctype_digit((string) $funder)) {
                     $query->where('funding_agency_id', (int) $funder);

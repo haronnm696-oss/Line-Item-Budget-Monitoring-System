@@ -99,7 +99,9 @@ test('the Projects page Status filter lists every status', () => {
 
 test('the header More menu keeps the lifecycle confirm dialogs; the Project status card is gone from the page', () => {
   const menu = source('components/program/ProjectLifecycleMenu.jsx');
-  assert.match(menu, /const items = lifecycleMenuItems\(lifecycle\);/);
+  // Lifecycle actions, then Archive / Restore (two-step ArchiveDialog, lib/projectArchive.js).
+  assert.match(menu, /const items = \[\.\.\.lifecycleMenuItems\(lifecycle\), \.\.\.archiveMenuItems\(lifecycle\)\];/);
+  assert.match(menu, /<ArchiveDialog kind=\{dialog\}/);
   assert.match(menu, /buttonContent=\{<>More <span aria-hidden="true">▾<\/span><\/>\}/);
   for (const title of ['Record no-cost extension', 'Mark project completed', 'Terminate project', 'Reopen project']) {
     assert.match(menu, new RegExp(`<Dialog title="${title}"`));

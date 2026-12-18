@@ -60,7 +60,8 @@ Route::get('/me', [AuthController::class, 'me'])->middleware('auth:sanctum', 'ac
 // active.account: a deactivated user loses access on the next request.
 // project.access: routes naming a project (or a project's record) are open
 // only to the Program Leader and users assigned to that project.
-Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(function () {
+// project.writable: an archived project is read-only (409 on any write).
+Route::middleware(['auth:sanctum', 'active.account', 'project.access', 'project.writable'])->group(function () {
     Route::get('/dashboard/program-leader', [DashboardController::class, 'programLeader']);
     Route::get('/projects', [ProjectController::class, 'index']);
     Route::get('/projects/{project}', [ProjectController::class, 'show']);
@@ -227,6 +228,11 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
         Route::post('/program/projects/{project}/complete', [\App\Http\Controllers\ProgramProjectStatusController::class, 'complete']);
         Route::post('/program/projects/{project}/terminate', [\App\Http\Controllers\ProgramProjectStatusController::class, 'terminate']);
         Route::post('/program/projects/{project}/reopen', [\App\Http\Controllers\ProgramProjectStatusController::class, 'reopen']);
+        // Archive (Completed / Terminated, nothing pending) and Restore (ProjectArchiveService).
+        // Restore is the one write an archived project accepts. There is no Delete project route.
+        Route::post('/program/projects/{project}/archive', [\App\Http\Controllers\ProgramProjectStatusController::class, 'archive']);
+        Route::post('/program/projects/{project}/restore', [\App\Http\Controllers\ProgramProjectStatusController::class, 'restore'])
+            ->withoutMiddleware('project.writable');
         Route::post('/program/projects/{project}/tranches', [ProgramProjectSetupController::class, 'storeTranche']);
         Route::post('/program/projects/{project}/tranches/split', [ProgramProjectSetupController::class, 'splitTranches']);
         Route::post('/program/projects/{project}/tranches/renumber', [ProgramProjectSetupController::class, 'renumberTranches']);

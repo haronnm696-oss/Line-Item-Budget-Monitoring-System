@@ -176,7 +176,9 @@ class ProgramApprovalsTest extends TestCase
         $this->approval($most, 'budget_realignment', 'approved');
         $this->approval($dost, 'disbursement', 'pending');
         $this->approval($deleted, 'disbursement', 'pending');
-        $deleted->delete();
+        // Older data: a project soft-deleted before the guard (Project::booted
+        // now refuses to delete a project with financial records).
+        Project::withoutEvents(fn () => $deleted->delete());
 
         foreach (['', $most->funding_agency_id, $other->id, 'MOST-BARMM'] as $funder) {
             $query = $funder === '' ? '' : '?funder=' . $funder;

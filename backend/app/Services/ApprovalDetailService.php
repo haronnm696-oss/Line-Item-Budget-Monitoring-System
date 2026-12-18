@@ -101,6 +101,10 @@ class ApprovalDetailService
         if (! $viewer->isProgramLeader()) {
             return [false, 'Waiting for the Program Leader.'];
         }
+        // Archived: read-only (EnsureProjectWritable refuses the decision too).
+        if ($approval->project?->isArchived()) {
+            return [false, \App\Support\ArchivedProject::BLOCKED_TEXT];
+        }
         if ((int) $approval->requested_by === (int) $viewer->id) {
             return [false, 'You cannot approve a request you created.'];
         }

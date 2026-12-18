@@ -11,7 +11,8 @@ import { formatDate, todayInManila } from '../../lib/datetime';
 import {
   checklistRows, extensionErrors, lifecycleMenuItems, reopenErrors, terminationErrors,
 } from '../../lib/projectStatus';
-import { extensionConfirm, projectName, terminationConfirm } from '../../lib/confirmSummaries';
+import { archiveConfirm, extensionConfirm, projectName, terminationConfirm } from '../../lib/confirmSummaries';
+import { archiveIntro, archiveMenuItems } from '../../lib/projectArchive';
 import ConfirmDialog from '../assistant/ConfirmDialog';
 
 /**
@@ -28,7 +29,8 @@ export default function ProjectLifecycleMenu({ projectId, project = null, lifecy
   const [dialog, setDialog] = useState(null);
   if (!lifecycle) return null;
 
-  const items = lifecycleMenuItems(lifecycle);
+  // Lifecycle actions, then Archive / Restore (lib/projectArchive.js; double confirmation).
+  const items = [...lifecycleMenuItems(lifecycle), ...archiveMenuItems(lifecycle)];
   const done = (message) => { setDialog(null); onSaved(message); };
   const close = () => setDialog(null);
 
@@ -45,7 +47,68 @@ export default function ProjectLifecycleMenu({ projectId, project = null, lifecy
       {dialog === 'complete' && <CompleteDialog projectId={projectId} project={project} onClose={close} onSaved={done} />}
       {dialog === 'terminate' && <TerminateDialog projectId={projectId} project={project} lifecycle={lifecycle} onClose={close} onSaved={done} />}
       {dialog === 'reopen' && <ReopenDialog projectId={projectId} lifecycle={lifecycle} onClose={close} onSaved={done} />}
+      {(dialog === 'archive' || dialog === 'restore') && (
+        <ArchiveDialog kind={dialog} projectId={projectId} project={project} lifecycle={lifecycle} onClose={close} onSaved={done} />
+      )}
     </>
+  );
+}
+
+/**
+ * Archive or Restore, Review → Confirm (like Terminate): this dialog says
+ * what happens and takes an optional reason; "Review archive" opens the
+ * shared ConfirmDialog with the summary (project, status, completion or
+ * termination date, records). Its "Archive project" / "Restore project"
+ * saves; Back (focused on open, also Esc) returns here with the reason kept.
+ * A refusal from the server shows in this dialog's error summary.
+ */
+function ArchiveDialog({ kind, projectId, project, lifecycle, onClose, onSaved }) {
+  const intro = archiveIntro(kind);
+  const [reason, setReason] = useState('');
+  const [reviewing, setReviewing] = useState(false);
+  const problems = useSubmitErrors({ reason }, () => ({}));
+  const { busy, save } = useSave(onSaved, { onFail: problems.fail });
+  const url = kind === 'restore' ? ENDPOINTS.programProjectRestore(projectId) : ENDPOINTS.programProjectArchive(projectId);
+  const fallback = kind === 'restore' ? 'Project restored.' : 'Project archived.';
+
+  function submit(event) {
+    event.preventDefault();
+    if (!problems.check() || busy) return;
+    setReviewing(true);
+  }
+
+  function confirm() {
+    setReviewing(false);
+    save('post', url, reason.trim() ? { reason: reason.trim() } : {}, fallback);
+  }
+
+  return (
+    <Dialog title={intro.title} labelId={`ps-${kind}-title`} busy={busy} onClose={onClose}>
+      <form className="pu-form" onSubmit={submit} noValidate>
+        {intro.lines.map((line) => <p key={line} className="pu-confirm">{line}</p>)}
+        <Field id={`ps-${kind}-reason`} label="Reason" optional full hint="Saved in the audit log.">
+          {(a11y) => <textarea {...a11y} className="program-textarea" maxLength={2000} value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} />}
+        </Field>
+        <ErrorSummary
+          errors={errorList([['reason', `ps-${kind}-reason`, 'Reason']], problems.errors)}
+          message={problems.message}
+          attempt={problems.attempt}
+          busy={busy}
+        />
+        <DialogActions busy={busy} onClose={onClose}>
+          <button type="submit" className={`program-btn ${kind === 'archive' ? 'danger' : 'primary'}`} disabled={busy}>
+            {busy ? 'Saving…' : intro.reviewLabel}
+          </button>
+        </DialogActions>
+      </form>
+      {reviewing && (
+        <ConfirmDialog
+          {...archiveConfirm(kind, { project, lifecycle, reason })}
+          onClose={() => setReviewing(false)}
+          onConfirm={confirm}
+        />
+      )}
+    </Dialog>
   );
 }
 

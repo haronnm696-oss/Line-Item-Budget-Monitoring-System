@@ -25,6 +25,7 @@ import { NO_ACTIVE_PROJECT_TEXT } from '../lib/leaderRule';
 import { myProjects, notAssignedText, pickProject, projectRoleFor } from '../lib/myProjects';
 import FundingWarnings from '../components/program/FundingWarnings';
 import QuarterlyReportCard from '../components/reports/QuarterlyReportCard';
+import { reportProjectLabel } from '../lib/projectArchive';
 
 const REPORT_TYPES = [
   {
@@ -123,7 +124,8 @@ export default function Reports({ programMode = false, initialCode = '' }) {
 
   useEffect(() => {
     let alive = true;
-    client.get(ENDPOINTS.projects)
+    // Archived projects stay reportable (read-only): the API leaves them out unless asked.
+    client.get(ENDPOINTS.projects, { params: { include_archived: 1 } })
       .then((response) => {
         if (alive) setProjectsResult({ attempt: projectsAttempt, list: myProjects(response.data, myRole) });
       })
@@ -497,7 +499,7 @@ export default function Reports({ programMode = false, initialCode = '' }) {
             >
               {projectsStatus === 'ready'
                 ? projectList.map((p) => (
-                  <option key={p.id} value={p.code}>{p.title} ({p.code})</option>
+                  <option key={p.id} value={p.code}>{reportProjectLabel(p)}</option>
                 ))
                 : <option value="">{placeholder}</option>}
             </select>

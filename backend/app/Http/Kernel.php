@@ -68,5 +68,6 @@ class Kernel extends HttpKernel
         'role.program-leader' => \App\Http\Middleware\EnsureProgramLeader::class,
         'active.account' => \App\Http\Middleware\EnsureActiveAccount::class,
         'project.access' => \App\Http\Middleware\EnsureProjectAccess::class,
+        'project.writable' => \App\Http\Middleware\EnsureProjectWritable::class,
     ];
 }

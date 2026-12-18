@@ -95,6 +95,8 @@ class AuditEntryPresenter
         'project_completed' => 'Project marked completed',
         'project_terminated' => 'Project terminated',
         'project_reopened' => 'Project reopened',
+        'project_archived' => 'Project archived',
+        'project_restored' => 'Project restored',
     ];
 
     private const APPROVAL_TYPES = [

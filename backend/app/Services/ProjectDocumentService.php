@@ -36,7 +36,8 @@ class ProjectDocumentService
     public function access(Project $project, User $user): ?string
     {
         if ($user->isProgramLeader()) {
-            return self::MANAGE;
+            // An archived project is read-only (ProjectArchiveService).
+            return $project->isArchived() ? self::DOWNLOAD : self::MANAGE;
         }
         $roles = $user->rolesOn($project);
 
