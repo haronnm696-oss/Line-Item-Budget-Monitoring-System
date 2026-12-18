@@ -199,7 +199,9 @@ test('Approve and Return keep the same handlers, payload, reason rule and disabl
   assert.match(panel, /decision === 'returned' && !reason\.trim\(\) \? \{ remarks: 'A reason is required to return a request\.' \} : \{\}/);
   assert.match(panel, /if \(busy \|\| !problems\.check\(decision\)\) return;/);
   assert.match(panel, /disabled=\{busy\} onClick=\{\(\) => \{ setReturning\(true\); problems\.reset\(\); \}\}>Return<\/button>/);
-  assert.match(panel, /<button type="button" className="program-btn primary" disabled=\{busy\} onClick=\{\(\) => decide\('approved'\)\}>/);
+  // Approve opens the confirmation (Approve LIB: Review → Confirm); its button decides.
+  assert.match(panel, /<button type="button" className="program-btn primary" disabled=\{busy\} onClick=\{\(\) => \{ problems\.reset\(\); setConfirming\(true\); \}\}>/);
+  assert.match(panel, /onConfirm=\{\(_reason, fail\) => decide\('approved', fail\)\}/);
   assert.match(panel, /<button type="button" className="program-btn primary" disabled=\{busy\} onClick=\{\(\) => decide\('returned'\)\}>/);
   assert.match(panel, /const actions = approval\?\.can_decide \? \(returning \?/);
   // Return is outlined red on a LIB only.

@@ -15,6 +15,8 @@ import DetailModal, { DetailNote } from '../DetailModal';
 import { CheckTile, CheckTiles, FormBFullTable, FormBSummaryTable } from '../projects/LibChecks';
 import { formBSummary, libCheckTiles, libNoteText, relativeDays } from '../../lib/libChecks';
 import { exportFormBPdf } from '../../lib/formBExport';
+import { approveConfirm, returnSummaryText } from '../../lib/confirmSummaries';
+import ConfirmDialog from '../assistant/ConfirmDialog';
 
 const KIND_ICON = { expense: '▤', fund_release: '₱', realignment: '⇄', liquidation: '▤', payroll: '₱', lib: '▦' };
 const TRANCHE_STATUS = { released: 'Released', due: 'Due', pending: 'Not yet due', overdue: 'Overdue' };
@@ -316,6 +318,8 @@ const DETAILS = {
 export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
   const [result, setResult] = useState(null); // { id, approval } | { id, error }
   const [returning, setReturning] = useState(false);
+  // Approve opens a confirmation with the summary (Approve LIB: Review → Confirm).
+  const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const problems = useSubmitErrors({ remarks: reason }, (decision) => (
@@ -349,18 +353,21 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
   const lastReturn = approval?.history?.filter((entry) => entry.event === 'returned' && entry.reason).at(-1) ?? null;
   const kind = approval?.details?.kind;
 
-  async function decide(decision) {
+  // `confirmFail`: Approve runs from the confirmation dialog, which shows its own error.
+  async function decide(decision, confirmFail = null) {
     if (busy || !problems.check(decision)) return;
     setBusy(true);
     try {
       await decideApproval(approval.id, { decision, remarks: decision === 'returned' ? reason.trim() : '' });
+      setConfirming(false);
       onDecided(decision === 'approved'
         ? `Approved “${approval.title}”.`
         : `Returned “${approval.title}”.`);
     } catch (requestError) {
       const message = messageFor(requestError, decision === 'approved' ? 'Unable to approve this request.' : 'Unable to return this request.');
       const aboutReason = decision === 'returned' && requestError?.response?.data?.errors?.remarks;
-      problems.fail(aboutReason ? { remarks: message } : {}, message);
+      if (confirmFail) confirmFail({}, message);
+      else problems.fail(aboutReason ? { remarks: message } : {}, message);
     } finally {
       setBusy(false);
     }
@@ -397,7 +404,7 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
   ) : (
     <>
       <button type="button" className={`program-btn${isLib ? ' is-danger-outline' : ''}`} disabled={busy} onClick={() => { setReturning(true); problems.reset(); }}>Return</button>
-      <button type="button" className="program-btn primary" disabled={busy} onClick={() => decide('approved')}>
+      <button type="button" className="program-btn primary" disabled={busy} onClick={() => { problems.reset(); setConfirming(true); }}>
         {busy ? 'Saving…' : 'Approve'}
       </button>
     </>
@@ -410,6 +417,7 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
       )}
       {returning && (
         <div className="program-field pa-return-field">
+          <p className="pa-return-summary">{returnSummaryText(approval)}</p>
           <FormLabel htmlFor="pa-return-reason" required>Reason for returning</FormLabel>
           <textarea
             id="pa-return-reason"
@@ -428,6 +436,7 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
   ) : null;
 
   return (
+    <>
     <DetailModal
       titleId="pa-panel-title"
       className={isLib ? 'dm-lib' : ''}
@@ -492,5 +501,14 @@ export default function ApprovalPanel({ approvalId, onClose, onDecided }) {
         </>
       )}
     </DetailModal>
+    {confirming && approval?.can_decide && (
+      <ConfirmDialog
+        {...approveConfirm(approval, { itemCount: isLib ? formBSummary(approval.details?.form_b).itemCount : null })}
+        busy={busy}
+        onClose={() => setConfirming(false)}
+        onConfirm={(_reason, fail) => decide('approved', fail)}
+      />
+    )}
+    </>
   );
 }

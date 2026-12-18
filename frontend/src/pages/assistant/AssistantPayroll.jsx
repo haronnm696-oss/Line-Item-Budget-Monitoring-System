@@ -28,6 +28,7 @@ import AssistantRecordPanel from '../../components/assistant/AssistantRecordPane
 import StagePill from '../../components/assistant/StagePill';
 import RoutingTimeline from '../../components/assistant/RoutingTimeline';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
+import ConfirmDialog from '../../components/assistant/ConfirmDialog';
 import { peso } from '../../components/money';
 import { NoReleaseHint, ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
@@ -398,7 +399,7 @@ export default function AssistantPayroll() {
                       </div>
                       <DocumentList key={`${batch.id}#${refreshKey}`} type="payroll" id={batch.id} />
                       {editable && docs.some((doc) => Number(doc.uploaded_by?.id) === Number(user?.id)) && (
-                        <OwnDocuments docs={docs.filter((doc) => Number(doc.uploaded_by?.id) === Number(user?.id))} onRemoved={(text) => { actions.setFeedback({ tone: 'ok', text }); reload(); }} onError={(text) => actions.setFeedback({ tone: 'error', text })} />
+                        <OwnDocuments batchLabel={batch.reference} docs={docs.filter((doc) => Number(doc.uploaded_by?.id) === Number(user?.id))} onRemoved={(text) => { actions.setFeedback({ tone: 'ok', text }); reload(); }} onError={(text) => actions.setFeedback({ tone: 'error', text })} />
                       )}
                     </section>
                   )}
@@ -423,17 +424,25 @@ export default function AssistantPayroll() {
   );
 }
 
-/** Remove one of your own payroll documents while the batch is a draft or returned. */
-function OwnDocuments({ docs, onRemoved, onError }) {
+/**
+ * Remove one of your own payroll documents while the batch is a draft or
+ * returned, after a confirmation (the file is deleted for good).
+ */
+function OwnDocuments({ batchLabel, docs, onRemoved, onError }) {
   const [busy, setBusy] = useState(null);
+  const [removing, setRemoving] = useState(null);
 
-  async function remove(doc) {
+  async function remove(_reason, fail) {
+    const doc = removing;
     setBusy(doc.id);
     try {
       await apiWrite('delete', ENDPOINTS.document(doc.id));
+      setRemoving(null);
       onRemoved(`Removed ${doc.file_name}.`);
     } catch (error) {
-      onError(errorText(error, 'Could not remove the document. Please try again.'));
+      const message = errorText(error, 'Could not remove the document. Please try again.');
+      fail({}, message);
+      onError(message);
     } finally {
       setBusy(null);
     }
@@ -447,11 +456,23 @@ function OwnDocuments({ docs, onRemoved, onError }) {
           <li key={doc.id} className="ld-doc">
             <div className="ld-doc-main"><b>{doc.file_name}</b></div>
             <div className="ld-doc-actions">
-              <button type="button" className="program-btn sm danger" disabled={busy !== null} onClick={() => remove(doc)}>{busy === doc.id ? 'Removing…' : 'Remove'}</button>
+              <button type="button" className="program-btn sm danger" disabled={busy !== null} onClick={() => setRemoving(doc)}>{busy === doc.id ? 'Removing…' : 'Remove'}</button>
             </div>
           </li>
         ))}
       </ul>
+      {removing && (
+        <ConfirmDialog
+          title="Remove this document?"
+          body={`${removing.file_name} is removed from ${batchLabel ? `payroll ${batchLabel}` : 'this payroll'}. This cannot be undone.`}
+          confirmLabel="Remove document"
+          busyLabel="Removing…"
+          danger
+          busy={busy !== null}
+          onClose={() => setRemoving(null)}
+          onConfirm={remove}
+        />
+      )}
     </div>
   );
 }

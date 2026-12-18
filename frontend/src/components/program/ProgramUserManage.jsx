@@ -22,6 +22,8 @@ import { errorList, invalidProps } from '../../lib/formErrors';
 import { useAcademicUnits } from '../../lib/useAcademicUnits';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import { projectTabPath } from '../../lib/projectDetailTabs';
+import { deactivateConfirm } from '../../lib/confirmSummaries';
+import ConfirmDialog from '../assistant/ConfirmDialog';
 
 /**
  * "Manage" menu for one person: a real menu button (aria-haspopup="menu",
@@ -447,15 +449,23 @@ export function ChangeRoleDialog({ user, busy, onSave, onClose }) {
 export function StatusDialog({ user, busy, onSave, onClose }) {
   const deactivating = user.is_active;
   const [reason, setReason] = useState('');
+  // Deactivate: Review → Confirm (the summary first; "Deactivate user" there saves).
+  const [reviewing, setReviewing] = useState(false);
   const problems = useSubmitErrors({ reason }, () => (
     deactivating && !reason.trim() ? { reason: 'A reason is required to deactivate an account.' } : {}
   ));
   const { errors } = problems;
 
+  function send() {
+    setReviewing(false);
+    onSave({ is_active: !deactivating, reason: reason.trim() || null }, problems.fail);
+  }
+
   function submit(event) {
     event.preventDefault();
     if (busy || !problems.check()) return;
-    onSave({ is_active: !deactivating, reason: reason.trim() || null }, problems.fail);
+    if (deactivating) setReviewing(true);
+    else send();
   }
 
   return (
@@ -494,11 +504,19 @@ export function StatusDialog({ user, busy, onSave, onClose }) {
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           {!(deactivating && user.is_self) && (
             <button type="submit" className={`program-btn ${deactivating ? 'danger' : 'primary'}`} disabled={busy}>
-              {busy ? 'Saving…' : deactivating ? 'Deactivate account' : 'Reactivate account'}
+              {busy ? 'Saving…' : deactivating ? 'Review deactivation' : 'Reactivate account'}
             </button>
           )}
         </div>
       </form>
+      {reviewing && (
+        <ConfirmDialog
+          {...deactivateConfirm(user, reason)}
+          busy={busy}
+          onClose={() => setReviewing(false)}
+          onConfirm={send}
+        />
+      )}
     </Dialog>
   );
 }

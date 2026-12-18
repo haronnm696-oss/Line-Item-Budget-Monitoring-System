@@ -591,8 +591,9 @@ export default function ProgramProjectDetail() {
       {dialog?.kind === 'removeTranche' && (
         <RemoveDialog
           title="Remove release"
-          text={`Remove ${dialog.item.name} (${peso(dialog.item.amount)}, planned ${formatDate(dialog.item.planned_release_date)})?`}
+          text={`Remove ${dialog.item.name} (${peso(dialog.item.amount)}, planned ${formatDate(dialog.item.planned_release_date)}) from ${project.code ?? project.title}?`}
           url={dialog.url}
+          confirmLabel="Remove release"
           onClose={() => setDialog(null)}
           onSaved={saved}
         />

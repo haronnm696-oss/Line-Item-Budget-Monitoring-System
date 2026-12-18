@@ -137,6 +137,7 @@ export function useRecordActions({ projectId, onChanged }) {
         title={`Cancel this ${noun}?`}
         body={`${what(modal.item)} stops here and no check is issued for it. This cannot be undone.`}
         confirmLabel={`Cancel ${noun}`}
+        cancelLabel="Keep it"
         busyLabel="Cancelling…"
         danger
         reasonLabel="Reason"
