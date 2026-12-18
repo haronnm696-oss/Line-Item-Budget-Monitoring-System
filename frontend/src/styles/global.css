@@ -4791,7 +4791,7 @@ button.pp-menu-item{
   padding:6px 12px;border:1px solid var(--pg-card-border);border-radius:10px;background:#FBF8F3;font-size:13px;overflow-wrap:anywhere;
 }
 .fbi-file-actions{display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap}
-.fbi-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.fbi-tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .fbi-tile{border:1px solid var(--pg-card-border);border-radius:10px;padding:10px 12px;background:#fff;min-width:0}
 .fbi-tile.is-ok{background:var(--pg-healthy-bg);border-color:#BFE3CD;color:var(--pg-healthy)}
 .fbi-tile.is-error{background:var(--pg-risk-bg);border-color:#F3C4C4;color:var(--pg-risk)}
@@ -4814,9 +4814,37 @@ button.pp-menu-item{
 .fbi-footer{align-items:center;flex-wrap:wrap}
 .fbi-footer-note{margin:0 auto 0 0}
 .fbi-footer .program-btn{white-space:nowrap}
+/* Rows imported to be fixed: red like the LIB will show them (#9B2C22 on #FCEBEA ≈ 6.9:1). */
+.fbi-tile.is-fix{background:#FCEBEA;border-color:#F0C5C0;color:#9B2C22}
+.fbi-table tr.is-fix td{background:#FCEBEA}
+.fbi-table tr.is-fix td:first-child{box-shadow:inset 4px 0 0 #B3382C}
+.fbi-table tr.is-fix .fbi-mark,.fbi-table tr.is-fix .fbi-row-error{color:#9B2C22}
+.fbi-fix-note{margin:0;color:#9B2C22;text-align:right}
+/* Add to / Replace the current draft. */
+.fbi-mode{margin:0;padding:10px 12px;border:1px solid var(--pg-card-border);border-radius:10px;display:grid;gap:6px}
+.fbi-mode legend{padding:0 4px;font-size:13px;font-weight:650;color:var(--pg-ink)}
+.fbi-mode-option{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:4px 0;cursor:pointer}
+.fbi-mode-option input{width:18px;height:18px;margin:3px 0 0;flex:none;accent-color:#6F1D2A}
+.fbi-mode-option.is-disabled{cursor:not-allowed}
+.fbi-mode-option.is-disabled .fbi-mode-label{color:var(--pg-muted)}
+.fbi-mode-label{display:block;font-size:14px;font-weight:600;color:var(--pg-ink)}
+.fbi-mode-hint{display:block;margin:2px 0 0}
 @media (max-width: 700px){
   .fbi-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fbi-fix-note{text-align:left}
 }
+
+/* LIB rows that need fixing (LibIssueService, Draft / Returned only). The red
+   stripe takes the place of the PS / MOOE stripe on that row only.
+   #9B2C22 on #FCEBEA ≈ 6.9:1. */
+.fb-table tr.fb-item.has-issue > *{background:#FCEBEA}
+.fb-table .fb-band tr.fb-item.has-issue > :first-child{box-shadow:inset 4px 0 0 #B3382C}
+.fb-issues{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:2px;color:#9B2C22;font-size:12.5px;font-weight:600;overflow-wrap:anywhere}
+.fb-table .fb-fix{min-height:44px;padding:4px 14px;margin-right:6px;border-color:#B3382C;color:#9B2C22;background:#fff;font-weight:650}
+.fb-table .fb-fix:hover{background:#FCEBEA}
+.fb-issue-alert{margin:0 0 12px;padding:12px 14px;border:1px solid #F0C5C0;border-left:4px solid #B3382C;border-radius:10px;background:#FCEBEA;color:#9B2C22}
+.fb-issue-alert-title{margin:0;font-weight:650;font-size:14px}
+.fb-issue-alert ul{margin:6px 0 0;padding-left:20px;font-size:13px}
 
 @media (max-width: 760px){
   .li-grid{grid-template-columns:repeat(2,minmax(0,1fr))}

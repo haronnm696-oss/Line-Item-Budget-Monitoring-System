@@ -5,6 +5,7 @@ import { peso } from '../money';
 import { lineItemActions, menuOptions } from '../../lib/projectRowActions';
 import { sourceLabels } from '../../lib/fundingSource';
 import Tip from '../Tip';
+import { issuesAlert, rowIssues } from '../../lib/libIssues';
 
 /** The sum of valueOf(item) over every line item under one Form B node (a group, cost type, section…). */
 function sumOf(node, valueOf) {
@@ -74,17 +75,31 @@ function TotalRow({ className, label, totals, node, opts, scope = 'row' }) {
   );
 }
 
-/** One line item: name, Form B computation, the two amounts, spent (and pending / available, or remaining), actions. */
+/**
+ * One line item: name, Form B computation, the two amounts, spent (and
+ * pending / available, or remaining), actions. With `opts.issues`, a line
+ * item that needs fixing (LibIssueService) is red with its messages under
+ * the name, and a Fix button that opens its Edit dialog (setup only).
+ */
 function ItemRow({ item, inSub, opts }) {
   const { setup, onOpen, duplicate, balances } = opts;
   const used = setup?.used_line_items.includes(item.id);
   const over = item.spent > item.allocated;
   const balance = balances ? balanceOf(item, balances) : null;
+  const issues = rowIssues(item, opts.issues);
+  const messagesId = `fb-issues-${item.id}`;
   return (
-    <tr className={`fb-item${inSub ? ' in-sub' : ''}`}>
+    <tr className={`fb-item${inSub ? ' in-sub' : ''}${issues.length > 0 ? ' has-issue' : ''}`}>
       <td>
         <div>{item.name}</div>
         {item.computation && <div className="fb-computation">{item.computation}</div>}
+        {issues.length > 0 && (
+          <ul className="fb-issues" id={messagesId}>
+            {issues.map((issue) => (
+              <li key={`${issue.code}-${issue.message}`}><span aria-hidden="true">⚠ </span><span className="pa-sr-only">Needs fixing: </span>{issue.message}</li>
+            ))}
+          </ul>
+        )}
       </td>
       <td className="num">{peso(item.implementing_agency_amount)}</td>
       <td className="num">{peso(item.funder_amount)}</td>
@@ -102,6 +117,11 @@ function ItemRow({ item, inSub, opts }) {
       {setup && (
         <td className="pd-actions">
           {used && <span className="project-code" title="It has expenses, payroll or purchase requests">🔒 In use </span>}
+          {issues.length > 0 && onOpen && (
+            <button type="button" className="program-btn fb-fix" aria-label={`Fix ${item.name}`} aria-describedby={messagesId} onClick={() => onOpen({ kind: 'line', item })}>
+              Fix
+            </button>
+          )}
           <RowMenu name={item.name} options={menuOptions(lineItemActions(item, { used, duplicate }), onOpen)} />
         </td>
       )}
@@ -179,39 +199,52 @@ function FormBSection({ section, opts, gap }) {
  *   line_items). Adds Pending and Available (allocated − spent − pending)
  *   instead of Remaining, on every row and sub-total.
  * - `duplicate`: adds "Duplicate" to the row menus (LIB Draft or Returned).
+ * - `issues`: shows what still needs fixing (the Project Leader's draft and
+ *   the Program Leader viewing it): the alert above the table and the red
+ *   rows. The server sends issues for a Draft / Returned LIB only, so an
+ *   approved LIB is never red.
  */
-export default function FormBTable({ formB, setup = null, onOpen, remaining = false, duplicate = false, balances = null }) {
+export default function FormBTable({ formB, setup = null, onOpen, remaining = false, duplicate = false, balances = null, issues = false }) {
   const sections = formB?.sections ?? [];
   const labels = sourceLabels(formB?.labels);
   const balanceMap = Array.isArray(balances) ? new Map(balances.map((row) => [row.id, row])) : null;
-  const opts = { setup, onOpen, remaining, duplicate, balances: balanceMap };
+  const opts = { setup, onOpen, remaining, duplicate, balances: balanceMap, issues };
+  const alert = issues ? issuesAlert(formB) : null;
   return (
-    <div className="program-scroll">
-      <table className="program-table fb-table">
-        <caption className="pa-sr-only">Line-item budget in Form B layout</caption>
-        <thead>
-          <tr>
-            <th scope="col">Particulars</th>
-            <th scope="col" className="num">{labels.implementing_agency}</th>
-            <th scope="col" className="num">{labels.funder}</th>
-            <th scope="col" className="num">Total</th>
-            <th scope="col" className="num"><Tip>Spent</Tip></th>
-            {balanceMap ? (
-              <>
-                <th scope="col" className="num">Pending</th>
-                <th scope="col" className="num"><Tip text="Available = allocated − spent − pending">Available</Tip></th>
-              </>
-            ) : remaining && <th scope="col" className="num">Remaining</th>}
-            {setup && <th scope="col"><span className="pa-sr-only">Actions</span></th>}
-          </tr>
-        </thead>
-        {sections.map((section, index) => <FormBSection key={section.type} section={section} opts={opts} gap={index > 0} />)}
-        {formB?.grand_total && (
-          <tfoot>
-            <TotalRow className="fb-grand" label="Grand total" totals={formB.grand_total} node={formB} opts={opts} />
-          </tfoot>
-        )}
-      </table>
-    </div>
+    <>
+      {alert && (
+        <div className="fb-issue-alert" role="status">
+          <p className="fb-issue-alert-title"><span aria-hidden="true">⚠ </span>{alert.title}</p>
+          {alert.lines.length > 0 && <ul>{alert.lines.map((line) => <li key={line}>{line}</li>)}</ul>}
+        </div>
+      )}
+      <div className="program-scroll">
+        <table className="program-table fb-table">
+          <caption className="pa-sr-only">Line-item budget in Form B layout</caption>
+          <thead>
+            <tr>
+              <th scope="col">Particulars</th>
+              <th scope="col" className="num">{labels.implementing_agency}</th>
+              <th scope="col" className="num">{labels.funder}</th>
+              <th scope="col" className="num">Total</th>
+              <th scope="col" className="num"><Tip>Spent</Tip></th>
+              {balanceMap ? (
+                <>
+                  <th scope="col" className="num">Pending</th>
+                  <th scope="col" className="num"><Tip text="Available = allocated − spent − pending">Available</Tip></th>
+                </>
+              ) : remaining && <th scope="col" className="num">Remaining</th>}
+              {setup && <th scope="col"><span className="pa-sr-only">Actions</span></th>}
+            </tr>
+          </thead>
+          {sections.map((section, index) => <FormBSection key={section.type} section={section} opts={opts} gap={index > 0} />)}
+          {formB?.grand_total && (
+            <tfoot>
+              <TotalRow className="fb-grand" label="Grand total" totals={formB.grand_total} node={formB} opts={opts} />
+            </tfoot>
+          )}
+        </table>
+      </div>
+    </>
   );
 }

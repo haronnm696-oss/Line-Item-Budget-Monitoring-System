@@ -811,6 +811,8 @@ class ProjectFinancialService
         $project->loadMissing('fundingAgency');
         $items = $project->libCategories()->orderBy('id')->get();
         $spent = self::spentByLineItem($project->id);
+        // Draft / Returned only: what still needs fixing (LibIssueService, worked out live).
+        $issues = app(LibIssueService::class)->forFormB($project, $items);
 
         $row = fn (LibCategory $item) => [
             'id' => $item->id,
@@ -831,6 +833,7 @@ class ProjectFinancialService
             'funder_amount' => round((float) $item->funder_amount, 2),
             'allocated' => round((float) $item->allocated_amount, 2),
             'spent' => round((float) ($spent[$item->id] ?? 0), 2),
+            'issues' => $issues['items'][$item->id] ?? [],
         ];
         $rows = $items->map($row);
         $totals = function ($subset) {
@@ -871,6 +874,9 @@ class ProjectFinancialService
             'sections' => $sections,
             'grand_total' => $totals($rows),
             'warnings' => $this->fundingWarnings($project, $totals($rows)),
+            // Line items that need fixing, and the LIB checks (Draft / Returned; 0 and [] otherwise).
+            'issue_count' => $issues['issue_count'],
+            'lib_issues' => $issues['lib'],
         ];
     }
 

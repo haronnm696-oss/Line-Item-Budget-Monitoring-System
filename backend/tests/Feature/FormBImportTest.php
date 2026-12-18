@@ -159,8 +159,12 @@ class FormBImportTest extends TestCase
     // ---------------------------------------------------------------- row rules
 
     /**
-     * Every case through the preview and through the single add: the same
-     * ready / refused outcome, the same field, and the same funder share.
+     * Every case through the preview and through the single add. What the
+     * single add accepts is ready with the same funder share. What it
+     * refuses is either not imported (error: blank, unreadable, unknown,
+     * cannot be stored as typed) or imported to be fixed (fix: the live
+     * checks of LibIssueService), on the same fields. The total budget is a
+     * LIB check: the row is ready.
      */
     public function test_every_row_rule_matches_the_single_add(): void
     {
@@ -192,6 +196,11 @@ class FormBImportTest extends TestCase
             'same name as saved' => ['category_type' => 'MOOE', 'expense_group' => 'Supplies', 'line_item_name' => 'Supplies', 'cost_type' => null],
             'other group' => ['expense_group' => 'Representation Expenses'],
         ];
+        // Refused by the single add, imported by the file and shown red.
+        $fix = ['rate 0 alone', 'one time with periods', 'monthly without periods', 'quantity 0', 'quantity too big',
+            'rate too big', 'periods 121', 'same name as saved'];
+        // Refused by the single add, ready in the file (the LIB check on submit).
+        $libCheck = ['over budget'];
         $paid = ['month' => 'Monthly', 'quarter' => 'Quarterly'];
         $field = ['category_type' => 'category', 'cost_type' => 'cost_type', 'expense_group' => 'expense_group', 'expense_subgroup' => 'sub_group',
             'line_item_name' => 'item', 'quantity' => 'quantity', 'rate' => 'rate', 'rate_period' => 'paid', 'periods' => 'periods',
@@ -222,7 +231,11 @@ class FormBImportTest extends TestCase
                 AuditLogger::muted(fn () => LibCategory::whereKey($single->json('line_item.id'))->delete());
             } else {
                 $single->assertStatus(422);
-                $this->assertSame('error', $preview['status'], "{$label}: the single add refuses it");
+                if (in_array($label, $libCheck, true)) {
+                    $this->assertSame('ok', $preview['status'], "{$label}: a LIB check, the row is ready");
+                    continue;
+                }
+                $this->assertSame(in_array($label, $fix, true) ? 'fix' : 'error', $preview['status'], "{$label}: the single add refuses it");
                 $columns = array_column($preview['errors'], 'column');
                 $expected = array_map(fn ($key) => $field[$key] ?? $key, array_keys($single->json('errors')));
                 $this->assertSame([], array_values(array_diff($expected, $columns)), "{$label}: same fields refused");
@@ -305,36 +318,40 @@ class FormBImportTest extends TestCase
         $this->assertSame($audits, AuditTrail::count());
     }
 
-    public function test_the_import_checks_the_file_again_and_adds_only_ready_rows_with_one_audit_entry(): void
+    public function test_the_import_checks_the_file_again_and_adds_the_rows_that_can_be_saved_with_one_audit_entry(): void
     {
         $file = fn () => $this->csv([
             'MOOE,,Utilities,,Electricity,1,"200,000.00",,,',
             'MOOE,,Utilities,,Water,1,"200,000.00",,,',
             'MOOE,,Utilities,,Broken,1,abc,,,',
         ], self::HEADER, 'budget 2026.csv');
-        $this->preview($file())->assertJsonPath('counts.ready', 2);
+        $this->preview($file())->assertJsonPath('counts.ready', 2)->assertJsonPath('counts.fix', 0);
 
-        // Between the preview and the import, another line item takes 150,000:
-        // the second row no longer fits the total budget.
+        // Between the preview and the import, a line item named Water is
+        // added: the Water row now needs fixing, and is still imported.
         $this->postJson("/api/projects/{$this->project->id}/line-items", [
-            'category_type' => 'MOOE', 'expense_group' => 'Utilities', 'line_item_name' => 'Internet', 'quantity' => 1, 'rate' => 150000,
+            'category_type' => 'MOOE', 'expense_group' => 'Utilities', 'line_item_name' => 'Water', 'quantity' => 1, 'rate' => 150000,
         ])->assertCreated();
         $audits = AuditTrail::count();
 
         // Rows sent back by the browser are never read.
         $this->import($file(), ['rows' => [['item' => 'Injected', 'funder_amount' => 1]]])
             ->assertCreated()
-            ->assertJsonPath('imported', 1)
-            ->assertJsonPath('skipped', 2)
-            ->assertJsonPath('message', 'Imported 1 line item.');
+            ->assertJsonPath('imported', 2)
+            ->assertJsonPath('need_fixing', 1)
+            ->assertJsonPath('skipped', 1)
+            ->assertJsonPath('mode', 'add')
+            ->assertJsonPath('message', 'Imported 2 line items (1 needs fixing).');
 
-        $this->assertSame(['Electricity', 'Internet', 'Supplies'], LibCategory::where('project_id', $this->project->id)->orderBy('line_item_name')->pluck('line_item_name')->all());
+        $this->assertSame(['Electricity', 'Supplies', 'Water', 'Water'], LibCategory::where('project_id', $this->project->id)->orderBy('line_item_name')->pluck('line_item_name')->all());
         $this->assertSame($audits + 1, AuditTrail::count());
         $entry = AuditTrail::latest('id')->first();
-        $this->assertSame(['imported', 'Project', 'Form B imported: 1 row from budget 2026.csv'], [$entry->action, $entry->model_type, $entry->reason]);
+        $this->assertSame(['imported', 'Project', 'Form B imported (add): 2 rows from budget 2026.csv (1 need fixing)'], [$entry->action, $entry->model_type, $entry->reason]);
         $this->assertSame((int) $this->project->id, (int) $entry->project_id);
+        $this->assertSame('add', $entry->new_values['mode']);
+        $this->assertSame(1, $entry->new_values['rows_need_fixing']);
 
-        // Nothing ready: nothing saved, no entry.
+        // Nothing that can be saved: nothing saved, no entry.
         $this->import($this->csv(['MOOE,,Utilities,,Broken,1,abc,,,']))->assertStatus(422)->assertJsonValidationErrors(['file']);
         $this->assertSame($audits + 1, AuditTrail::count());
     }
@@ -358,14 +375,14 @@ class FormBImportTest extends TestCase
         $this->assertSame($audits, AuditTrail::count());
     }
 
-    public function test_a_row_repeated_in_the_file_is_refused_like_a_second_add(): void
+    public function test_a_row_repeated_in_the_file_is_imported_to_be_fixed(): void
     {
         $rows = $this->preview($this->csv([
             'MOOE,,Utilities,,Electricity,1,100,,,',
             'MOOE,,utilities,,electricity,1,100,,,',
         ]))->json('rows');
-        $this->assertSame(['ok', 'error'], array_column($rows, 'status'));
-        $this->assertSame('item', $rows[1]['errors'][0]['column']);
+        $this->assertSame(['ok', 'fix'], array_column($rows, 'status'));
+        $this->assertSame(['column' => 'item', 'message' => 'Same name as another MOOE line item in this group. Rename or remove one.', 'code' => 'duplicate_name'], $rows[1]['errors'][0]);
     }
 
     public function test_both_endpoints_are_rate_limited_per_user(): void

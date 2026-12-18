@@ -312,7 +312,8 @@ export default function ProgramProjectDetail() {
           {sections.length === 0 ? (
             <p className="pl-inbox-empty">No line items recorded yet.</p>
           ) : (
-            <FormBTable formB={formB} />
+            // Red rows only while the LIB is Draft / Returned (the server sends no issues otherwise); read-only, so no Fix.
+            <FormBTable formB={formB} issues />
           )}
         </section>
       </TabPanel>

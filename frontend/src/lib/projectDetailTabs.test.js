@@ -127,7 +127,8 @@ test('Line-item budget tab: Form B, LIB status, Locked, Review LIB', () => {
   assert.match(budget, /<LibPill status=\{lib\.status\} \/>/);
   assert.match(budget, /Review LIB \(Approve \/ Return\)/);
   assert.match(budget, /Locked/);
-  assert.match(budget, /<FormBTable formB=\{formB\} \/>/);
+  // Read-only; red rows while the LIB is Draft / Returned (no setup, so no Fix).
+  assert.match(budget, /<FormBTable formB=\{formB\} issues \/>/);
 });
 
 test('Releases tab: Add release, Split, the per-row menus', () => {

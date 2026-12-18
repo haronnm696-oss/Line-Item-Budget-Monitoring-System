@@ -239,7 +239,7 @@ export function LibEditor({ projectId, projectCode = '', state, onChanged }) {
             {sections.length === 0 ? (
               <p className="pl-inbox-empty">{canEdit ? 'No line items yet. Add the first one.' : 'No line items yet.'}</p>
             ) : (
-              <FormBTable formB={formB} setup={canEdit ? setup : null} onOpen={openDialog} duplicate={canAdd} />
+              <FormBTable formB={formB} setup={canEdit ? setup : null} onOpen={openDialog} duplicate={canAdd} issues />
             )}
           </section>
 

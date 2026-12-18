@@ -57,9 +57,11 @@ export function submitLib(projectId, note) {
  * the import. The file is sent both times: the server reads and checks it
  * again and never takes rows from the browser.
  */
-export function sendFormBImport(projectId, file, { confirm = false } = {}) {
+export function sendFormBImport(projectId, file, { confirm = false, mode = 'add' } = {}) {
   const form = new FormData();
   form.append('file', file);
+  // add (to the current draft) or replace (its line items), FormBImportService.
+  form.append('mode', mode);
   if (confirm) form.append('confirm', '1');
   return performWrite(() => client.post(ENDPOINTS.lineItemsImport(projectId), form));
 }
