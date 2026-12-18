@@ -249,6 +249,51 @@ class ProjectArchiveTest extends TestCase
         $this->assertNotSame(409, $this->patchJson("/api/program/projects/{$this->otherProject->id}", ['title' => 'Other renamed'])->status());
     }
 
+    public function test_the_confirmation_summary_gets_the_record_counts(): void
+    {
+        $this->expenseIn('verified', null, true, ['date_issued' => '2026-05-10', 'check_no' => 'CHK-2']);
+        $this->closeProject();
+
+        $records = $this->actingAs($this->programLeader)->getJson("/api/program/projects/{$this->project->id}")
+            ->assertOk()->json('lifecycle.records');
+        // One line item, one expense and its receipt.
+        $this->assertSame(1, $records['line_items']);
+        $this->assertSame(1, $records['expenses']);
+        $this->assertSame(0, $records['payroll']);
+        $this->assertSame(array_sum(array_diff_key($records, ['total' => 0])), $records['total']);
+        $this->assertGreaterThanOrEqual(2, $records['total']);
+    }
+
+    public function test_actions_with_a_confirmation_are_not_offered_on_an_archived_project(): void
+    {
+        $this->archive();
+        // Older rows still waiting (archiving refuses new ones): nothing may be decided or checked.
+        [$approval, $expense] = AuditLogger::muted(fn () => [
+            \App\Models\ApprovalRequest::create([
+                'project_id' => $this->project->id, 'type' => 'budget_realignment', 'status' => 'pending', 'title' => 'Realignment',
+                'requested_by' => $this->projectLeader->id, 'amount' => 100, 'justification' => 'Older request.',
+            ]),
+            $this->expenseIn('submitted'),
+        ]);
+
+        $this->actingAs($this->programLeader)->getJson("/api/approvals/{$approval->id}")
+            ->assertOk()->assertJsonPath('approval.can_decide', false)->assertJsonPath('approval.blocked_text', \App\Support\ArchivedProject::BLOCKED_TEXT);
+        $this->postJson("/api/program/approvals/{$approval->id}/decision", ['decision' => 'approved'])->assertStatus(409);
+
+        $item = $this->actingAs($this->assistant)
+            ->getJson("/api/projects/{$this->project->id}/my-submissions/expense/{$expense->id}")->assertOk()->json('item');
+        $this->assertFalse($item['can_enter_check']);
+        $this->assertEmpty(array_filter($item, fn ($value, $key) => str_starts_with((string) $key, 'can_') && $value === true, ARRAY_FILTER_USE_BOTH));
+        $this->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => 'CHK-7'])->assertStatus(409);
+
+        // The same rows on a restored project offer them again.
+        $this->actingAs($this->programLeader)->postJson($this->url('restore'))->assertOk();
+        $this->getJson("/api/approvals/{$approval->id}")->assertOk()->assertJsonPath('approval.can_decide', true);
+        $this->actingAs($this->assistant)
+            ->getJson("/api/projects/{$this->project->id}/my-submissions/expense/{$expense->id}")
+            ->assertOk()->assertJsonPath('item.can_enter_check', true);
+    }
+
     // ---------------------------------------------------------------- restore
 
     public function test_restore_brings_the_project_back_with_one_audit_entry(): void

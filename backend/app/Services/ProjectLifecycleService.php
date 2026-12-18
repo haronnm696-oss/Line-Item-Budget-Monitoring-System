@@ -279,6 +279,8 @@ class ProjectLifecycleService
             'spending_blocked' => in_array($status, Project::NO_SPENDING_STATUSES, true),
             'archived_by' => $archive['archived_by'],
             'archive_blocker' => $archive['archive_blocker'],
+            // Records by kind and total (the Archive / Restore confirmation summary).
+            'records' => $archive['records'],
             'actions' => [
                 'extend' => $open && in_array($status, self::RUNNING, true),
                 'complete' => $open && $closeout,

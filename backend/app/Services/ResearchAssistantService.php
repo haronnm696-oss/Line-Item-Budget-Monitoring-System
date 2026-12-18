@@ -9,6 +9,7 @@ use App\Models\PayrollBatch;
 use App\Models\Project;
 use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestItem;
+use App\Support\ArchivedProject;
 use App\Support\ManilaClock;
 use App\Support\PurchaseRequestItems;
 use App\Models\User;
@@ -383,7 +384,21 @@ class ResearchAssistantService
             unset($item['fields'], $item['edit']);
         }
 
+        // Archived project: read-only, so no action (Enter check, Route, Cancel…) is offered.
+        if ($this->archived((int) $record->project_id)) {
+            $item = ArchivedProject::lockActions($item);
+        }
+
         return $item;
+    }
+
+    /**
+     * Read fresh each time: the service can outlive one request (a route
+     * caches its controller), and a project may be restored in between.
+     */
+    private function archived(int $projectId): bool
+    {
+        return Project::query()->whereKey($projectId)->whereNotNull('archived_at')->exists();
     }
 
     private function expenseItem(Expense $expense, User $user, Collection $documents): array

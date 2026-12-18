@@ -11,7 +11,8 @@ import { durationInWords } from './projectAgreement.js';
  * is validated or sent.
  *
  * Review → Confirm (`review: true`, second step over the form, "Back"):
- * Create project, Approve LIB, Save check, Terminate project, Deactivate user.
+ * Create project, Approve LIB, Save check, Terminate project, Archive and
+ * Restore project, Deactivate user.
  */
 
 export const REVIEW_STEP_TEXT = 'Step 2 of 2 · Review and confirm';
@@ -213,6 +214,59 @@ export function terminationConfirm({ project, form, fileName = '' }) {
       { label: 'Document', value: text(fileName) },
     ],
     note: 'All new spending stops; liquidation of released funds stays allowed. You can reopen the project if this is a mistake.',
+  };
+}
+
+const RECORD_NOUNS = [
+  ['line_items', 'line item', 'line items'],
+  ['releases', 'release', 'releases'],
+  ['expenses', 'expense', 'expenses'],
+  ['payroll', 'payroll', 'payrolls'],
+  ['purchase_requests', 'purchase request', 'purchase requests'],
+  ['budget_requests', 'budget request', 'budget requests'],
+  ['liquidations', 'liquidation', 'liquidations'],
+  ['documents', 'document', 'documents'],
+];
+
+/** "42 records (12 line items, 20 expenses, 10 documents)"; "No records" when there are none. */
+export function recordsText(records) {
+  const total = Number(records?.total) || 0;
+  if (total === 0) return records ? 'No records' : '';
+  const parts = RECORD_NOUNS
+    .map(([key, one, many]) => [Number(records?.[key]) || 0, one, many])
+    .filter(([count]) => count > 0)
+    .map(([count, one, many]) => `${count} ${count === 1 ? one : many}`);
+  return `${total} record${total === 1 ? '' : 's'}${parts.length ? ` (${parts.join(', ')})` : ''}`;
+}
+
+/**
+ * Archive / Restore project, step 2 (Review → Confirm). `lifecycle` is the
+ * project payload's `lifecycle` (status, completed_at / terminated_at,
+ * records); `reason` is the optional reason typed in step 1.
+ */
+export function archiveConfirm(kind, { project, lifecycle, reason = '' }) {
+  const terminated = lifecycle?.status_key === 'terminated';
+  const closedOn = terminated ? lifecycle?.terminated_at : lifecycle?.completed_at;
+  const restore = kind === 'restore';
+  return {
+    title: restore ? 'Restore this project?' : 'Archive this project?',
+    confirmLabel: restore ? 'Restore project' : 'Archive project',
+    busyLabel: restore ? 'Restoring…' : 'Archiving…',
+    danger: !restore,
+    review: true,
+    summary: [
+      { label: 'Project', value: projectName(project) },
+      { label: 'Status', value: text(lifecycle?.status) },
+      { label: terminated ? 'Terminated on' : 'Completed on', value: closedOn ? formatDate(closedOn) : '' },
+      { label: 'Records', value: recordsText(lifecycle?.records) },
+      ...(restore && lifecycle?.archived_at
+        ? [{ label: 'Archived', value: [formatDate(lifecycle.archived_at), text(lifecycle.archived_by)].filter(Boolean).join(' by ') }]
+        : []),
+      { label: 'Reason', value: text(reason) },
+    ],
+    note: restore
+      ? 'It returns to the active lists, the switcher and the dashboards, and its records can be changed again. Its status stays the same.'
+      : 'Nothing is deleted. Every record becomes read-only; the project stays in Projects › Archived, the Reports, its List of disbursements and the audit log. You can restore it later.',
   };
 }
 

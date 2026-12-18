@@ -342,8 +342,9 @@ class LibApprovalService
             'money_locked' => ! $project->libEditable(),
             'approval_id' => $latest?->id,
             // The viewer is this project's Project Leader and the LIB is Draft / Returned.
-            'can_edit' => $isEditor && $project->libEditable(),
-            'can_submit' => $isEditor && $project->libEditable() && $blocker === null,
+            // Never on an archived project (read-only).
+            'can_edit' => $isEditor && $project->libEditable() && ! $project->isArchived(),
+            'can_submit' => $isEditor && $project->libEditable() && $blocker === null && ! $project->isArchived(),
             'submit_blocker' => $blocker,
             // Line items that need fixing (Draft / Returned; 0 otherwise).
             'issue_count' => $issues['issue_count'],

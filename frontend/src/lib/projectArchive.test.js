@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
-  archiveMenuItems, archiveSteps, archivedFilterLabel, archivedNote, isArchived, projectName, reportProjectLabel, withoutArchived,
+  archiveIntro, archiveMenuItems, archivedFilterLabel, archivedNote, isArchived, reportProjectLabel, withoutArchived,
 } from './projectArchive.js';
+import { archiveConfirm, recordsText, summaryRows } from './confirmSummaries.js';
+import { formatDate } from './datetime.js';
 import { lifecycleMenuItems } from './projectStatus.js';
 import { projectListMenuItems } from './projectListMenu.js';
 
@@ -33,29 +36,70 @@ test('an archived project offers Restore only, and no lifecycle action', () => {
   assert.deepEqual(lifecycleMenuItems(lifecycle), []);
 });
 
-test('archive and restore each need two confirmations, the last one naming the project', () => {
-  const project = { code: 'RP-2026-101', title: 'Coastal survey' };
-  for (const kind of ['archive', 'restore']) {
-    const steps = archiveSteps(kind, project);
-    assert.equal(steps.length, 2, `${kind} has two steps`);
-    assert.equal(steps[0].confirmLabel, 'Continue');
-    assert.match(steps[1].lines.join(' '), /RP-2026-101 · Coastal survey/);
-    assert.match(steps[1].lines.join(' '), /audit log/);
-    assert.notEqual(steps[1].confirmLabel, 'Continue');
-  }
-  assert.equal(archiveSteps('archive', project)[1].confirmLabel, 'Archive project');
-  assert.equal(archiveSteps('restore', project)[1].confirmLabel, 'Restore project');
-  // Step 1 says what archiving does: read-only, where it stays, nothing deleted.
-  const first = archiveSteps('archive', project)[0].lines.join(' ');
-  assert.match(first, /read-only/);
-  assert.match(first, /Archived/);
-  assert.match(first, /List of disbursements/);
-  assert.match(first, /Nothing is deleted/);
+test('step 1 says what happens and only opens the review (it never saves)', () => {
+  const archive = archiveIntro('archive');
+  assert.equal(archive.title, 'Archive project');
+  assert.equal(archive.reviewLabel, 'Review archive');
+  const text = archive.lines.join(' ');
+  assert.match(text, /read-only/);
+  assert.match(text, /Archived/);
+  assert.match(text, /List of disbursements/);
+  assert.match(text, /Nothing is deleted/);
+  assert.equal(archiveIntro('restore').reviewLabel, 'Review restore');
+  assert.match(archiveIntro('restore').lines.join(' '), /changed again/);
 });
 
-test('project names fall back sensibly', () => {
-  assert.equal(projectName({ code: 'X-1' }), 'X-1');
-  assert.equal(projectName({}), 'this project');
+const PROJECT = { code: 'RP-2026-101', title: 'Coastal survey' };
+const RECORDS = { line_items: 12, releases: 2, expenses: 20, payroll: 1, purchase_requests: 0, budget_requests: 0, liquidations: 0, documents: 5, total: 40 };
+const rowsOf = (confirm) => Object.fromEntries(summaryRows(confirm.summary).map((row) => [row.label, row.value]));
+
+test('archive review: the shared ConfirmDialog with project, status, completion date and records', () => {
+  const confirm = archiveConfirm('archive', {
+    project: PROJECT,
+    lifecycle: { status: 'Completed', status_key: 'completed', completed_at: '2026-11-30', records: RECORDS },
+    reason: '  Closed last year. ',
+  });
+  assert.equal(confirm.review, true, 'Review → Confirm (step 2 of 2, Back)');
+  assert.equal(confirm.confirmLabel, 'Archive project');
+  assert.equal(confirm.danger, true);
+  const rows = rowsOf(confirm);
+  assert.equal(rows.Project, 'RP-2026-101 · Coastal survey');
+  assert.equal(rows.Status, 'Completed');
+  assert.equal(rows['Completed on'], formatDate('2026-11-30'));
+  assert.equal(rows.Records, '40 records (12 line items, 2 releases, 20 expenses, 1 payroll, 5 documents)');
+  assert.equal(rows.Reason, 'Closed last year.');
+  assert.match(confirm.note, /Nothing is deleted/);
+});
+
+test('a terminated project shows its termination date; restore says when it was archived', () => {
+  const lifecycle = {
+    status: 'Terminated', status_key: 'terminated', terminated_at: '2026-10-01', completed_at: null,
+    archived: true, archived_at: '2026-12-18T02:00:00+00:00', archived_by: 'Dr. Cruz', records: { total: 1, expenses: 1 },
+  };
+  const archive = rowsOf(archiveConfirm('archive', { project: PROJECT, lifecycle }));
+  assert.equal(archive['Terminated on'], formatDate('2026-10-01'));
+  assert.ok(!('Completed on' in archive));
+  assert.ok(!('Reason' in archive), 'no reason typed: no row');
+
+  const restore = archiveConfirm('restore', { project: PROJECT, lifecycle });
+  assert.equal(restore.confirmLabel, 'Restore project');
+  assert.equal(restore.review, true);
+  assert.equal(restore.danger, false);
+  const rows = rowsOf(restore);
+  assert.equal(rows.Records, '1 record (1 expense)');
+  assert.equal(rows.Archived, `${formatDate('2026-12-18T02:00:00+00:00')} by Dr. Cruz`);
+});
+
+test('records text', () => {
+  assert.equal(recordsText({ total: 0 }), 'No records');
+  assert.equal(recordsText(null), '');
+});
+
+test('the menu wires Archive / Restore to the shared ConfirmDialog, with Review first', () => {
+  const menu = readFileSync(new URL('../components/program/ProjectLifecycleMenu.jsx', import.meta.url), 'utf8');
+  assert.match(menu, /\{\.\.\.archiveConfirm\(kind, \{ project, lifecycle, reason \}\)\}/);
+  // The review opens from the form's submit; only the ConfirmDialog's onConfirm saves.
+  assert.match(menu, /function ArchiveDialog[\s\S]*setReviewing\(true\)[\s\S]*function confirm\(\) \{\s*setReviewing\(false\);\s*save\('post', url/);
 });
 
 test('archived rows are recognised, filtered and labelled', () => {

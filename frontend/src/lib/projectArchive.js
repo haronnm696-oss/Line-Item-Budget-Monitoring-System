@@ -6,9 +6,10 @@
 // Projects page's "Archived" filter, the Reports, its List of disbursements
 // and the audit log. Restore brings it back. Projects are never deleted.
 //
-// Both actions need a double confirmation: step 1 says what happens, step 2
-// names the project and asks once more. Kept free of JSX and React so it can
-// be unit-tested.
+// Both actions use Review → Confirm: step 1 (the dialog) says what happens
+// and takes an optional reason; step 2 is the shared ConfirmDialog with the
+// summary (archiveConfirm in lib/confirmSummaries.js). Kept free of JSX and
+// React so it can be unit-tested.
 
 /** True when the API row (project, lifecycle or workspace) is archived. */
 export function isArchived(row) {
@@ -39,52 +40,30 @@ export function archiveMenuItems(lifecycle) {
   return items;
 }
 
-/** "RP-2026-101 · Coastal survey" (falls back to whichever part exists). */
-export function projectName(project) {
-  return [project?.code, project?.title].filter(Boolean).join(' · ') || 'this project';
-}
-
 /**
- * The two confirmation steps of Archive or Restore. Each step has a title,
- * body lines and the button label; the last step's button saves.
+ * Step 1 of Archive or Restore (the dialog before the review): its title,
+ * what happens, and the button that opens the review (never the save).
  */
-export function archiveSteps(kind, project) {
-  const name = projectName(project);
+export function archiveIntro(kind) {
   if (kind === 'restore') {
-    return [
-      {
-        title: 'Restore project',
-        lines: [
-          'Restoring puts the project back in the active lists, the workspace switcher and the dashboards.',
-          'Its records can be changed again, and its status stays as it is (for example Completed).',
-        ],
-        confirmLabel: 'Continue',
-      },
-      {
-        title: 'Confirm restore',
-        lines: [`Restore ${name}? This is recorded in the audit log.`],
-        confirmLabel: 'Restore project',
-        busyLabel: 'Restoring…',
-      },
-    ];
-  }
-  return [
-    {
-      title: 'Archive project',
+    return {
+      title: 'Restore project',
       lines: [
-        'Archiving hides the project from the active lists, the workspace switcher and the dashboards.',
-        'Every record of the project becomes read-only. It stays in Projects > Archived, the Reports, its List of disbursements and the audit log.',
-        'Nothing is deleted, and you can restore it later.',
+        'Restoring puts the project back in the active lists, the workspace switcher and the dashboards.',
+        'Its records can be changed again, and its status stays as it is (for example Completed).',
       ],
-      confirmLabel: 'Continue',
-    },
-    {
-      title: 'Confirm archive',
-      lines: [`Archive ${name}? This is recorded in the audit log.`],
-      confirmLabel: 'Archive project',
-      busyLabel: 'Archiving…',
-    },
-  ];
+      reviewLabel: 'Review restore',
+    };
+  }
+  return {
+    title: 'Archive project',
+    lines: [
+      'Archiving hides the project from the active lists, the workspace switcher and the dashboards.',
+      'Every record of the project becomes read-only. It stays in Projects > Archived, the Reports, its List of disbursements and the audit log.',
+      'Nothing is deleted, and you can restore it later.',
+    ],
+    reviewLabel: 'Review archive',
+  };
 }
 
 /** The read-only banner on an archived project's page. */

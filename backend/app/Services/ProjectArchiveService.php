@@ -39,7 +39,31 @@ class ProjectArchiveService
             // Why Archive is not offered (null when it is, or when already archived).
             'archive_blocker' => $project->isArchived() ? null : $this->archiveBlocker($project),
             'can_restore' => $project->isArchived(),
+            // What the Archive / Restore confirmation summarises ("how many records").
+            'records' => $this->recordCounts($project),
         ];
+    }
+
+    /**
+     * The project's records by kind (none is deleted by archiving; they all
+     * become read-only), plus their total.
+     *
+     * @return array{line_items: int, releases: int, expenses: int, payroll: int, purchase_requests: int, budget_requests: int, liquidations: int, documents: int, total: int}
+     */
+    public function recordCounts(Project $project): array
+    {
+        $counts = [
+            'line_items' => $project->libCategories()->count(),
+            'releases' => $project->tranches()->count(),
+            'expenses' => $project->expenses()->count(),
+            'payroll' => $project->payrollBatches()->count(),
+            'purchase_requests' => $project->purchaseRequests()->count(),
+            'budget_requests' => $project->approvalRequests()->count(),
+            'liquidations' => $project->liquidations()->count(),
+            'documents' => $project->documents()->count(),
+        ];
+
+        return $counts + ['total' => array_sum($counts)];
     }
 
     /** Null when the project can be archived, else the reason it cannot. */
