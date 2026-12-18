@@ -3824,6 +3824,8 @@ button.pp-menu-item{
   .ws-switch-caret{flex-basis:14px;width:14px;height:14px}
   .program-shell .program-topbar{gap:6px}
   .program-shell .program-topbar,.program-shell .program-main{min-width:0}
+  /* The account chip is the avatar alone (46px, menu still on tap): with Back shown the bar was 3-5px wider than 390. */
+  .program-shell .program-user-chip .program-user-caret{display:none}
 }
 /* Row "⋯" actions menu (components/ActionMenu.jsx RowMenu). */
 .program-btn.sm.pd-row-menu,.program-shell .program-btn.sm.pd-row-menu{min-height:44px;min-width:44px;padding:0 10px;font-size:18px;line-height:1}

@@ -8,7 +8,9 @@ use App\Models\User;
 use App\Notifications\ExpenseWorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
 use App\Support\WaitingNotifications;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 /**
  * What is left of the manual expense workflow. Expenses are no longer
@@ -76,6 +78,7 @@ class ExpenseWorkflowService
         $lifecycle = app(ProjectLifecycleService::class);
         $lifecycle->requireBeforeTermination($expense->project, $expense->expense_date, 'expense_date');
         $lifecycle->requireBeforeTermination($expense->project, $dateIssued, 'date_issued');
+        $this->requireCheckDate($expense, $dateIssued);
 
         $expense = AuditLogger::transaction(function () use ($expense, $checkNo, $dateIssued, $actor) {
             $moved = $this->moveRecord($expense, 'verified', $actor, 'check_issued', self::AWAITING_CHECK, 'paid by check', [
@@ -106,6 +109,24 @@ class ExpenseWorkflowService
         );
 
         return $expense;
+    }
+
+    /**
+     * The date issued: not in the future (today in Asia/Manila), as for the
+     * check of a purchase request or payroll, and not before the expense date.
+     */
+    private function requireCheckDate(Expense $expense, string $dateIssued): void
+    {
+        $issued = Carbon::parse($dateIssued)->toDateString();
+        if ($issued > Carbon::now('Asia/Manila')->toDateString()) {
+            throw ValidationException::withMessages(['date_issued' => ['The date cannot be in the future.']]);
+        }
+        if ($expense->expense_date && $issued < $expense->expense_date->toDateString()) {
+            throw ValidationException::withMessages(['date_issued' => [sprintf(
+                'The date issued cannot be before the expense date (%s).',
+                $expense->expense_date->format('M j, Y')
+            )]]);
+        }
     }
 
     /**

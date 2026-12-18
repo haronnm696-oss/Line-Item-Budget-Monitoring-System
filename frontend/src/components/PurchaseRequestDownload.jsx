@@ -12,7 +12,7 @@ import DownloadMenu from './DownloadMenu';
  * or CSV. Research Assistant, Project Leader, Finance/Admin and the Program
  * Leader; hidden for Researchers (the API answers 403 for them too).
  */
-export default function PurchaseRequestDownload({ requestId, reference, buttonClassName = 'program-btn', align = 'end' }) {
+export default function PurchaseRequestDownload({ requestId, reference, buttonClassName = 'program-btn', align = 'end', fixed = false }) {
   const { user } = useAuth();
   const [message, setMessage] = useState(null); // { tone, text }
   if (!requestId || !canDownloadPurchaseRequest(normalizeRole(user))) return null;
@@ -48,6 +48,7 @@ export default function PurchaseRequestDownload({ requestId, reference, buttonCl
         options={PURCHASE_REQUEST_DOWNLOADS.map((option) => ({ ...option, onSelect: actions[option.key] }))}
         buttonClassName={buttonClassName}
         align={align}
+        fixed={fixed}
       />
       {message && (
         <span className={message.tone === 'error' ? 'field-err' : 'ld-muted'} role={message.tone === 'error' ? 'alert' : 'status'}>

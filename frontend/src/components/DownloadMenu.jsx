@@ -9,7 +9,7 @@ import ActionMenu from './ActionMenu';
  * options: [{ key, label, onSelect }]. `label` names what is downloaded
  * (read with the button's accessible name, e.g. "Download Expense ledger").
  */
-export default function DownloadMenu({ label, options, disabled = false, describedBy, buttonClassName = 'program-btn', align = 'end' }) {
+export default function DownloadMenu({ label, options, disabled = false, describedBy, buttonClassName = 'program-btn', align = 'end', fixed = false }) {
   return (
     <ActionMenu
       buttonContent={<>Download <span aria-hidden="true">▾</span>{label && <span className="pa-sr-only"> {label}</span>}</>}
@@ -20,6 +20,7 @@ export default function DownloadMenu({ label, options, disabled = false, describ
       describedBy={describedBy}
       buttonClassName={buttonClassName}
       align={align}
+      fixed={fixed}
     />
   );
 }

@@ -15,6 +15,7 @@ use App\Services\AuditLogger;
 use App\Services\ProjectFinancialService;
 use App\Services\PurchaseRequestService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Concerns\BuildsExpenseWorkflow;
@@ -304,6 +305,50 @@ class DisbursementRoutingTest extends TestCase
             ->assertOk()->assertJsonPath('routing.workflow_status', 'cancelled');
         $this->assertSame('No longer needed', $request->fresh()->cancel_reason);
         $this->assertSame(0.0, app(ProjectFinancialService::class)->sourceBalance($this->project, $this->lineItem->id, 'funder')['in_routing']);
+    }
+
+    public function test_today_is_the_day_in_manila_for_office_steps_and_checks(): void
+    {
+        // 07:30 in Manila on Dec 18 is still 23:30 UTC on Dec 17.
+        Carbon::setTestNow(Carbon::parse('2026-12-17 23:30:00', 'UTC'));
+        $today = '2026-12-18';
+        $tomorrow = '2026-12-19';
+        $future = 'The date cannot be in the future.';
+
+        // Recording an office step.
+        $request = $this->draftRequest();
+        $url = "/api/purchase-requests/{$request->id}/routing-steps";
+        $this->actingAs($this->assistant)->postJson($url, ['office' => 'OP', 'received_at' => $tomorrow])
+            ->assertStatus(422)->assertJsonPath('errors.received_at.0', $future);
+        $this->postJson($url, ['office' => 'OP', 'received_at' => $today])->assertCreated();
+
+        // Correcting the last step.
+        $step = RoutingStep::where('received_at', $today)->sole();
+        $this->patchJson("/api/routing-steps/{$step->id}", ['received_at' => $tomorrow])
+            ->assertStatus(422)->assertJsonPath('errors.received_at.0', $future);
+        $this->patchJson("/api/routing-steps/{$step->id}", ['received_at' => $today])->assertOk();
+
+        // The check of a purchase request.
+        $atCashier = $this->draftRequest();
+        $this->routeTo($atCashier, 'CASHIER');
+        $this->postJson("/api/purchase-requests/{$atCashier->id}/issue-check", ['check_no' => 'CHK-MNL-1', 'date_issued' => $tomorrow])
+            ->assertStatus(422)->assertJsonPath('errors.date_issued.0', $future);
+        $this->postJson("/api/purchase-requests/{$atCashier->id}/issue-check", ['check_no' => 'CHK-MNL-1', 'date_issued' => $today])
+            ->assertOk()->assertJsonPath('routing.workflow_status', 'paid');
+
+        // The check of a payroll.
+        $batch = $this->draftBatch();
+        $this->routeTo($batch, 'CASHIER');
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-MNL-2', 'date_issued' => $tomorrow])
+            ->assertStatus(422)->assertJsonPath('errors.date_issued.0', $future);
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-MNL-2', 'date_issued' => $today])
+            ->assertOk()->assertJsonPath('routing.workflow_status', 'paid');
+
+        // "Enter check" on an older expense.
+        $expense = $this->expenseIn('submitted');
+        $this->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => 'CHK-MNL-3', 'date_issued' => $tomorrow])
+            ->assertStatus(422)->assertJsonPath('errors.date_issued.0', $future);
+        $this->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => 'CHK-MNL-3', 'date_issued' => $today])->assertOk();
     }
 
     public function test_the_last_step_can_be_corrected_or_taken_back_but_not_the_first(): void

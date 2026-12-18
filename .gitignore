@@ -8,6 +8,7 @@ frontend/.env.*.local
 backups/
 tmp_*
 .superpowers/
+scratchpad/
 
 # Runtime/cache files
 backend/bootstrap/cache/*.php

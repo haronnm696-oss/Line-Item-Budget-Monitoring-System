@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { actionMenuPlacement } from '../lib/actionMenuPlacement';
 
 /**
  * A menu button (aria-haspopup="menu", aria-expanded). Escape or a click
@@ -14,8 +15,10 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
  * `buttonLabel` (optional) is the button's aria-label and hover text.
  *
  * `fixed` places the menu with position: fixed under the button, so it is
- * not clipped by a scrolling table (.program-scroll); it flips above the
- * button near the bottom of the window and closes when the page scrolls.
+ * not clipped by a scrolling table (.program-scroll) or a modal. It stays
+ * inside the nearest [role="dialog"] (else the window), follows `align` at
+ * the button's left or right edge, flips above the button when it would pass
+ * the bottom, and closes when the page scrolls.
  */
 export default function ActionMenu({
   buttonContent,
@@ -41,13 +44,11 @@ export default function ActionMenu({
     const button = buttonRef.current?.getBoundingClientRect();
     const menu = menuRef.current?.getBoundingClientRect();
     if (!button || !menu) return;
-    const below = button.bottom + 6;
-    const top = below + menu.height > window.innerHeight - 8 && button.top - 6 - menu.height > 8
-      ? button.top - 6 - menu.height
-      : below;
-    const left = Math.max(8, Math.min(button.right - menu.width, window.innerWidth - menu.width - 8));
-    setPlace({ top, left });
-  }, [isOpen, fixed]);
+    // A modal clips what overflows it; stay inside it, else inside the window.
+    const dialog = buttonRef.current.closest('[role="dialog"]')?.getBoundingClientRect();
+    const bounds = dialog ?? { top: 0, right: window.innerWidth, bottom: window.innerHeight, left: 0 };
+    setPlace(actionMenuPlacement({ button, menu, bounds, align }));
+  }, [isOpen, fixed, align]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -72,7 +73,7 @@ export default function ActionMenu({
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onScroll);
     };
-  }, [isOpen, fixed]);
+  }, [isOpen, fixed, place]);
 
   function toggle() {
     setPlace(null);

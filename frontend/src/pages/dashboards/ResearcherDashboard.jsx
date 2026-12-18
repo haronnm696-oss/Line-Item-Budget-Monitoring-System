@@ -70,7 +70,7 @@ export default function ResearcherDashboard() {
                 />
                 <KpiCard
                   icon={KPI_ICONS.verified}
-                  label="Verified transactions"
+                  label="Recorded transactions"
                   value={<AnimatedNumber value={data.kpis.verified_transactions} />}
                   sub={`${data.kpis.verified_with_receipt} with receipts on file`}
                   to={links.verified}

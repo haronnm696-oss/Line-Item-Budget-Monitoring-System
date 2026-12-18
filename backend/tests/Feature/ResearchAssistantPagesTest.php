@@ -75,7 +75,9 @@ class ResearchAssistantPagesTest extends TestCase
         $this->assertTrue($expense['can_enter_check']);
         $yesterday = now()->subDay()->toDateString();
         $request = $items->firstWhere('type', 'purchase_request');
-        $this->assertSame("At Office of the President since {$yesterday}. Record when OVCRED receives it.", $request['next_step']);
+        // The banner date reads "Dec 16, 2026", not "2026-12-16"; the routing data keeps Y-m-d.
+        $since = now()->subDay()->format('M j, Y');
+        $this->assertSame("At Office of the President since {$since}. Record when OVCRED receives it.", $request['next_step']);
         $this->assertSame([$yesterday, 'OP'], [$request['routing']['current_received_at'], $request['routing']['current_office']]);
     }
 
