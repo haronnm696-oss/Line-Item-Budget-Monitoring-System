@@ -70,6 +70,7 @@ class AuditEntryPresenter
         'unlinked' => 'Expense unlinked',
         'renumbered' => 'Planned releases renumbered',
         'imported' => 'Form B imported',
+        'line_items_cleared' => 'All line items deleted',
         'pay_rate_changed' => 'Pay rate changed',
         'requested' => 'Submitted',
         'resubmitted' => 'Resubmitted',
@@ -564,7 +565,7 @@ class AuditEntryPresenter
             return 'success';
         }
 
-        return in_array($action, ['rejected', 'returned', 'withdrawn', 'cancelled', 'deleted', 'assignment_removed', 'project_terminated'], true) ? 'danger' : 'neutral';
+        return in_array($action, ['rejected', 'returned', 'withdrawn', 'cancelled', 'deleted', 'line_items_cleared', 'assignment_removed', 'project_terminated'], true) ? 'danger' : 'neutral';
     }
 
     // ---------------------------------------------------------------- record
