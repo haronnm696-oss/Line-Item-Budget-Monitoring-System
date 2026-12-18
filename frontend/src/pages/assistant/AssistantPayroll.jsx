@@ -19,7 +19,7 @@ import ErrorSummary from '../../components/ErrorSummary';
 import { FieldError, FormLabel } from '../../components/FormField';
 import { errorList, invalidProps } from '../../lib/formErrors';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import LibBanner from '../../components/LibBanner';
 import { LIB_NOT_APPROVED, libApproved } from '../../lib/libStatus';
 import { noSpendingText, spendingBlocked } from '../../lib/projectStatus';
@@ -30,7 +30,7 @@ import RoutingTimeline from '../../components/assistant/RoutingTimeline';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import ConfirmDialog from '../../components/assistant/ConfirmDialog';
 import { peso } from '../../components/money';
-import { NoReleaseHint, ReleasedLine } from '../../components/ReleasedFunds';
+import { NoReleaseHint } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 import PersonnelSection from '../../components/personnel/PersonnelSection';
 import { MONTH_BOUNDS, MONTH_MAX, inDateRange } from '../../lib/dateRange';
@@ -166,11 +166,10 @@ export default function AssistantPayroll() {
 
   return (
     <div className="ld-page">
+      <ProjectHeader project={picker.project} page="Payroll" releases={funds.releases} />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Payroll</h1>
-          <ProjectLine picker={picker} />
-          <ReleasedLine releases={funds.releases} />
+          <h2 className="page-h2">Payroll</h2>
         </div>
         {projectId && (
           <div className="pl-head-actions">

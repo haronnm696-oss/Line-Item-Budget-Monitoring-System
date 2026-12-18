@@ -9,7 +9,7 @@ import { DISBURSEMENTS_PER_PAGE, daysSince, routingWhere } from '../../lib/disbu
 import { pageSlice } from '../../lib/pagination';
 import { formatDate } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import Pagination from '../../components/common/Pagination';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import StagePill from '../../components/assistant/StagePill';
@@ -51,10 +51,10 @@ export default function Tracking() {
 
   return (
     <div className="ld-page" ref={top}>
+      <ProjectHeader project={picker.project} page="Tracking" />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Tracking</h1>
-          <ProjectLine picker={picker} />
+          <h2 className="page-h2">Tracking</h2>
           {picker.projectId && <p className="program-sub pl-meta">Your purchase requests and payroll moving through the offices, until the Cashier issues the check.</p>}
         </div>
         {picker.projectId && (

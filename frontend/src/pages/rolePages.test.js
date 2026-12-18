@@ -18,12 +18,16 @@ function sourceFiles(dir = SRC) {
 
 const rel = (path) => path.slice(SRC.length).replace(/\\/g, '/');
 
-test('the top bar has the workspace switcher left of the bell, and no project <select>', () => {
+test('the top bar has the project switcher where the greeting was (greeting kept for the Program Leader), and no project <select>', () => {
   const shell = source('layouts/RoleShell.jsx');
   const header = shell.slice(shell.indexOf('<header className="program-topbar">'), shell.indexOf('</header>'));
   assert.ok(header.length > 0);
   assert.doesNotMatch(header, /<select|topBarExtra/);
-  assert.match(header, /<WorkspaceSwitcher \/>\s*<NotificationBell \/>/);
+  // A role with projects: the switcher, at the left (before the spacer); no workspaces: the greeting.
+  assert.match(header, /\{hasWorkspaces \? \(\s*<WorkspaceSwitcher \/>\s*\) : \(\s*<span ref=\{greetingRef\}/);
+  assert.ok(header.indexOf('<WorkspaceSwitcher />') < header.indexOf('<span className="spacer" />'), 'switcher left of the spacer');
+  assert.equal(header.match(/<WorkspaceSwitcher \/>/g).length, 1);
+  assert.match(shell, /const hasWorkspaces = Boolean\(workspaces\?\.length\);/);
   const layout = source('layouts/RoleLayout.jsx');
   assert.doesNotMatch(layout, /TopBarProjectPicker|topBarExtra/);
   assert.doesNotMatch(source('styles/global.css'), /topbar-project/);
@@ -34,50 +38,13 @@ test('the top bar has the workspace switcher left of the bell, and no project <s
   assert.match(layout, /navTo=\{\(to\) => withProject\(to, current\.projectId\)\}/);
 });
 
-// Every page of the Research Assistant, Finance/Admin and Researcher menus
-// whose title has a project line (Reports has its own Project field for the report).
-const ROLE_PAGES = [
-  'pages/dashboards/ResearchAssistantDashboard.jsx',
-  'pages/assistant/AssistantExpenses.jsx',
-  'pages/assistant/PurchaseRequests.jsx',
-  'pages/assistant/AssistantPayroll.jsx',
-  'pages/assistant/Documents.jsx',
-  'pages/assistant/Tracking.jsx',
-  'pages/assistant/BalancingQuery.jsx',
-  'pages/dashboards/FinanceDashboard.jsx',
-  'pages/leader/Disbursements.jsx',
-  'pages/finance/FinancePayroll.jsx',
-  'pages/leader/Transactions.jsx',
-  'pages/dashboards/ResearcherDashboard.jsx',
-  'pages/researcher/ResearcherBudget.jsx',
-  'pages/leader/MyRequests.jsx',
-];
-
-test('every role page shows the shared project line, not its own', () => {
-  for (const path of ROLE_PAGES) {
-    const page = source(path);
-    assert.match(page, /import ProjectLine from '\.\.\/\.\.\/components\/ProjectLine';/, path);
-    const head = page.slice(page.indexOf('<div className="pl-head">'), page.indexOf('<LoadState'));
-    assert.match(head, /<ProjectLine\s+picker=\{picker\}/, path);
-    assert.doesNotMatch(head, /className="program-sub"/, `${path} writes its own project line`);
-  }
-});
-
-test('the project line keeps title, code and status, with no "Switch project" menu', () => {
-  const line = source('components/ProjectLine.jsx');
-  assert.doesNotMatch(line, /ActionMenu|Switch project|chooseProject/);
-  assert.match(line, /parts\.join\(' · '\)/);
-  assert.match(line, /<ProgramPill value=\{project\.status\}/);
-  assert.doesNotMatch(source('styles/global.css'), /project-switch/);
-  // The page is about the project: its title and code are bold, in the primary text colour.
-  assert.match(source('styles/global.css'), /\.project-line > span:first-child\{font-weight:600;color:var\(--pg2-ink, var\(--pg-ink\)\)\}/);
-});
+// The project header that replaced the project line: pages/projectHeader.test.js.
 
 test('project pages say "Project …", not "My …" (the URL /my-requests stays)', () => {
   const nav = source('layouts/roleNav.js');
   assert.match(nav, /\{ to: '\/my-requests', label: 'Project requests'/);
   assert.match(nav, /label: 'Project records',/);
-  assert.match(source('pages/leader/MyRequests.jsx'), /<h1 className="program-h1">Project requests<\/h1>\s*<ProjectLine picker=\{picker\} \/>/);
+  assert.match(source('pages/leader/MyRequests.jsx'), /<ProjectHeader project=\{picker\.project\} page="Project requests" \/>[\s\S]*?<h2 className="page-h2">Project requests<\/h2>/);
   assert.match(source('pages/dashboards/ProjectLeaderDashboard.jsx'), /program-card-title">Project requests</);
   const ra = source('pages/dashboards/ResearchAssistantDashboard.jsx');
   // Every Research Assistant sees the whole project; each row says who prepared it.
@@ -93,15 +60,13 @@ test('project pages say "Project …", not "My …" (the URL /my-requests stays)
   }
 });
 
-test('the workspace switcher: "<CODE>" alone when the project role is the account role, "<CODE> · <Role>" only when it differs, labelled "Working on <CODE> as <Role>", one ActionMenu, headings, role pills', () => {
+test('the project switcher: "Project · you are <Role>" over "<CODE> · <Title>" (cut with …, whole on hover), one ActionMenu, headings, role pills', () => {
   const switcher = source('components/WorkspaceSwitcher.jsx');
-  // No visible "Working on:"; it is the aria-label and hover text.
-  assert.doesNotMatch(switcher, /Working on: /);
-  assert.match(switcher, /return `Working on \$\{workspace\.code\} as \$\{workspace\.role_label\}`;/);
-  assert.match(switcher, /buttonLabel=\{workspace \? workingOn\(workspace\)/);
-  // The role text renders only when the project role differs from the account role — both chip variants.
-  assert.match(switcher, /<b className="ws-switch-code">\{workspace\.code\}<\/b>\s*\{workspace\.role !== user\?\.account_role && \(\s*<span className="ws-switch-role"> · \{workspace\.role_label\}<\/span>\s*\)\}/);
-  assert.match(switcher, /<b className="ws-switch-code">\{only\.code\}<\/b>\s*\{only\.role !== user\?\.account_role && \(\s*<span className="ws-switch-role"> · \{only\.role_label\}<\/span>\s*\)\}/);
+  // The same text for the menu button and the one-project chip.
+  assert.match(switcher, /<span className="ws-switch-eyebrow">\{switcherEyebrow\(workspace, roleLabel\)\}<\/span>\s*<b className="ws-switch-name">\{switcherName\(workspace\)\}<\/b>/);
+  assert.match(switcher, /<span className="ws-switch-static" title=\{switcherTooltip\(only\)\}>\s*<SwitcherText workspace=\{only\} \/>/);
+  assert.match(switcher, /buttonLabel=\{workspace \? switcherTooltip\(workspace\)/);
+  assert.match(switcher, /<SwitcherText workspace=\{workspace\} roleLabel=\{roleInfo\?\.label\} \/>/);
   assert.match(switcher, /<ActionMenu/);
   assert.match(switcher, /heading: 'Your projects'/);
   assert.match(switcher, /heading: 'Past projects'/);
@@ -115,13 +80,12 @@ test('the workspace switcher: "<CODE>" alone when the project role is the accoun
   assert.doesNotMatch(switcher, /Add project|Change role|api\/program|assignToProject|updateProgramUserRole/);
   const css = source('styles/global.css');
   assert.match(css, /\.ws-option-text\{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/);
-  // The button never truncates; the greeting gives way instead (shown whole or hidden).
-  assert.doesNotMatch(css, /\.ws-switch-btn,\.ws-switch-static\{[^}]*max-width/);
+  // The switcher gives way: it shrinks and cuts "<CODE> · <Title>" with "…".
+  assert.match(css, /\.ws-switch-name\{[^}]*overflow:hidden;text-overflow:ellipsis\}/);
+  assert.match(css, /\.ws-switch-btn,\.ws-switch-static\{[^}]*min-width:0;max-width:min\(520px, 100%\);/);
+  // The Program Leader's greeting is still shown whole or not at all.
   assert.match(css, /\.program-topbar-title\.is-clipped\{visibility:hidden\}/);
   assert.match(source('layouts/RoleShell.jsx'), /className=\{`program-topbar-title\$\{greetingFits \? '' : ' is-clipped'\}`\}/);
-  // Mobile: the whole code in a smaller font, the role hidden on the button only.
-  assert.match(css, /\.ws-switch-role\{display:none\}/);
-  assert.match(css, /\.ws-switch-btn,\.ws-switch-static\{gap:4px;padding:0 8px;font-size:12px\}/);
   const menu = source('components/ActionMenu.jsx');
   assert.match(menu, /aria-label=\{buttonLabel\}/);
   assert.match(menu, /role=\{radio \? 'menuitemradio' : 'menuitem'\}/);
@@ -196,23 +160,22 @@ test('the Researcher Overview has no Reports card; Transaction summary is full w
   assert.doesNotMatch(page, /pl-row-charts/);
 });
 
-// The Researcher's menu: a plain PageTitle (no eyebrow, no read-only badge).
+// The Researcher's menu: the project header and a plain H2 page name (no read-only badge).
 const RESEARCHER_PAGES = [
-  ['pages/dashboards/ResearcherDashboard.jsx', /<PageTitle title="[^"]+" \/>/],
-  ['pages/researcher/ResearcherBudget.jsx', /<PageTitle title="Budget" \/>/],
-  ['pages/leader/Transactions.jsx', /<PageTitle title=\{transactionsTitle\(roleCode\)\} \/>/],
-  ['pages/Reports.jsx', /<PageTitle title="Reports" \/>/],
+  ['pages/dashboards/ResearcherDashboard.jsx', /<h2 className="page-h2">Overview<\/h2>/],
+  ['pages/researcher/ResearcherBudget.jsx', /<h2 className="page-h2">Budget<\/h2>/],
+  ['pages/leader/Transactions.jsx', /<h2 className="page-h2">\{transactionsTitle\(roleCode\)\}<\/h2>/],
+  ['pages/Reports.jsx', /<h2 className="page-h2">Reports<\/h2>/],
 ];
 
 test('no Researcher page shows a "Read-only access" badge', () => {
   for (const [path, title] of RESEARCHER_PAGES) {
     const page = source(path);
     assert.match(page, title, path);
-    assert.doesNotMatch(page, /Read-only access|res-readonly|<PageTitle[^>]*readOnly/, path);
+    assert.match(page, /<ProjectHeader /, path);
+    assert.doesNotMatch(page, /Read-only access|res-readonly|readOnly=/, path);
   }
-  const pageTitle = source('components/PageTitle.jsx');
-  assert.doesNotMatch(pageTitle, /Read-only access|res-readonly|readOnly/);
-  assert.match(pageTitle, /<h1 className="program-h1">\{title\}<\/h1>/);
+  assert.doesNotMatch(source('components/ProjectHeader.jsx'), /Read-only access|res-readonly|readOnly/);
   assert.doesNotMatch(source('styles/global.css'), /\.res-readonly|\.res-title/);
 });
 

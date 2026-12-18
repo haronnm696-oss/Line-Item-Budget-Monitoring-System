@@ -6,7 +6,7 @@ import { useUrlQuery } from '../../lib/useUrlQuery';
 import { parseOpen } from '../../lib/assistantStatus';
 import { formatDateTime } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import StagePill from '../../components/assistant/StagePill';
 import RoutingTimeline from '../../components/assistant/RoutingTimeline';
 import DetailModal from '../../components/DetailModal';
@@ -33,10 +33,10 @@ export default function FinancePayroll() {
 
   return (
     <div className="ld-page">
+      <ProjectHeader project={picker.project} page="Payroll" />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Payroll</h1>
-          <ProjectLine picker={picker} />
+          <h2 className="page-h2">Payroll</h2>
           {picker.projectId && <p className="program-sub pl-meta">Read-only. The Research Assistant routes each payroll and enters the Cashier&apos;s check.</p>}
         </div>
       </div>

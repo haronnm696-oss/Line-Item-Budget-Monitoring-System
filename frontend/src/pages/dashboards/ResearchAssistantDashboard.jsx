@@ -7,7 +7,7 @@ import { notAssignedText } from '../../lib/myProjects';
 import { useUrlQuery } from '../../lib/useUrlQuery';
 import { parseOpen } from '../../lib/assistantStatus';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import AnimatedNumber from '../../components/program/AnimatedNumber';
 import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
@@ -15,7 +15,6 @@ import StagePill from '../../components/assistant/StagePill';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import BalancingCheck from '../../components/assistant/BalancingCheck';
 import { peso } from '../../components/money';
-import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 import { formatDate } from '../../lib/datetime';
 import { preparedByText } from '../../lib/sharedRecords';
@@ -29,7 +28,8 @@ const RECENT_LIMIT = 5;
  * inside each record. The "Tracking" KPI (in routing or waiting for a
  * check) and the sidebar badge use the same server query
  * (assistant-overview); "Missing receipts" opens Expenses and receipts.
- * "Switch project" sits on the project line (ProjectLine).
+ * The project is in the project header (ProjectHeader); the top-bar
+ * switcher changes it.
  */
 export default function ResearchAssistantDashboard() {
   const picker = useAssignedProject({ role: 'research-assistant' });
@@ -46,12 +46,12 @@ export default function ResearchAssistantDashboard() {
 
   return (
     <div className="ld-page">
+      <ProjectHeader project={picker.project} page="Overview" releases={funds.releases} funder={data?.project?.funder} greeting>
+        {data?.project?.project_leader && <p className="program-sub pl-meta">Project Leader: {data.project.project_leader}</p>}
+      </ProjectHeader>
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Overview</h1>
-          <ProjectLine picker={picker} project={data?.project ?? picker.project} />
-          {data?.project?.project_leader && <p className="program-sub pl-meta">Project Leader: {data.project.project_leader}</p>}
-          <ReleasedLine releases={funds.releases} />
+          <h2 className="page-h2">Overview</h2>
         </div>
       </div>
 

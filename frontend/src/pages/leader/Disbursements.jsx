@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { normalizeRole } from '../../lib/roles';
 import { canEncode } from '../../lib/sharedRecords';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import DisbursementsView from '../../components/disbursements/DisbursementsView';
 import AddDisbursementDialog from '../../components/disbursements/AddDisbursementDialog';
 
@@ -36,10 +36,10 @@ export default function Disbursements() {
 
   return (
     <div className="ld-page">
+      <ProjectHeader project={picker.project} page="List of disbursements" />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">List of disbursements</h1>
-          <ProjectLine picker={picker} />
+          <h2 className="page-h2">List of disbursements</h2>
           {picker.projectId && (
             <p className="program-sub pl-meta">
               {canAdd

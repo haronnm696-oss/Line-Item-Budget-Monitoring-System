@@ -6,12 +6,11 @@ import { notAssignedText } from '../../lib/myProjects';
 import { researcherOverviewLinks } from '../../lib/researcherOverviewLinks';
 import { formatDate } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import AnimatedNumber from '../../components/program/AnimatedNumber';
 import MonthlyExpenseTrend from '../../components/program/MonthlyExpenseTrend';
 import PsMooeCard from '../../components/program/PsMooeCard';
 import { formatPct, peso } from '../../components/money';
-import PageTitle from '../../components/PageTitle';
 import Tip from '../../components/Tip';
 import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
 
@@ -31,10 +30,10 @@ export default function ResearcherDashboard() {
 
   return (
     <div className="ld-page">
+      <ProjectHeader project={picker.project} page="Overview" funder={data?.project?.funder} greeting />
       <div className="pl-head">
         <div>
-          <PageTitle title="Overview" />
-          <ProjectLine picker={picker} project={data?.project ?? picker.project} />
+          <h2 className="page-h2">Overview</h2>
         </div>
       </div>
 

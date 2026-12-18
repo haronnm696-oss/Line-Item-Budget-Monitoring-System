@@ -3,8 +3,7 @@ import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import LoadState from '../../components/LoadState';
-import PageTitle from '../../components/PageTitle';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import FormBTable from '../../components/projects/FormBTable';
 
 /**
@@ -23,10 +22,10 @@ export default function ResearcherBudget() {
 
   return (
     <div className="ld-page">
+      <ProjectHeader project={picker.project} page="Budget" />
       <div className="pl-head">
         <div>
-          <PageTitle title="Budget" />
-          <ProjectLine picker={picker} />
+          <h2 className="page-h2">Budget</h2>
         </div>
       </div>
 

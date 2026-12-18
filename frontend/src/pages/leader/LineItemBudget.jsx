@@ -3,6 +3,7 @@ import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import LoadState from '../../components/LoadState';
+import ProjectHeader from '../../components/ProjectHeader';
 import FormBTable from '../../components/projects/FormBTable';
 import { LibEditor, LibSummary } from '../../components/projects/LibSection';
 import { libPageView } from '../../lib/libStatus';
@@ -31,12 +32,10 @@ export default function LineItemBudget() {
 
   return (
     <div className="ld-page">
+      <ProjectHeader project={picker.project} page="Line-item budget" />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Line-item budget</h1>
-          {picker.project && (
-            <p className="program-sub">{`${picker.project.title} · ${picker.project.code}`}</p>
-          )}
+          <h2 className="page-h2">Line-item budget</h2>
         </div>
       </div>
 

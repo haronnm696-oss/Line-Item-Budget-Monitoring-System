@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { formatInManila } from '../lib/datetime';
-import { greetingText, msUntilNextGreeting } from '../lib/greeting';
+import { useGreeting } from '../lib/useGreeting';
 import { backTarget, historyIndex, overviewPath, showBackButton } from '../lib/backNav';
 import { ROLE_MAP } from '../lib/roles';
 import { PAGE_NAMES } from './roleNav';
@@ -211,29 +211,6 @@ function currentNavItem(navGroups, pathname) {
 }
 
 /**
- * The greeting for the signed-in user in Manila time. It re-renders at the
- * next 12:00 / 18:00 / 00:00 boundary, and when the tab becomes visible
- * again (timers can stall while a laptop sleeps).
- */
-function useGreeting(name) {
-  const [now, setNow] = useState(() => new Date());
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setNow(new Date()), msUntilNextGreeting(now) + 1000);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') setNow(new Date());
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [now]);
-
-  return greetingText(name, now);
-}
-
-/**
  * False while the element's text does not fit on one line (it would be cut
  * with "…"). The element keeps its box (visibility only), so it is measured
  * again whenever the bar is resized.
@@ -260,7 +237,8 @@ function todayLabel() {
 /**
  * The shared shell for every role: sidebar (270px, section labels, active
  * state, gold badge counts, Collapse with saved state, 76px
- * rail), header (greeting, Philippine date, bell, user chip and menu) and
+ * rail), header (project switcher, or the greeting for the Program Leader;
+ * Philippine date, bell, user chip and menu) and
  * a per-page error boundary. The browser tab title is the current page name.
  *
  * @param {object} props
@@ -272,7 +250,8 @@ function todayLabel() {
  * @param {(to: string) => string} [props.navTo]  rewrites sidebar links (keeps ?project=)
  */
 export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel, fallbackName, navTo }) {
-  const { user, roleInfo, signOut } = useAuth();
+  const { user, roleInfo, signOut, workspaces } = useAuth();
+  const hasWorkspaces = Boolean(workspaces?.length);
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -437,17 +416,20 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
             </>
           )}
 
-          {/* Shown whole or not at all: when the bar is short of room it goes first, before the workspace's role. */}
-          <span ref={greetingRef} className={`program-topbar-title${greetingFits ? '' : ' is-clipped'}`} title={greeting}>{greeting}</span>
+          {/* A role with projects: the project switcher where the greeting was ("Project · you are <Role>",
+              "<CODE> · <Title>"); the greeting moves above the project header on the Overview.
+              The Program Leader (no workspaces) keeps the greeting, shown whole or not at all. */}
+          {hasWorkspaces ? (
+            <WorkspaceSwitcher />
+          ) : (
+            <span ref={greetingRef} className={`program-topbar-title${greetingFits ? '' : ' is-clipped'}`} title={greeting}>{greeting}</span>
+          )}
           <span className="spacer" />
 
           <span className="program-topbar-date">
             <span className="program-live-dot" aria-hidden="true" />
             {todayLabel()}
           </span>
-
-          {/* Project + role the shell works in; hidden for the Program Leader (no workspaces). */}
-          <WorkspaceSwitcher />
 
           <NotificationBell />
 

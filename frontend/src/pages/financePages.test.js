@@ -71,7 +71,10 @@ test('Transactions: one title for every role, Finance/Admin included', () => {
   assert.equal(transactionsTitle('FIN'), 'Transactions');
   assert.equal(transactionsTitle('PL'), 'Transactions');
   assert.equal(transactionsTitle('RES'), 'Transactions');
-  assert.match(source('pages/leader/Transactions.jsx'), /title=\{transactionsTitle\(roleCode\)\}/);
+  // The page name: last breadcrumb item and the H2 under the project header.
+  const page = source('pages/leader/Transactions.jsx');
+  assert.match(page, /<ProjectHeader project=\{picker\.project\} page=\{transactionsTitle\(roleCode\)\} \/>/);
+  assert.match(page, /<h2 className="page-h2">\{transactionsTitle\(roleCode\)\}<\/h2>/);
 });
 
 test('the old Finance URL /transaction-history redirects to /transactions (filters kept)', () => {

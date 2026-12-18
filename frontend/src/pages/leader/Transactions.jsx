@@ -6,20 +6,17 @@ import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import { apiWrite } from '../../api/http';
 import { errorText } from '../../api/leader';
 import { useAuth } from '../../context/AuthContext';
 import { normalizeRole } from '../../lib/roles';
 import { isReadOnlyRole, transactionsTitle } from '../../lib/pageHead';
-import PageTitle from '../../components/PageTitle';
 import Tip from '../../components/Tip';
 import DocumentList from '../../components/leader/DocumentList';
 import DetailModal from '../../components/DetailModal';
 import ProgramPill from '../../components/program/ProgramPill';
 import { peso } from '../../components/money';
-import { ReleasedLine } from '../../components/ReleasedFunds';
-import { useReleases } from '../../lib/releasedFunds';
 import { formatDate } from '../../lib/datetime';
 import { detailFields, fundedBy, trailSteps, transactionEyebrow } from '../../lib/transactionDetails';
 
@@ -46,7 +43,6 @@ export default function Transactions() {
   // The Project Leader leads one project and cannot switch; Finance/Admin
   // and Researchers switch from the project line.
   const roleCode = normalizeRole(useAuth().user);
-  const isLeader = roleCode === 'PL';
   const isFinance = roleCode === 'FIN';
   // Researchers read only and never open payroll files (pay per person;
   // the API refuses them too).
@@ -76,8 +72,6 @@ export default function Transactions() {
   if (page > 1) query.set('page', String(page));
   const url = picker.projectId ? `${ENDPOINTS.transactions(picker.projectId)}${query.toString() ? `?${query}` : ''}` : null;
   const result = useApiData(url);
-  // The Project Leader sees the funder money released so far.
-  const funds = useReleases(isLeader ? picker.projectId : null);
   const missingOnly = searchParams.get('receipt') === 'missing';
 
   const rows = Array.isArray(result.data?.transactions) ? result.data.transactions : [];
@@ -103,11 +97,11 @@ export default function Transactions() {
 
   return (
     <div className="ld-page">
+      {/* The project header loads the funder's releases (Released, Spent and pending, Left to spend) for every role. */}
+      <ProjectHeader project={picker.project} page={transactionsTitle(roleCode)} />
       <div className="pl-head">
         <div>
-          <PageTitle title={transactionsTitle(roleCode)} />
-          <ProjectLine picker={picker} />
-          <ReleasedLine releases={funds.releases} />
+          <h2 className="page-h2">{transactionsTitle(roleCode)}</h2>
         </div>
       </div>
 

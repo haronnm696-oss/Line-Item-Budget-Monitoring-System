@@ -6,7 +6,7 @@ import { notAssignedText } from '../../lib/myProjects';
 import { useUrlQuery } from '../../lib/useUrlQuery';
 import { formatDate } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import StagePill from '../../components/assistant/StagePill';
 import RoutingTimeline from '../../components/assistant/RoutingTimeline';
 import PurchaseRequestItemsTable from '../../components/PurchaseRequestItemsTable';
@@ -56,10 +56,10 @@ export default function FinancePurchaseRequests() {
 
   return (
     <div className="ld-page">
+      <ProjectHeader project={picker.project} page="Purchase requests" />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Purchase requests</h1>
-          <ProjectLine picker={picker} />
+          <h2 className="page-h2">Purchase requests</h2>
           {projectId && <p className="program-sub pl-meta">Read-only. The Research Assistant routes each request and enters the Cashier&apos;s check.</p>}
         </div>
         {projectId && (

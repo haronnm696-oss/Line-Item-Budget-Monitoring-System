@@ -5,7 +5,7 @@ import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import { formatDate, formatDateTime } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import AnimatedNumber from '../../components/program/AnimatedNumber';
 import ProgramPill from '../../components/program/ProgramPill';
 import MonthlyExpenseTrend from '../../components/program/MonthlyExpenseTrend';
@@ -20,7 +20,6 @@ import { leaderOverviewLinks } from '../../lib/leaderOverviewLinks';
 import { NO_ACTIVE_PROJECT_TEXT, conflictWarning } from '../../lib/leaderRule';
 import { libApproved } from '../../lib/libStatus';
 import { LibStatusCard } from '../../components/projects/LibSection';
-import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 
 function clampPct(value) {
@@ -48,12 +47,10 @@ export default function ProjectLeaderDashboard() {
 
   return (
     <div className="ld-page">
+      <ProjectHeader project={picker.project} page="Overview" releases={funds.releases} funder={data?.project?.funder} greeting />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Overview</h1>
-          <ProjectLine picker={picker} project={data?.project ?? picker.project} />
-          {data && <ProjectMeta project={data.project} />}
-          <ReleasedLine releases={funds.releases} />
+          <h2 className="page-h2">Overview</h2>
         </div>
       </div>
 
@@ -130,18 +127,6 @@ function PastProjects({ projects }) {
         ))}
       </ul>
     </section>
-  );
-}
-
-function ProjectMeta({ project }) {
-  const period = project.start_date && project.end_date
-    ? `${formatDate(project.start_date, '—', { month: 'short', year: 'numeric' })} – ${formatDate(project.end_date, '—', { month: 'short', year: 'numeric' })}`
-    : null;
-  // The status pill is on the project line above (ProjectLine).
-  return (
-    <p className="program-sub pl-meta">
-      {[project.funder, period].filter(Boolean).join(' · ')}
-    </p>
   );
 }
 

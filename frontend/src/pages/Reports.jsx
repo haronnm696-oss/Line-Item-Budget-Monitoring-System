@@ -20,7 +20,7 @@ import {
   projectInfo, projectSignatoriesFrom, reportDocumentHtml, reportGeneratedText, reportNoteHtml, reportTableHtml,
 } from '../lib/reportTemplate';
 import { canSeePayrollRegister, reportDownloadOptions, reportTypesFor, showReportProjectField } from '../lib/reportDownloads';
-import PageTitle from '../components/PageTitle';
+import ProjectHeader from '../components/ProjectHeader';
 import { NO_ACTIVE_PROJECT_TEXT } from '../lib/leaderRule';
 import { myProjects, notAssignedText, pickProject, projectRoleFor } from '../lib/myProjects';
 import FundingWarnings from '../components/program/FundingWarnings';
@@ -624,13 +624,12 @@ export default function Reports({ programMode = false, initialCode = '' }) {
 
   return (
     <>
+      {/* The project header follows the project the reports are for (the Project field when there is one). */}
+      {!programMode && <ProjectHeader project={listRow} page="Reports" />}
       {!programMode && (
         <div className="pl-head">
           <div>
-            <PageTitle title="Reports" />
-            {!showProjectField && listRow && (
-              <p className="program-sub">{`${listRow.title} · ${listRow.code}`}</p>
-            )}
+            <h2 className="page-h2">Reports</h2>
           </div>
         </div>
       )}
