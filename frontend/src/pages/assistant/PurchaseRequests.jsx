@@ -155,7 +155,7 @@ export default function PurchaseRequests() {
           isEmpty={items.length === 0}
         >
           <section className="program-card ld-list-card pr-list-card">
-            <SubmissionTable items={shown} pillType="purchase_request" caption="My purchase requests" onOpen={(item) => update({ open: item.key, request: '' })} onResubmit={actions.resubmit} busyKey={actions.busyKey} />
+            <SubmissionTable items={shown} pillType="purchase_request" caption="Project purchase requests made by you" onOpen={(item) => update({ open: item.key, request: '' })} onResubmit={actions.resubmit} busyKey={actions.busyKey} />
             <Pagination page={currentPage} total={items.length} perPage={PER_PAGE} noun="purchase requests" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />
           </section>
         </LoadState>

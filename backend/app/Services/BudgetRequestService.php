@@ -109,7 +109,7 @@ class BudgetRequestService
             'title' => $approved ? 'Budget request approved' : 'Budget request returned',
             'message' => $approved
                 ? "{$actor->name} approved your {$approval->typeLabel()} request: {$approval->displayTitle()}.{$because}"
-                : "{$actor->name} returned your {$approval->typeLabel()} request for changes: {$approval->displayTitle()}.{$because} Edit and resubmit it, or withdraw it, from My requests.",
+                : "{$actor->name} returned your {$approval->typeLabel()} request for changes: {$approval->displayTitle()}.{$because} Edit and resubmit it, or withdraw it, from Project requests.",
             'approval_id' => $approval->id,
             'project_id' => $approval->project_id,
             'project' => $approval->project?->title,

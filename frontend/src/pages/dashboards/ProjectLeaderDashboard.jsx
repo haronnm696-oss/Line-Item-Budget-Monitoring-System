@@ -311,7 +311,7 @@ function RequestSummary({ requests, nextTranche, projectQuery }) {
     <section className="program-card">
       <div className="program-card-head">
         <div>
-          <div className="program-card-title">My requests</div>
+          <div className="program-card-title">Project requests</div>
         </div>
         <Link className="program-card-link" to={`/my-requests${projectQuery}`}>View all</Link>
       </div>

@@ -37,7 +37,7 @@ class ProjectLeaderController extends Controller
         return response()->json($this->leader->badges($project, $request->user()));
     }
 
-    /** POST /api/projects/{project}/budget-requests/seen — My requests was opened. */
+    /** POST /api/projects/{project}/budget-requests/seen — Project requests (/my-requests) was opened. */
     public function requestsSeen(Request $request, Project $project)
     {
         $this->leader->requireLeader($project, $request->user());

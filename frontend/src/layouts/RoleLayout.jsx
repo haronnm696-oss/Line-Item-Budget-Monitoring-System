@@ -18,7 +18,7 @@ const BADGE_LABEL = {
 
 /** Which badge endpoint each role uses, and how its counts map to nav badges. */
 const BADGE_SOURCE = {
-  // Project Leader: My requests = decisions not seen yet (nothing waits for their review).
+  // Project Leader: Project requests = decisions not seen yet (nothing waits for their review).
   PL: {
     role: 'project-leader',
     url: ENDPOINTS.leaderBadges,

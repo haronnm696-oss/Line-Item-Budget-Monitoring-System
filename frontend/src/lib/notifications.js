@@ -29,7 +29,7 @@ function disbursementTarget(link, record, projectId) {
 /**
  * The Project Leader's page for a notification: records go to the List of
  * disbursements (disbursementTarget); budget request decisions highlight
- * the request on My requests. Null when the notification names no record.
+ * the request on Project requests (/my-requests). Null when the notification names no record.
  */
 function leaderTarget(link, record, projectId) {
   const project = projectOf(link, projectId);

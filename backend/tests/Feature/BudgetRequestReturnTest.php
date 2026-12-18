@@ -77,6 +77,9 @@ class BudgetRequestReturnTest extends TestCase
         $note = $this->projectLeader->notifications()->first();
         $this->assertSame(['returned', 'Add the work plan.'], [$note->data['event'], $note->data['reason']]);
         $this->assertSame("/my-requests?project={$this->project->id}&request={$id}", $note->data['link']);
+        // The page is named after the project ("Project requests"); its URL stays /my-requests.
+        $this->assertStringEndsWith('Edit and resubmit it, or withdraw it, from Project requests.', $note->data['message']);
+        $this->assertStringNotContainsString('My requests', $note->data['message']);
     }
 
     public function test_only_the_maker_can_edit_resubmit_or_withdraw(): void

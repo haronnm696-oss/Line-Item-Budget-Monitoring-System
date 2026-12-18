@@ -49,7 +49,7 @@ class ProjectLeaderService
 
     /**
      * requests: budget requests of this project decided since the leader
-     *           last opened My requests (their unread decision notifications)
+     *           last opened Project requests (their unread decision notifications)
      */
     public function badges(Project $project, User $user): array
     {
@@ -58,7 +58,7 @@ class ProjectLeaderService
         ];
     }
 
-    /** Opening My requests: the decisions shown there count as seen. */
+    /** Opening Project requests: the decisions shown there count as seen. */
     public function markDecisionsSeen(Project $project, User $user): void
     {
         $ids = $this->unseenDecisions($project, $user)->pluck('id');

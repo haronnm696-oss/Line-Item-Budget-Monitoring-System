@@ -3789,6 +3789,8 @@ button.pp-menu-item{
 /* Project line under a page title, with "Switch project ▾" (components/ProjectLine.jsx). */
 .project-line{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px;row-gap:2px}
 .project-line > span{min-width:0}
+/* The project's title and code stand out under every page title: the page is about this project. */
+.project-line > span:first-child{font-weight:600;color:var(--pg2-ink, var(--pg-ink))}
 /* Group headings inside an ActionMenu ({ heading }): "Your projects", "Past projects". */
 .pu-menu-heading{padding:8px 12px 4px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6B6060}
 /* Workspace switcher in the top bar (components/WorkspaceSwitcher.jsx): project + role. */
@@ -3883,7 +3885,7 @@ button.pp-menu-item{
 .pu-remove{align-self:flex-start;color:#8E1B1B}
 
 /* ------------------------------------------------------------------
-   Project Leader pages (Overview, Submissions, My requests, Line-item
+   Project Leader pages (Overview, Submissions, Project requests, Line-item
    budget, Transactions). Same tokens as the Program Leader shell:
    20px/800 card titles, 44px controls, status = text + icon.
    ------------------------------------------------------------------ */
@@ -4257,7 +4259,7 @@ button.pp-menu-item{
 .ra-doc-table{table-layout:fixed}
 .ra-doc-table th.ra-doc-name-head{width:160px}
 .ra-doc-table th.ra-doc-type-head{width:88px}
-.ra-doc-table th.ra-doc-date-head{width:92px}
+.ra-doc-table th.ra-doc-date-head{width:112px}
 .ra-doc-table th.ra-doc-actions-head{width:182px;text-align:right}
 .ra-doc-table .ld-doc-main span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ra-doc-record{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

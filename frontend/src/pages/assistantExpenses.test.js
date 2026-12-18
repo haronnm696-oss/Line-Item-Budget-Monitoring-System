@@ -23,7 +23,7 @@ test('Expenses: the table receives one page and the footer sits in the card', ()
   assert.match(page, /const currentPage = Math\.min\(page, last\);/);
   assert.match(page, /const shown = pageSlice\(items, currentPage, PER_PAGE\);/);
   assert.match(page, /<section className="program-card ra-expenses-card">/);
-  assert.match(page, /<SubmissionTable items=\{shown\} caption="My expenses"/);
+  assert.match(page, /<SubmissionTable items=\{shown\} caption="Project expenses recorded by you"/);
   assert.match(page, /<Pagination page=\{currentPage\} total=\{items\.length\} perPage=\{PER_PAGE\} noun="expenses" scrollTarget=\{top\} onChange=\{\(next\) => update\(\{ page: next > 1 \? String\(next\) : '' \}\)\} \/>/);
 });
 
@@ -38,7 +38,10 @@ test('Expenses: Missing receipts stays the second card of the same row', () => {
   const row = page.slice(page.indexOf('<div className="pl-row pl-row-main ra-expenses-layout">'), page.indexOf('</LoadState>', page.indexOf('<div className="pl-row pl-row-main ra-expenses-layout">')));
   assert.match(row, /<section className="program-card ra-expenses-card">/);
   assert.match(row, /<section className="program-card">[\s\S]*program-card-title">Missing receipts</);
-  assert.ok(row.indexOf('My expenses') < row.indexOf('Missing receipts'));
+  // The list is the project's expenses this user recorded: "Project expenses", "Recorded by you".
+  assert.match(row, /program-card-title">Project expenses<\/div>\s*\{\/\*[^*]*\*\/\}\s*<div className="program-card-sub">Recorded by you<\/div>/);
+  assert.doesNotMatch(page, /My expenses/);
+  assert.ok(row.indexOf('Project expenses') > -1 && row.indexOf('Project expenses') < row.indexOf('Missing receipts'));
   // The shared 1.6fr / 1fr split stays the default; only wide desktops give
   // the table more room (2:1) so it wraps less. One column below 900px.
   assert.match(css, /\.pl-row-main\{grid-template-columns:minmax\(0,1\.6fr\) minmax\(0,1fr\)\}/);

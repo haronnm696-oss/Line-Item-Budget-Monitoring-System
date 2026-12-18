@@ -8,14 +8,14 @@ const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'u
 const page = source('pages/assistant/Documents.jsx');
 const css = source('styles/global.css');
 
-test('Documents rows: a real table with DOCUMENT / TYPE / RECORD / DATE / ACTIONS headers', () => {
+test('Documents rows: a real table with DOCUMENT / TYPE / RECORD / DATE UPLOADED / ACTIONS headers', () => {
   assert.match(page, /<table className="program-table ld-table ra-table ra-doc-table">/);
   assert.match(page, /<th scope="col" className="ra-doc-name-head">Document<\/th>/);
   assert.match(page, /<th scope="col" className="ra-doc-type-head">Type<\/th>/);
   assert.match(page, /<th scope="col" className="ra-doc-record-head">Record<\/th>/);
-  assert.match(page, /<th scope="col" className="ra-doc-date-head num">Date<\/th>/);
+  assert.match(page, /<th scope="col" className="ra-doc-date-head num">Date uploaded<\/th>/);
   assert.match(page, /<th scope="col" className="ra-doc-actions-head">Actions<\/th>/);
-  for (const label of ['Document', 'Type', 'Record', 'Date', 'Actions']) {
+  for (const label of ['Document', 'Type', 'Record', 'Date uploaded', 'Actions']) {
     assert.match(page, new RegExp(`data-label="${label}"`), label);
   }
   // The shared .ld-doc list (five other views use it) is gone from this page.
@@ -29,7 +29,7 @@ test('Documents columns: fixed widths so rows align; name/meta and record trunca
   assert.match(css, /\.ra-doc-table\{table-layout:fixed\}/);
   assert.match(css, /\.ra-doc-table th\.ra-doc-name-head\{width:160px\}/);
   assert.match(css, /\.ra-doc-table th\.ra-doc-type-head\{width:88px\}/);
-  assert.match(css, /\.ra-doc-table th\.ra-doc-date-head\{width:92px\}/);
+  assert.match(css, /\.ra-doc-table th\.ra-doc-date-head\{width:112px\}/);
   assert.match(css, /\.ra-doc-table th\.ra-doc-actions-head\{width:182px;text-align:right\}/);
   // The doc table has its own floor and the list gets the wider column of the layout.
   assert.match(css, /\.ra-table-scroll \.ra-doc-table\{min-width:620px\}/);
@@ -63,7 +63,11 @@ test('Documents cells: name + size/uploader main, type, record link + title, dat
   assert.match(page, /\{TYPE_LABEL\[doc\.document_type\] \?\? doc\.document_type\}/);
   assert.match(page, /<Link to=\{recordLink\(doc\.record\)\}>\{doc\.record\.reference\}<\/Link>/);
   assert.match(page, /title=\{`\$\{doc\.record\.reference\} · \$\{doc\.record\.title\}`\}/);
-  assert.match(page, /\{formatDate\(doc\.uploaded_at\)\}/);
+  assert.match(page, /<td data-label="Date uploaded" className="num ra-doc-date-cell">\{formatDate\(doc\.uploaded_at\)\}<\/td>/);
+  // The document lists without a table say which date it is too.
+  for (const path of ['components/leader/DocumentList.jsx', 'components/projects/ProjectDocumentsSection.jsx']) {
+    assert.match(source(path), / · uploaded \{formatDate\(doc\.uploaded_at\)\}/, path);
+  }
   assert.match(page, /aria-pressed=\{showing\}/);
   assert.match(page, /\{showing \? 'Hide' : 'Preview'\}/);
   assert.match(page, /href=\{apiUrl\(doc\.download_url\)\}/);

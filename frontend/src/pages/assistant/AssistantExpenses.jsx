@@ -78,7 +78,9 @@ export default function AssistantExpenses() {
           <section className="program-card ra-expenses-card">
             <div className="program-card-head">
               <div>
-                <div className="program-card-title">My expenses</div>
+                <div className="program-card-title">Project expenses</div>
+                {/* The list holds the expenses this user recorded on the project (my-submissions). */}
+                <div className="program-card-sub">Recorded by you</div>
               </div>
               <div className="program-field ra-inline-field">
                 <label htmlFor="ra-expenses-status">Status</label>
@@ -96,7 +98,7 @@ export default function AssistantExpenses() {
             {list.status === 'ready' && items.length === 0 && (
               <p className="ld-empty">{status === 'all' ? 'You have no expense recorded before document routing.' : 'No expense in this status.'}</p>
             )}
-            {items.length > 0 && <SubmissionTable items={shown} caption="My expenses" onOpen={(item) => update({ open: item.key, expense: '' })} busyKey={actions.busyKey} />}
+            {items.length > 0 && <SubmissionTable items={shown} caption="Project expenses recorded by you" onOpen={(item) => update({ open: item.key, expense: '' })} busyKey={actions.busyKey} />}
             {items.length > 0 && <Pagination page={currentPage} total={items.length} perPage={PER_PAGE} noun="expenses" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />}
           </section>
 

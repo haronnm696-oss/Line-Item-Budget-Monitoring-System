@@ -111,7 +111,7 @@ export default function Documents() {
                       <th scope="col" className="ra-doc-name-head">Document</th>
                       <th scope="col" className="ra-doc-type-head">Type</th>
                       <th scope="col" className="ra-doc-record-head">Record</th>
-                      <th scope="col" className="ra-doc-date-head num">Date</th>
+                      <th scope="col" className="ra-doc-date-head num">Date uploaded</th>
                       <th scope="col" className="ra-doc-actions-head">Actions</th>
                     </tr>
                   </thead>
@@ -136,7 +136,7 @@ export default function Documents() {
                               </div>
                             ) : <span className="muted">—</span>}
                           </td>
-                          <td data-label="Date" className="num ra-doc-date-cell">{formatDate(doc.uploaded_at)}</td>
+                          <td data-label="Date uploaded" className="num ra-doc-date-cell">{formatDate(doc.uploaded_at)}</td>
                           <td data-label="Actions" className="ra-doc-actions-cell">
                             <div className="ld-doc-actions">
                               {canPreview && (

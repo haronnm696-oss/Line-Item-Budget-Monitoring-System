@@ -35,7 +35,7 @@ export const ROLE_NAV = {
       label: 'Review',
       items: [
         { to: '/disbursements', label: 'List of disbursements', icon: 'disbursements' },
-        { to: '/my-requests', label: 'My requests', icon: 'requests', badge: 'requests' },
+        { to: '/my-requests', label: 'Project requests', icon: 'requests', badge: 'requests' },
       ],
     },
     {
@@ -58,7 +58,7 @@ export const ROLE_NAV = {
       ],
     },
     {
-      label: 'My work',
+      label: 'Project records',
       items: [
         { to: '/tracking', label: 'Tracking', icon: 'tracking', badge: 'tracking' },
         // Read only: what was paid (with payroll names), after Tracking (what is still moving).

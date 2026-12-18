@@ -213,7 +213,7 @@
  *                                           project.implementing_agency (Form B field, else IMPLEMENTING_AGENCY);
  *                                           alerts.tranche_count / alerts.line_item_count (0 = not set up yet)
  *   GET  /api/projects/:id/leader-badges     -> { requests (decisions not seen) }
- *   POST /api/projects/:id/budget-requests/seen -> same; marks the decisions seen (My requests opened)
+ *   POST /api/projects/:id/budget-requests/seen -> same; marks the decisions seen (Project requests opened)
  *   Nothing waits for the Project Leader: purchase requests and payroll are routed (view only).
  *   GET /api/projects/:id/transactions?from=&to=&line_item=&category=PS|MOOE&page=
  *                                           -> verified expenses, 25 per page (any project member)

@@ -8,6 +8,7 @@ import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import LoadState from '../../components/LoadState';
+import ProjectLine from '../../components/ProjectLine';
 import ProgramPill from '../../components/program/ProgramPill';
 import BudgetRequestDialog from '../../components/leader/BudgetRequestDialog';
 import LibBanner from '../../components/LibBanner';
@@ -19,7 +20,8 @@ import { statusLabel } from '../../lib/budgetRequestForm';
 const NEW_TYPES = ['fund_release', 'realignment', 'liquidation'];
 
 /**
- * My requests (Project Leader): budget requests sent to the Program Leader,
+ * Project requests (Project Leader; path /my-requests): the project's budget
+ * requests sent to the Program Leader,
  * with the decision. ?new=fund_release&tranche=ID opens the dialog
  * pre-filled; ?request=ID highlights one row (from a notification);
  * ?edit=ID opens "Edit and resubmit" for a returned request. A returned
@@ -38,7 +40,7 @@ export default function MyRequests() {
   const listShown = list.status === 'ready';
   const projectId = picker.projectId;
 
-  // Once the list is shown, its decisions count as seen (clears the "My requests" badge).
+  // Once the list is shown, its decisions count as seen (clears the "Project requests" badge).
   useEffect(() => {
     if (!projectId || !listShown) return;
     apiWrite('post', ENDPOINTS.budgetRequestsSeen(projectId))
@@ -77,10 +79,8 @@ export default function MyRequests() {
     <div className="ld-page">
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">My requests</h1>
-          {picker.project && (
-            <p className="program-sub">{`${picker.project.title} · ${picker.project.code}`}</p>
-          )}
+          <h1 className="program-h1">Project requests</h1>
+          <ProjectLine picker={picker} />
         </div>
         <div className="pl-head-actions">
           {/* Release and realignment requests act on the approved LIB (LibBanner). */}

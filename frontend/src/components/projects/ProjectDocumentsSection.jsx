@@ -79,7 +79,7 @@ export default function ProjectDocumentsSection({ projectId, onCount = null }) {
                     <b title={doc.file_name}>{doc.file_name}</b>
                     <span>
                       {doc.type_label ?? TYPE_LABEL[doc.document_type] ?? doc.document_type} · {sizeLabel(doc.size)}
-                      {doc.uploaded_by ? ` · ${doc.uploaded_by.name}` : ''} · {formatDate(doc.uploaded_at)}
+                      {doc.uploaded_by ? ` · ${doc.uploaded_by.name}` : ''} · uploaded {formatDate(doc.uploaded_at)}
                     </span>
                   </div>
                   <div className="ld-doc-actions">

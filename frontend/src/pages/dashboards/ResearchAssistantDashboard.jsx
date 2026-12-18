@@ -71,7 +71,9 @@ export default function ResearchAssistantDashboard() {
               <section className="program-card">
                 <div className="program-card-head">
                   <div>
-                    <div className="program-card-title">My latest records</div>
+                    <div className="program-card-title">Latest project records</div>
+                    {/* The newest records this user encoded on the project (assistant-overview). */}
+                    <div className="program-card-sub">Encoded by you</div>
                   </div>
                   <Link className="program-card-link" to={`/tracking${q}`}>Tracking</Link>
                 </div>
@@ -117,7 +119,7 @@ function TrackingKpi({ value, to }) {
 /** The newest submissions (the server sends them newest first). */
 function RecentList({ items, onOpen }) {
   return (
-    <ul className="ra-recent" aria-label="My latest submissions">
+    <ul className="ra-recent" aria-label="Latest project records encoded by you">
       {items.map((item) => (
         <li key={item.key} className="ra-recent-row">
           <div className="ra-recent-main">

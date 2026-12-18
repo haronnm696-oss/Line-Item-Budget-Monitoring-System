@@ -186,7 +186,7 @@ test('sidebar: the records group is "Records" for every role; work groups keep t
   assert.deepEqual(labels('PRG'), [null, 'Review', 'Records', 'Administration']);
   assert.deepEqual(labels('PL'), [null, 'Project', 'Review', 'Records']);
   assert.deepEqual(labels('FIN'), [null, 'Monitor', 'Records']);
-  assert.deepEqual(labels('RA'), [null, 'Encode', 'My work']);
+  assert.deepEqual(labels('RA'), [null, 'Encode', 'Project records']);
   assert.deepEqual(labels('RES'), [null, 'View', 'Records']);
 });
 

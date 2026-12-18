@@ -51,9 +51,9 @@ test('the List of disbursements and Tracking replace the review queues in the si
   }
   assert.equal(labelOf('RA', '/tracking'), 'Tracking');
   assert.equal(menu('RA').find((item) => item.to === '/tracking').badge, 'tracking');
-  // Research Assistant: List of disbursements right under Tracking in "My work", without a badge.
-  const myWork = ROLE_NAV.RA.find((group) => group.label === 'My work').items.map((item) => item.to);
-  assert.deepEqual(myWork, ['/tracking', '/disbursements', '/balancing-query']);
+  // Research Assistant: List of disbursements right under Tracking in "Project records", without a badge.
+  const records = ROLE_NAV.RA.find((group) => group.label === 'Project records').items.map((item) => item.to);
+  assert.deepEqual(records,['/tracking', '/disbursements', '/balancing-query']);
   assert.equal(menu('RA').find((item) => item.to === '/disbursements').badge, undefined);
   // The bell still leads the Research Assistant to Tracking.
   assert.equal(BELL_TARGET.RA, '/tracking');
