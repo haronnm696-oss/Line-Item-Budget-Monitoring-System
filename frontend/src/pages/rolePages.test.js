@@ -232,6 +232,29 @@ test('the approved Line-item budget page reuses the same Form B table, with Spen
   assert.match(table, /label=\{`Sub-total, \$\{group\.name\}`\}/);
 });
 
+test('Form B sets PS and MOOE apart: coloured banner with totals, stripe, tinted Total row', () => {
+  const table = source('components/projects/FormBTable.jsx');
+  // Each section is its own tbody, classed by its type (fb-band-ps / fb-band-mooe).
+  assert.match(table, /<tbody className=\{`fb-band fb-band-\$\{String\(section\.type\)\.toLowerCase\(\)\}`\}>/);
+  // The banner stays a rowgroup header and carries the section totals, like the Total row.
+  assert.match(table, /className="fb-section"\s+scope="rowgroup"[\s\S]*?totals=\{section\.subtotal\}/);
+  assert.match(table, /<th scope=\{scope\}>\{label\}<\/th>/);
+  // The line under each banner title.
+  assert.match(table, /PS: 'Honoraria · paid through Payroll'/);
+  assert.match(table, /MOOE: 'Paid through purchase requests'/);
+  assert.match(table, /<span className="fb-band-note">\{note\}<\/span>/);
+  // A gap before every section after the first.
+  assert.match(table, /gap=\{index > 0\}/);
+
+  const css = source('styles/global.css');
+  assert.match(css, /\.fb-band-ps tr\.fb-section > \*\{background:#6F1D2A;color:#FFFFFF\}/);
+  assert.match(css, /\.fb-band-mooe tr\.fb-section > \*\{background:#BE9A3E;color:#2E2206\}/);
+  assert.match(css, /\.fb-band-ps tr:not\(\.fb-section\):not\(\.fb-gap\) > :first-child\{box-shadow:inset 4px 0 0 #6F1D2A\}/);
+  assert.match(css, /\.fb-band-mooe tr:not\(\.fb-section\):not\(\.fb-gap\) > :first-child\{box-shadow:inset 4px 0 0 #BE9A3E\}/);
+  assert.match(css, /\.fb-band-ps tr\.fb-sub-section > \*\{[^}]*background:#F8E7E4;color:#6F1D2A;border-top:1\.5px solid #6F1D2A\}/);
+  assert.match(css, /\.fb-band-mooe tr\.fb-sub-section > \*\{[^}]*background:#F8EFD8;color:#6B4A0E;border-top:1\.5px solid #BE9A3E\}/);
+});
+
 test('the Project Leader only views: no review queue, no approve, return or cancel', () => {
   // The review queue and its panel are gone; the List of disbursements is read only.
   for (const file of sourceFiles()) {
