@@ -16,12 +16,13 @@ export { KPI_ICONS } from './kpiIcons';
  *   and the line under it are the link (for a label holding a Tip button,
  *   since a link cannot hold a button).
  * - `alert`: the value and its line in the risk color.
+ * - `className`: an extra class (the KPI row marks each card, e.g. kpi-budget).
  */
 export default function KpiCard({
   label, icon = null, value, sub = null, bar = null, barLabel,
-  featured = false, alert = false, to = null, split = false,
+  featured = false, alert = false, to = null, split = false, className: extraClass = '',
 }) {
-  const className = `program-card pl-kpi${to ? ' ra-kpi' : ''}${split ? ' ra-kpi-split' : ''}${featured ? ' pl-kpi-hero' : ''}${alert ? ' ra-kpi-alert' : ''}`;
+  const className = `program-card pl-kpi${to ? ' ra-kpi' : ''}${split ? ' ra-kpi-split' : ''}${featured ? ' pl-kpi-hero' : ''}${alert ? ' ra-kpi-alert' : ''}${extraClass ? ` ${extraClass}` : ''}`;
   const head = (
     <div className="pl-kpi-head">
       {icon && <span className="pl-kpi-ic">{icon}</span>}

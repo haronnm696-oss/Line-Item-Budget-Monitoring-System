@@ -33,7 +33,8 @@ function OverviewGreeting() {
  * @param {string} [props.page]         page name: the last breadcrumb item
  * @param {object} [props.funds]        the page's useReleases() result; left out, the header loads it
  * @param {object} [props.kpiLinks]     pages the KPI cards open ({ budget, spent, remaining, routing }; the Overviews)
- * @param {React.ReactNode} [props.kpiExtra] the Overview's own KPI cards: a second row in the same style
+ * @param {React.ReactNode} [props.kpiMore]  one more card in the KPI row's own grid (Program Leader: Time elapsed)
+ * @param {React.ReactNode} [props.kpiExtra] the Overview's own KPI cards: a second row of compact cards
  * @param {string} [props.funder]       a fuller funder name than the project row's
  * @param {boolean} [props.greeting]    the Overview's greeting above the header
  * @param {string} [props.leader]       the Project Leader, joined to the meta line (Program Leader project page)
@@ -47,6 +48,7 @@ export default function ProjectHeader({
   page = null,
   funds,
   kpiLinks = null,
+  kpiMore = null,
   kpiExtra = null,
   funder = null,
   greeting = false,
@@ -104,7 +106,7 @@ export default function ProjectHeader({
         {actions && <div className="program-head-actions ph-actions">{actions}</div>}
       </div>
 
-      <ProjectKpiRow kpis={shown.kpis} releases={shown.releases} links={kpiLinks} extra={kpiExtra} />
+      <ProjectKpiRow kpis={shown.kpis} releases={shown.releases} links={kpiLinks} more={kpiMore} extra={kpiExtra} />
     </div>
   );
 }

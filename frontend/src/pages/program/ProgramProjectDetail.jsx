@@ -195,13 +195,14 @@ export default function ProgramProjectDetail() {
       {/* The same project header as every role's project pages: breadcrumb, title with its status
           (Archived when archived) and one line "<code> · Funded by <funder> · <start> – <end> · Project Leader: …".
           Funder ref. and the MOA lines (with Duration) are behind "More details". Under it the same KPI
-          row as every project page (ProjectKpiRow), then Time elapsed as a second row in the same style. */}
+          row as every project page (ProjectKpiRow), with Time elapsed as its 6th card (3 + 3, or 6 in a row). */}
       <ProjectHeader
         project={{ ...project, archived }}
         projectsTo="/program-projects"
         funds={funds}
-        kpiExtra={(
+        kpiMore={(
           <KpiCard
+            className="kpi-time"
             icon={KPI_ICONS.time}
             label="Time elapsed"
             value={formatPct(project.time_pct)}

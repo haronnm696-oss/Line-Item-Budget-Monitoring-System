@@ -117,9 +117,9 @@ test('header stays above the tabs: the header (with its KPI row), then the tab r
   const tabRow = page.indexOf('<DetailTabs label="Project sections"');
   const head = page.indexOf('<ProjectHeader');
   assert.ok(head > 0 && head < tabRow);
-  // The KPI row is the header's (ProjectKpiRow); Time elapsed is its second row.
-  assert.doesNotMatch(page, /className="pl-kpi-grid/);
-  assert.match(page, /funds=\{funds\}\s*kpiExtra=\{\(\s*<KpiCard\s*icon=\{KPI_ICONS\.time\}\s*label="Time elapsed"/);
+  // The KPI row is the header's (ProjectKpiRow); Time elapsed is its 6th card, in the same grid.
+  assert.doesNotMatch(page, /className="pl-kpi-grid|kpiExtra=/);
+  assert.match(page, /funds=\{funds\}\s*kpiMore=\{\(\s*<KpiCard\s*className="kpi-time"\s*icon=\{KPI_ICONS\.time\}\s*label="Time elapsed"/);
   assert.match(page, /\{headline && <span className="pd-runs">\{headline\}<\/span>\}/);
 });
 
