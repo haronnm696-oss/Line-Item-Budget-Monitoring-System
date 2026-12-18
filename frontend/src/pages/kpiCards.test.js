@@ -58,7 +58,7 @@ test('every project page uses the one ProjectKpiRow, through ProjectHeader; none
   // The header always renders the row (no switch turns it off) and is its only user.
   const header = source('components/ProjectHeader.jsx');
   assert.match(header, /import ProjectKpiRow from '\.\/ProjectKpiRow';/);
-  assert.match(header, /\n {6}<ProjectKpiRow kpis=\{shown\.kpis\} releases=\{shown\.releases\} links=\{kpiLinks\} extra=\{kpiExtra\} \/>\n/);
+  assert.match(header, /\n {6}<ProjectKpiRow kpis=\{shown\.kpis\} releases=\{shown\.releases\} links=\{kpiLinks\} more=\{kpiMore\} extra=\{kpiExtra\} \/>\n/);
   assert.doesNotMatch(header, /summary=|summary &&|ReleasesSummary|releaseCards/);
   for (const path of PROJECT_PAGES) assert.doesNotMatch(source(path), /import ProjectKpiRow|<ProjectKpiRow/, path);
   // The old pieces are gone.
@@ -109,8 +109,15 @@ test('ProjectKpiRow: the shared KpiCard, exact values, tips on Total spent and t
   assert.equal(RELEASES_TIP, 'Based on the funds the funder has released so far, not the whole budget.');
   // A Tip is a button, which cannot sit inside a link: a linked card with a tip is split.
   assert.match(row, /split=\{Boolean\(to && card\.tip\)\}/);
-  // The Overview's own cards: a second row, same card style.
+  // Each card is marked (kpi-budget, kpi-spent…) so a phone keeps only those two bars.
+  assert.match(row, /className=\{`kpi-\$\{card\.key\}`\}/);
+  // One more card in the same grid (Program Leader: Time elapsed), after the five.
+  assert.match(row, /className=\{`pl-kpi-grid project-kpi-row\$\{more \? ' has-more' : ''\}`\}/);
+  assert.ok(row.indexOf('{more}') > row.indexOf('cards.map('));
+  // The Overview's own cards: a second row of compact cards.
   assert.match(row, /\{extra && <div className="pl-kpi-grid project-kpi-extra">\{extra\}<\/div>\}/);
+  // KpiCard takes the extra class.
+  assert.match(source('components/program/KpiCard.jsx'), /\$\{extraClass \? ` \$\{extraClass\}` : ''\}`;/);
 });
 
 test('the Overviews\' own cards are the second row: RA Tracking, Drafts, Missing receipts; Finance Spent this month, Missing receipts', () => {
@@ -126,9 +133,12 @@ test('the Overviews\' own cards are the second row: RA Tracking, Drafts, Missing
   assert.doesNotMatch(fin, /\bhero\b|featured/);
   assert.match(finExtra, /'No paid expenses yet'/);
 
-  // Researcher: Recorded transactions; Program Leader's project page: Time elapsed.
+  // Researcher: Recorded transactions.
   assert.match(source('pages/dashboards/ResearcherDashboard.jsx'), /kpiExtra=\{data && \(\s*<KpiCard\s*icon=\{KPI_ICONS\.verified\}\s*label="Recorded transactions"/);
-  assert.match(source('pages/program/ProgramProjectDetail.jsx'), /kpiExtra=\{\(\s*<KpiCard\s*icon=\{KPI_ICONS\.time\}\s*label="Time elapsed"/);
+  // Program Leader's project page: Time elapsed is the 6th card of the same grid, not a lone second row.
+  const detail = source('pages/program/ProgramProjectDetail.jsx');
+  assert.match(detail, /kpiMore=\{\(\s*<KpiCard\s*className="kpi-time"\s*icon=\{KPI_ICONS\.time\}\s*label="Time elapsed"/);
+  assert.doesNotMatch(detail, /kpiExtra=/);
 });
 
 test('the Overviews\' KPI cards open their pages (links keep the project)', () => {
@@ -158,17 +168,56 @@ test('Program Leader Overview (all projects, not a project page): all four cards
   });
 });
 
-test('layout: 5 cards at ≥1280px, 3 + 2 narrower, 2 columns at ≤768px, 1 at ≤480px; same height, labels left', () => {
+/** The KPI row's CSS, from its first rule to the end of its ≤480px block. */
+function kpiRowCss() {
   const css = source('styles/global.css');
-  const block = css.slice(css.indexOf('.project-kpis{'), css.indexOf('@media (max-width: 480px){\n  .project-header .project-kpis'));
-  assert.match(block, /\.project-header \.project-kpis > \.pl-kpi-grid\{grid-template-columns:repeat\(5,minmax\(0,1fr\)\);gap:14px;align-items:stretch\}/);
-  assert.match(block, /\.project-header \.project-kpis \.pl-kpi\{height:100%;[^}]*text-align:left\}/);
-  assert.match(block, /\.project-header \.project-kpis \.pl-kpi-label\{text-align:left\}/);
-  assert.match(css, /@media \(max-width: 1279px\)\{\s*\.project-header \.project-kpis > \.pl-kpi-grid\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
-  assert.match(css, /@media \(max-width: 768px\)\{\s*\.project-header \.project-kpis > \.pl-kpi-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}/);
-  assert.match(css, /@media \(max-width: 480px\)\{\s*\.project-header \.project-kpis > \.pl-kpi-grid\{grid-template-columns:1fr\}/);
+  const start = css.indexOf('.project-kpis{');
+  const phone = css.indexOf('@media (max-width: 480px){', start);
+  return { css, all: css.slice(start, css.indexOf('\n}', phone) + 2), phone: css.slice(phone, css.indexOf('\n}', phone) + 2) };
+}
+
+test('layout: 5 cards at ≥1280px, 3 + 2 narrower, 2 columns at ≤768px; height follows the content, 16px padding', () => {
+  const { css, all } = kpiRowCss();
+  assert.match(all, /\.project-header \.project-kpis > \.pl-kpi-grid\{grid-template-columns:repeat\(5,minmax\(0,1fr\)\);gap:14px;align-items:stretch\}/);
+  // No fixed or minimum height (the shared card has min-height:190px): stretch makes a row even, nothing more.
+  assert.match(all, /\.project-header \.project-kpis \.pl-kpi\{min-height:0;padding:16px;text-align:left\}/);
+  assert.doesNotMatch(all, /height:100%|min-height:[1-9]/);
+  assert.match(all, /\.project-header \.project-kpis \.pl-kpi-label\{text-align:left\}/);
+  assert.match(css, /@media \(max-width: 1279px\)\{\s*\.project-header \.project-kpis > \.pl-kpi-grid,\s*\.project-header \.project-kpis > \.pl-kpi-grid\.has-more\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
+  assert.match(css, /@media \(max-width: 768px\)\{\s*\.project-header \.project-kpis > \.pl-kpi-grid,\s*\.project-header \.project-kpis > \.pl-kpi-grid\.has-more\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}/);
   // The thin summary bar and its short phone labels are gone, with the old page grids.
   assert.doesNotMatch(css, /\.ph-summary|\.ph-label-(short|full)|kpi-grid-5|ra-kpi-grid|fin-kpi-grid/);
+});
+
+test('Program Leader: 6 cards in one grid, 3 + 3, or 6 in a row at ≥1440px', () => {
+  const { all } = kpiRowCss();
+  assert.match(all, /\.project-header \.project-kpis > \.pl-kpi-grid\.has-more\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
+  assert.match(all, /@media \(min-width: 1440px\)\{\s*\.project-header \.project-kpis > \.pl-kpi-grid\.has-more\{grid-template-columns:repeat\(6,minmax\(0,1fr\)\)\}/);
+});
+
+test('second row: compact cards, icon + label + value on one line, a 20px value, a line below only when there is one', () => {
+  const { all } = kpiRowCss();
+  assert.match(all, /\.project-header \.project-kpi-extra \.pl-kpi\{flex-direction:row;flex-wrap:wrap;align-items:center;/);
+  assert.match(all, /\.project-header \.project-kpi-extra \.pl-kpi-head\{flex:1 1 auto\}/);
+  assert.match(all, /\.project-header \.project-kpi-extra \.pl-kpi-value\{margin-left:auto;font-size:20px\}/);
+  assert.match(all, /\.project-header \.project-kpi-extra \.pl-kpi-sub,\.project-header \.project-kpi-extra \.pl-track\{flex:1 0 100%\}/);
+  // KpiCard leaves the line out when there is none.
+  assert.match(source('components/program/KpiCard.jsx'), /\{sub != null && sub !== '' && <div className="pl-kpi-sub">\{sub\}<\/div>\}/);
+  // RA's second-row cards have no line.
+  assert.match(source('pages/dashboards/ResearchAssistantDashboard.jsx'), /function Kpi\(\{ label, value, to, icon \}\) \{\s*return <KpiCard to=\{to\} icon=\{icon\} label=\{label\} value=\{count\(value\)\} \/>;/);
+});
+
+test('≤480px: 2 columns with Total budget full width on top, 20px value, 12px label, 12px padding, bars only on Total budget and Total spent', () => {
+  const { phone } = kpiRowCss();
+  assert.match(phone, /\.project-header \.project-kpis > \.pl-kpi-grid,\s*\.project-header \.project-kpis > \.pl-kpi-grid\.has-more\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\);gap:10px\}/);
+  assert.match(phone, /\.project-header \.project-kpi-row > \.kpi-budget\{grid-column:1 \/ -1\}/);
+  assert.match(phone, /\.project-header \.project-kpis \.pl-kpi\{padding:12px;/);
+  assert.match(phone, /\.project-header \.project-kpis \.pl-kpi-value\{font-size:20px\}/);
+  assert.match(phone, /\.project-header \.project-kpis \.pl-kpi-label\{font-size:12px\}/);
+  assert.match(phone, /\.project-header \.project-kpis \.pl-kpi:not\(\.kpi-budget\):not\(\.kpi-spent\) \.pl-track\{display:none\}/);
+  // Only those two cards carry a bar at all in the five (Remaining, releases and In routing have none).
+  const cards = projectKpiCards(kpis, releases);
+  assert.deepEqual(cards.filter((card) => card.bar != null).map((card) => card.key), ['budget', 'spent']);
 });
 
 test('a Tip label follows its text alignment: "Available from releases" stays left-aligned when it wraps', () => {

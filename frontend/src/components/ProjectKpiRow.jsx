@@ -22,14 +22,16 @@ const TIPS = { spent: SPENT_RULE, releases: RELEASES_TIP };
  * counting animation.
  *
  * `links`: optional { budget, spent, remaining, routing } pages the cards
- * open (the Overviews). `extra`: the Overview's own cards (KpiCard), shown
- * as a second row in the same style.
+ * open (the Overviews). `more`: one more card in the same grid (the Program
+ * Leader's Time elapsed: 6 cards, 3 + 3, or 6 in a row at ≥1440px).
+ * `extra`: the Overview's own cards (KpiCard), a second row of compact
+ * cards (icon, label and value on one line).
  */
-export default function ProjectKpiRow({ kpis, releases, links = null, extra = null }) {
+export default function ProjectKpiRow({ kpis, releases, links = null, more = null, extra = null }) {
   const cards = projectKpiCards(kpis, releases);
   return (
     <div className="project-kpis">
-      <div className="pl-kpi-grid project-kpi-row" role="group" aria-label="Project budget at a glance">
+      <div className={`pl-kpi-grid project-kpi-row${more ? ' has-more' : ''}`} role="group" aria-label="Project budget at a glance">
         {cards.map((card) => {
           const to = links?.[card.key] ?? null;
           const label = card.tip ? <Tip text={TIPS[card.tip]}>{card.label}</Tip> : card.label;
@@ -38,6 +40,7 @@ export default function ProjectKpiRow({ kpis, releases, links = null, extra = nu
           return (
             <KpiCard
               key={card.key}
+              className={`kpi-${card.key}`}
               featured={card.featured}
               icon={ICONS[card.key]}
               label={label}
@@ -50,6 +53,7 @@ export default function ProjectKpiRow({ kpis, releases, links = null, extra = nu
             />
           );
         })}
+        {more}
       </div>
       {extra && <div className="pl-kpi-grid project-kpi-extra">{extra}</div>}
     </div>

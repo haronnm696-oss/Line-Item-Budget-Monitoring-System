@@ -3872,21 +3872,43 @@ button.pp-menu-item{
 }
 /*
  * The one KPI row under the project header (components/ProjectKpiRow.jsx), on every project page:
- * 5 cards at ≥1280px, 3 + 2 narrower, 2 columns at ≤768px, 1 at ≤480px. An Overview's own cards are a
- * second row on the same columns. Cards in a row are the same height (grid stretch); labels left-aligned.
+ * 5 cards at ≥1280px, 3 + 2 narrower, 2 columns at ≤768px; at ≤480px 2 columns with Total budget full
+ * width on top. With a 6th card (Program Leader: Time elapsed): 3 + 3, or 6 in a row at ≥1440px.
+ * Cards are as tall as their content, the same height in a row (grid stretch), no fixed height; labels
+ * left-aligned. An Overview's own cards are a second row of compact cards (icon, label, value on one line).
  */
 .project-kpis{display:flex;flex-direction:column;gap:14px;margin-top:8px;min-width:0}
 .project-header .project-kpis > .pl-kpi-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;align-items:stretch}
-.project-header .project-kpis .pl-kpi{height:100%;padding:18px 18px;text-align:left}
+.project-header .project-kpis > .pl-kpi-grid.has-more{grid-template-columns:repeat(3,minmax(0,1fr))}
+.project-header .project-kpis .pl-kpi{min-height:0;padding:16px;text-align:left}
 .project-header .project-kpis .pl-kpi-label{text-align:left}
+@media (min-width: 1440px){
+  .project-header .project-kpis > .pl-kpi-grid.has-more{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
+/* Second row: compact cards. Icon and label left, the value right on the same line; a line or bar below. */
+.project-header .project-kpi-extra .pl-kpi{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:10px;row-gap:4px}
+.project-header .project-kpi-extra .pl-kpi-head{flex:1 1 auto}
+.project-header .project-kpi-extra .pl-kpi-value{margin-left:auto;font-size:20px}
+.project-header .project-kpi-extra .pl-kpi-sub,.project-header .project-kpi-extra .pl-track{flex:1 0 100%}
 @media (max-width: 1279px){
-  .project-header .project-kpis > .pl-kpi-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .project-header .project-kpis > .pl-kpi-grid,
+  .project-header .project-kpis > .pl-kpi-grid.has-more{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width: 768px){
-  .project-header .project-kpis > .pl-kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .project-header .project-kpis > .pl-kpi-grid,
+  .project-header .project-kpis > .pl-kpi-grid.has-more{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+/* Phone: the start of the page shows within the first 900px. */
 @media (max-width: 480px){
-  .project-header .project-kpis > .pl-kpi-grid{grid-template-columns:1fr}
+  .project-kpis{gap:10px}
+  .project-header .project-kpis > .pl-kpi-grid,
+  .project-header .project-kpis > .pl-kpi-grid.has-more{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .project-header .project-kpi-row > .kpi-budget{grid-column:1 / -1}
+  .project-header .project-kpis .pl-kpi{padding:12px;gap:5px}
+  .project-header .project-kpis .pl-kpi-value{font-size:20px}
+  .project-header .project-kpis .pl-kpi-label{font-size:12px}
+  /* Bars only on Total budget and Total spent. */
+  .project-header .project-kpis .pl-kpi:not(.kpi-budget):not(.kpi-spent) .pl-track{display:none}
 }
 /* Row "⋯" actions menu (components/ActionMenu.jsx RowMenu). */
 .program-btn.sm.pd-row-menu,.program-shell .program-btn.sm.pd-row-menu{min-height:44px;min-width:44px;padding:0 10px;font-size:18px;line-height:1}
