@@ -210,7 +210,7 @@ export default function ProgramProjectDetail() {
             <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'details' })}>Edit details</button>
           )}
           {/* Record extension, Mark completed, Reopen, Terminate: only those the lifecycle allows. */}
-          <ProjectLifecycleMenu projectId={project.id} lifecycle={data.lifecycle} onSaved={saved} />
+          <ProjectLifecycleMenu projectId={project.id} project={project} lifecycle={data.lifecycle} onSaved={saved} />
           {formBReason ? (
             <button type="button" className="program-btn primary" disabled aria-describedby="pd-form-b-blocked">Export Form B</button>
           ) : (
@@ -584,8 +584,9 @@ export default function ProgramProjectDetail() {
       {dialog?.kind === 'removeTranche' && (
         <RemoveDialog
           title="Remove release"
-          text={`Remove ${dialog.item.name} (${peso(dialog.item.amount)}, planned ${formatDate(dialog.item.planned_release_date)})?`}
+          text={`Remove ${dialog.item.name} (${peso(dialog.item.amount)}, planned ${formatDate(dialog.item.planned_release_date)}) from ${project.code ?? project.title}?`}
           url={dialog.url}
+          confirmLabel="Remove release"
           onClose={() => setDialog(null)}
           onSaved={saved}
         />

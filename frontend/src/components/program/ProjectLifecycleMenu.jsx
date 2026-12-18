@@ -11,6 +11,8 @@ import { formatDate, todayInManila } from '../../lib/datetime';
 import {
   checklistRows, extensionErrors, lifecycleMenuItems, reopenErrors, terminationErrors,
 } from '../../lib/projectStatus';
+import { extensionConfirm, projectName, terminationConfirm } from '../../lib/confirmSummaries';
+import ConfirmDialog from '../assistant/ConfirmDialog';
 
 /**
  * The project page header's "More ▾" menu (Program Leader): the lifecycle
@@ -22,7 +24,7 @@ import {
  * `lifecycle` is the project payload's `lifecycle`; `onSaved(message)`
  * reloads the page.
  */
-export default function ProjectLifecycleMenu({ projectId, lifecycle, onSaved }) {
+export default function ProjectLifecycleMenu({ projectId, project = null, lifecycle, onSaved }) {
   const [dialog, setDialog] = useState(null);
   if (!lifecycle) return null;
 
@@ -39,9 +41,9 @@ export default function ProjectLifecycleMenu({ projectId, lifecycle, onSaved }) 
           options={items.map((item) => ({ ...item, onSelect: () => setDialog(item.key) }))}
         />
       )}
-      {dialog === 'extend' && <ExtendDialog projectId={projectId} lifecycle={lifecycle} onClose={close} onSaved={done} />}
-      {dialog === 'complete' && <CompleteDialog projectId={projectId} onClose={close} onSaved={done} />}
-      {dialog === 'terminate' && <TerminateDialog projectId={projectId} lifecycle={lifecycle} onClose={close} onSaved={done} />}
+      {dialog === 'extend' && <ExtendDialog projectId={projectId} project={project} lifecycle={lifecycle} onClose={close} onSaved={done} />}
+      {dialog === 'complete' && <CompleteDialog projectId={projectId} project={project} onClose={close} onSaved={done} />}
+      {dialog === 'terminate' && <TerminateDialog projectId={projectId} project={project} lifecycle={lifecycle} onClose={close} onSaved={done} />}
       {dialog === 'reopen' && <ReopenDialog projectId={projectId} lifecycle={lifecycle} onClose={close} onSaved={done} />}
     </>
   );
@@ -106,8 +108,9 @@ function DialogActions({ busy, onClose, children }) {
   );
 }
 
-function ExtendDialog({ projectId, lifecycle, onClose, onSaved }) {
+function ExtendDialog({ projectId, project, lifecycle, onClose, onSaved }) {
   const [form, setForm] = useState({ end_date: '', reference: '' });
+  const [reviewing, setReviewing] = useState(false);
   const [file, setFile] = useState(null);
   const [fileProblem, setFileProblem] = useState(null);
   const [preparing, setPreparing] = useState(false);
@@ -122,6 +125,12 @@ function ExtendDialog({ projectId, lifecycle, onClose, onSaved }) {
   function submit(event) {
     event.preventDefault();
     if (!problems.check() || preparing) return;
+    // The summary first; "Record extension" there saves.
+    setReviewing(true);
+  }
+
+  function confirm() {
+    setReviewing(false);
     save('post', ENDPOINTS.programProjectExtension(projectId), formBody(form, file), 'Extension recorded.');
   }
 
@@ -160,22 +169,31 @@ function ExtendDialog({ projectId, lifecycle, onClose, onSaved }) {
           busy={busy}
         />
         <DialogActions busy={busy} onClose={onClose}>
-          <button type="submit" className="program-btn primary" disabled={busy || preparing}>{busy ? 'Saving…' : 'Record extension'}</button>
+          <button type="submit" className="program-btn primary" disabled={busy || preparing}>{busy ? 'Saving…' : 'Review extension'}</button>
         </DialogActions>
       </form>
+      {reviewing && (
+        <ConfirmDialog
+          {...extensionConfirm({ project, currentEndDate: lifecycle.current_end_date, form, fileName: file?.name })}
+          cancelLabel="Back"
+          onClose={() => setReviewing(false)}
+          onConfirm={confirm}
+        />
+      )}
     </Dialog>
   );
 }
 
-function CompleteDialog({ projectId, onClose, onSaved }) {
+function CompleteDialog({ projectId, project, onClose, onSaved }) {
   const { busy, error, save } = useSave(onSaved);
+  const name = projectName(project);
 
   return (
     <Dialog title="Mark project completed" labelId="ps-complete-title" busy={busy} onClose={onClose}>
       <div className="pu-form">
         {error && <div className="program-banner error" role="alert">{error}</div>}
         <p className="pu-confirm">
-          Mark this project completed? No new spending or liquidation can be recorded afterwards, and it no longer counts as its
+          Mark {name ? <b>{name}</b> : 'this project'} completed? No new spending or liquidation can be recorded afterwards, and it no longer counts as its
           Project Leader&apos;s active project. If this is a mistake, you can reopen it.
         </p>
         <DialogActions busy={busy} onClose={onClose}>
@@ -188,9 +206,10 @@ function CompleteDialog({ projectId, onClose, onSaved }) {
   );
 }
 
-function TerminateDialog({ projectId, lifecycle, onClose, onSaved }) {
+function TerminateDialog({ projectId, project, lifecycle, onClose, onSaved }) {
   const today = todayInManila();
   const [form, setForm] = useState({ terminated_at: today, reason: '', reference: '' });
+  const [reviewing, setReviewing] = useState(false);
   const [file, setFile] = useState(null);
   const [fileProblem, setFileProblem] = useState(null);
   const [preparing, setPreparing] = useState(false);
@@ -205,6 +224,12 @@ function TerminateDialog({ projectId, lifecycle, onClose, onSaved }) {
   function submit(event) {
     event.preventDefault();
     if (!problems.check() || preparing) return;
+    // Review → Confirm: the summary first; "Terminate project" there saves.
+    setReviewing(true);
+  }
+
+  function confirm() {
+    setReviewing(false);
     save('post', ENDPOINTS.programProjectTerminate(projectId), formBody(form, file), 'Project terminated.');
   }
 
@@ -247,9 +272,16 @@ function TerminateDialog({ projectId, lifecycle, onClose, onSaved }) {
           busy={busy}
         />
         <DialogActions busy={busy} onClose={onClose}>
-          <button type="submit" className="program-btn danger" disabled={busy || preparing}>{busy ? 'Saving…' : 'Terminate project'}</button>
+          <button type="submit" className="program-btn danger" disabled={busy || preparing}>{busy ? 'Saving…' : 'Review termination'}</button>
         </DialogActions>
       </form>
+      {reviewing && (
+        <ConfirmDialog
+          {...terminationConfirm({ project, form, fileName: file?.name })}
+          onClose={() => setReviewing(false)}
+          onConfirm={confirm}
+        />
+      )}
     </Dialog>
   );
 }

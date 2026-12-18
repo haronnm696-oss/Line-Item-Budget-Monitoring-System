@@ -3874,6 +3874,18 @@ button.pp-menu-item{
 .ps-check{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:400;cursor:pointer}
 .ps-check input{width:18px;height:18px}
 .pu-confirm{margin:0;font-size:14px;color:#2B2023}
+/* Confirmation dialog (ConfirmDialog): step line, summary of what will happen, one note.
+   Over a form or a review panel, so it sits above both (.dm-overlay is 70, .program-modal-overlay 80). */
+.cd-overlay{z-index:90}
+.cd-modal{max-width:520px}
+.cd-step{font-size:12px;font-weight:600;letter-spacing:.02em;color:var(--pg-muted);margin-bottom:4px}
+.cd-summary{display:grid;grid-template-columns:minmax(120px,auto) 1fr;gap:8px 16px;margin:0 0 14px;padding:12px 14px;border:1px solid var(--pg-card-border);border-radius:10px;background:#FAF7F2}
+.cd-summary > div{display:contents}
+.cd-summary dt{font-size:13px;color:var(--pg-muted)}
+.cd-summary dd{margin:0;font-size:14px;font-weight:600;color:#2B2023;overflow-wrap:anywhere}
+.cd-note{margin:0 0 4px;font-size:13px;color:#2B2023}
+.pa-return-summary{margin:0 0 8px;font-size:13px;color:#2B2023}
+@media (max-width:520px){.cd-summary{grid-template-columns:1fr}.cd-summary dd{margin-bottom:6px}}
 .pu-asg-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .pu-asg-row{display:flex;flex-direction:column;gap:10px;padding:14px 0;border-top:1px solid #F1ECE4}
 .pu-asg-row:first-child{border-top:none;padding-top:0}

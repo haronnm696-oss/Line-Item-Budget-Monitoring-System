@@ -29,6 +29,8 @@ import { moneyLockHint } from '../../lib/libStatus';
 import { leaderChoices } from '../../lib/leaderRule';
 import { CLOSED_KEYS } from '../../lib/projectStatus';
 import { createSubmitGuard } from '../../lib/submitGuard';
+import { projectCreateConfirm } from '../../lib/confirmSummaries';
+import ConfirmDialog from '../assistant/ConfirmDialog';
 
 /*
  * Program Leader project set-up dialogs (New project, Edit details, line
@@ -232,6 +234,8 @@ export function ProjectFormDialog({ mode, projectId = null, project = null, setu
   // Fields changed since the last save: their server error is hidden.
   const [edited, setEdited] = useState({});
   const { busy, error, serverErrors, save } = useSave(onSaved, { failText: PROJECT_SAVE_ERROR });
+  // New project: the body waiting on the Review → Confirm step (null: the form is shown).
+  const [review, setReview] = useState(null);
   // The LIB was checked against these two: locked while Submitted / Approved (lib/libStatus.js).
   const moneyLock = moneyLockHint(setup?.lib);
   const errors = visibleErrors({ submitted, local: submitted ? validate() : {}, server: serverErrors, edited });
@@ -321,7 +325,8 @@ export function ProjectFormDialog({ mode, projectId = null, project = null, setu
       delete body.funding_agency_amount;
     }
     if (creating) {
-      save('post', ENDPOINTS.programProjects, { ...body, title: form.title.trim(), code: form.code.trim() }, 'Project created.');
+      // Review → Confirm: the summary first; "Create project" there saves.
+      setReview({ ...body, title: form.title.trim(), code: form.code.trim() });
     } else {
       const printed = Object.fromEntries(PRINT_FIELDS.map((key) => [key, String(form[key] ?? '').trim() || null]));
       save('patch', ENDPOINTS.programProject(projectId), { ...body, ...printed }, 'Project details saved.');
@@ -469,9 +474,21 @@ export function ProjectFormDialog({ mode, projectId = null, project = null, setu
             </Link>
           )}
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
-          <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : creating ? 'Create project' : 'Save details'}</button>
+          <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : creating ? 'Review project' : 'Save details'}</button>
         </div>
       </form>
+      {review && (
+        <ConfirmDialog
+          {...projectCreateConfirm(form, { funders, leaders })}
+          onClose={() => setReview(null)}
+          onConfirm={() => {
+            const body = review;
+            setReview(null);
+            // Errors show on the form (the fields stay as typed).
+            save('post', ENDPOINTS.programProjects, body, 'Project created.');
+          }}
+        />
+      )}
     </Dialog>
   );
 }
@@ -923,8 +940,12 @@ export function TrancheDialog({ projectId, tranche = null, setup, onClose, onSav
 
 // ------------------------------------------------------------------ remove
 
-/** Confirm removing a line item or release. */
-export function RemoveDialog({ title, text, url, onClose, onSaved }) {
+/**
+ * Confirm removing a line item, release, personnel record or project
+ * document. `confirmLabel` names the action ("Remove line item"). Cancel
+ * has focus on open (Dialog focuses the first button); Escape is Cancel.
+ */
+export function RemoveDialog({ title, text, url, confirmLabel = 'Remove', onClose, onSaved }) {
   const { busy, error, save } = useSave(onSaved);
 
   return (
@@ -935,7 +956,7 @@ export function RemoveDialog({ title, text, url, onClose, onSaved }) {
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
           <button type="button" className="program-btn danger" disabled={busy} onClick={() => save('delete', url, undefined, 'Removed.')}>
-            {busy ? 'Removing…' : 'Remove'}
+            {busy ? 'Removing…' : confirmLabel}
           </button>
         </div>
       </div>

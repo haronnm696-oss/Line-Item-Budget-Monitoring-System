@@ -10,6 +10,7 @@ import { periodText, specialOrderLabel, specialOrderPreview, validatePersonnel }
 import { honorariumPreview, monthlyRate, otherPersonnelTotal, psLineItemDetails, startPersonnelForm, withLineItem } from '../../lib/personnelDialog';
 import { visibleErrors } from '../../lib/projectForm';
 import { Dialog, Field, RemoveDialog, useSave } from '../program/ProjectSetup';
+import ConfirmDialog from '../assistant/ConfirmDialog';
 import SectionHead from '../SectionHead';
 import { FormHint } from '../FormField';
 import ErrorSummary from '../ErrorSummary';
@@ -145,6 +146,7 @@ export default function PersonnelSection({ projectId, teamCount, formB = null, o
             ? 'Remove the uploaded Special Order file first.'
             : 'They stay assigned to the project; payroll no longer includes them. Someone who already has payroll on this project cannot be removed: change the effective-to date to end the appointment instead.'}
           url={dialog.url}
+          confirmLabel="Remove from personnel"
           onClose={() => setDialog(null)}
           onSaved={done}
         />
@@ -383,10 +385,14 @@ function SpecialOrderPreview({ record, onClose }) {
   );
 }
 
-/** Upload or remove the record's Special Order (PDF, JPG or PNG, up to 5 MB). */
+/**
+ * Upload or remove the record's Special Order (PDF, JPG or PNG, up to 5 MB).
+ * "Remove file" asks first (the file is deleted for good).
+ */
 function SpecialOrderDialog({ record, url, onClose, onSaved }) {
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const problems = useSubmitErrors({ file }, () => (file ? {} : { file: 'Choose a file.' }));
   const endpoint = url ?? ENDPOINTS.personnelSpecialOrder(record.id);
@@ -431,11 +437,22 @@ function SpecialOrderDialog({ record, url, onClose, onSaved }) {
                 type="button"
                 className="program-btn danger"
                 disabled={busy}
-                onClick={() => run(() => client.delete(endpoint), 'Special Order removed.')}
+                onClick={() => setConfirmRemove(true)}
               >
                 {busy ? 'Removing…' : 'Remove file'}
               </button>
             </div>
+            {confirmRemove && (
+              <ConfirmDialog
+                title="Remove the Special Order file?"
+                body={`${current.file_name} is removed from ${record.name}'s personnel record. This cannot be undone; upload the file again if needed.`}
+                confirmLabel="Remove file"
+                busyLabel="Removing…"
+                danger
+                onClose={() => setConfirmRemove(false)}
+                onConfirm={() => { setConfirmRemove(false); run(() => client.delete(endpoint), 'Special Order removed.'); }}
+              />
+            )}
           </>
         ) : (
           <>

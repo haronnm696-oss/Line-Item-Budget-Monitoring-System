@@ -6,6 +6,8 @@ import { FieldError, FormLabel } from '../FormField';
 import ProgramPill from './ProgramPill';
 import { errorList, invalidProps } from '../../lib/formErrors';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
+import { projectName, registrationApproveConfirm, rejectSummaryText } from '../../lib/confirmSummaries';
+import ConfirmDialog from '../assistant/ConfirmDialog';
 import { ACCOUNT_ROLE_OPTIONS, assignableRoleOptions } from '../../lib/roles';
 import {
   ONE_PROJECT_TRIMMED,
@@ -52,6 +54,7 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
   // A requested Project Leader starts with its one project slot.
   const [rows, setRows] = useState(() => (chosen ? rowsForRole([], chosen.slug, newRow).rows : []));
   const [rejecting, setRejecting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [trimNote, setTrimNote] = useState('');
@@ -105,6 +108,17 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
     setTrimNote(result.trimmed ? ONE_PROJECT_TRIMMED : '');
     setRole(next);
   }
+
+  // Approve: the checks first, then a confirmation with the account and its projects.
+  function askApprove() {
+    if (busy || !problems.check('approved')) return;
+    setConfirming(true);
+  }
+
+  const chosenProjectNames = rows
+    .map((row) => projects?.find((project) => String(project.id) === String(row.project_id)))
+    .filter(Boolean)
+    .map(projectName);
 
   async function submit(decision) {
     if (busy) return;
@@ -161,7 +175,7 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
         disabled={!approveEnabled}
         aria-busy={busy || undefined}
         aria-describedby={!role ? 'rr-approve-hint' : undefined}
-        onClick={() => submit('approved')}
+        onClick={askApprove}
       >
         {busy ? 'Approving…' : 'Approve'}
       </button>
@@ -171,6 +185,7 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
   const unit = [user.college, user.department].filter(Boolean).join(' · ') || '—';
 
   return (
+    <>
     <DetailModal
       titleId="rr-panel-title"
       className="rr-modal"
@@ -318,6 +333,7 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
 
       {rejecting && (
         <div className="program-field">
+          <p className="pa-return-summary">{rejectSummaryText(user)}</p>
           <FormLabel htmlFor="rr-reason" required>Reason for rejection</FormLabel>
           <textarea
             id="rr-reason"
@@ -333,5 +349,13 @@ export default function RegistrationReviewPanel({ user, projects, accountRoles, 
         </div>
       )}
     </DetailModal>
+    {confirming && (
+      <ConfirmDialog
+        {...registrationApproveConfirm(user, { roleLabel, projectNames: chosenProjectNames })}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => { setConfirming(false); submit('approved'); }}
+      />
+    )}
+    </>
   );
 }

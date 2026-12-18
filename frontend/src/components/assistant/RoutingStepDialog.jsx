@@ -8,12 +8,15 @@ import { lastStepDate, routingDateError, routingUrl } from '../../lib/routing';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import ErrorSummary from '../ErrorSummary';
 import { FieldError, FormLabel, RequiredNote } from '../FormField';
+import { useEscapeKey } from '../../lib/useEscapeKey';
 
 /**
  * Record that the next office received the document (the offices have no
  * accounts: the Research Assistant records each one, in order). The first
  * office starts the routing; the server checks the quotation, the line
- * items and the released total then.
+ * items and the released total then. No extra confirmation: it is done
+ * often and "Remove the last office" undoes it. Focus starts on the date
+ * received; Escape is Cancel.
  */
 export default function RoutingStepDialog({ record, onClose, onDone }) {
   const routing = record.routing;
@@ -24,6 +27,7 @@ export default function RoutingStepDialog({ record, onClose, onDone }) {
   const after = starting ? null : lastStepDate(routing);
   const [form, setForm] = useState({ received_at: today, remarks: '' });
   const [busy, setBusy] = useState(false);
+  useEscapeKey(onClose, busy);
   const problems = useSubmitErrors(form, () => {
     const next = {};
     const dateError = routingDateError(form.received_at, { today, after, label: 'the date received' });
@@ -75,7 +79,7 @@ export default function RoutingStepDialog({ record, onClose, onDone }) {
             <FormLabel htmlFor="rt-step-date" required>Date received</FormLabel>
             <input id="rt-step-date" type="date" className="program-input" {...DATE_BOUNDS} max={today} min={after ?? DATE_BOUNDS.min}
               value={form.received_at} onChange={(event) => setForm({ ...form, received_at: event.target.value })} disabled={busy}
-              {...invalidProps('rt-step-date', errors.received_at)} />
+              {...invalidProps('rt-step-date', errors.received_at)} autoFocus />
             <FieldError id="rt-step-date" message={errors.received_at} />
           </div>
           <div className="program-field full">

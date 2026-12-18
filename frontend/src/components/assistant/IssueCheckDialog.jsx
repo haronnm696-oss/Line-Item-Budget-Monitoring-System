@@ -9,11 +9,16 @@ import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import ErrorSummary from '../ErrorSummary';
 import { FieldError, FormLabel, RequiredNote } from '../FormField';
 import { peso } from '../money';
+import { checkConfirm, spentUnderText } from '../../lib/confirmSummaries';
+import { useEscapeKey } from '../../lib/useEscapeKey';
+import ConfirmDialog from './ConfirmDialog';
 
 /**
- * The Cashier issued the check: enter its number and date. The server then
+ * The Cashier issued the check: enter its number and date, then review
+ * (Review → Confirm: record, amount, check, the line items it is counted
+ * as spent under) and "Save check". The server then
  * creates the verified expenses (one per line item) and the record becomes
- * Paid. It refuses a check that would overspend a line item or pass the
+ * Paid. Escape is Cancel (Back on the review step). It refuses a check that would overspend a line item or pass the
  * released total, or a check number already used on this project.
  */
 export default function IssueCheckDialog({ record, onClose, onDone }) {
@@ -21,6 +26,8 @@ export default function IssueCheckDialog({ record, onClose, onDone }) {
   const after = lastStepDate(record.routing);
   const [form, setForm] = useState({ check_no: '', date_issued: today });
   const [busy, setBusy] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  useEscapeKey(onClose, busy);
   const problems = useSubmitErrors(form, () => {
     const next = {};
     if (!form.check_no.trim()) next.check_no = 'Enter the check number.';
@@ -31,9 +38,15 @@ export default function IssueCheckDialog({ record, onClose, onDone }) {
   });
   const { errors } = problems;
 
-  async function save(event) {
+  // Review → Confirm: "Review check" shows the summary; "Save check" there saves.
+  function review(event) {
     event.preventDefault();
     if (busy || !problems.check()) return;
+    setReviewing(true);
+  }
+
+  async function save() {
+    setReviewing(false);
     setBusy(true);
     try {
       const data = await apiWrite('post', routingUrl(record.type, record.id, 'issue-check'), {
@@ -50,7 +63,7 @@ export default function IssueCheckDialog({ record, onClose, onDone }) {
 
   return (
     <div className="program-modal-overlay" role="presentation" onClick={() => { if (!busy) onClose(); }}>
-      <form className="program-modal" role="dialog" aria-modal="true" aria-labelledby="rt-check-title" onClick={(event) => event.stopPropagation()} onSubmit={save} noValidate>
+      <form className="program-modal" role="dialog" aria-modal="true" aria-labelledby="rt-check-title" onClick={(event) => event.stopPropagation()} onSubmit={review} noValidate>
         <div className="program-modal-head">
           <div>
             <div className="program-modal-title" id="rt-check-title">Enter the check</div>
@@ -59,7 +72,7 @@ export default function IssueCheckDialog({ record, onClose, onDone }) {
           <button type="button" className="program-icon-btn" onClick={onClose} aria-label="Close" disabled={busy}>×</button>
         </div>
         <RequiredNote />
-        <p className="ld-hint">Saving creates the verified expenses charged to each line item. It cannot be undone here.</p>
+        <p className="ld-hint">{spentUnderText(record.routing?.charges)} It cannot be undone here.</p>
 
         <div className="program-form-grid">
           <div className="program-field">
@@ -81,9 +94,16 @@ export default function IssueCheckDialog({ record, onClose, onDone }) {
         <ErrorSummary errors={errorList([['check_no', 'rt-check-no', 'Check number'], ['date_issued', 'rt-check-date', 'Date issued']], errors)} message={problems.message} attempt={problems.attempt} busy={busy} />
         <div className="program-modal-actions">
           <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
-          <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save check'}</button>
+          <button type="submit" className="program-btn primary" disabled={busy}>{busy ? 'Saving…' : 'Review check'}</button>
         </div>
       </form>
+      {reviewing && (
+        <ConfirmDialog
+          {...checkConfirm(record, { check_no: form.check_no.trim(), date_issued: form.date_issued })}
+          onClose={() => setReviewing(false)}
+          onConfirm={save}
+        />
+      )}
     </div>
   );
 }
