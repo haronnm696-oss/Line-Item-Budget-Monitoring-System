@@ -67,7 +67,7 @@ export default function PersonnelSection({ projectId, teamCount, formB = null, o
         <div>
           <div className="program-card-title" id="personnel-title">Personnel</div>
           <div className="program-card-sub">
-            Appointed by Special Order; paid through Payroll. Job Order staff are paid through expenses.
+            Appointed by Special Order; paid through Payroll. Job Order staff are paid through purchase requests under their MOOE line item.
             {access === 'view' && ' Read only; the Program Leader keeps this list.'}
             {access === 'limited' && ' Positions and periods only.'}
           </div>

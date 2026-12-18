@@ -78,6 +78,8 @@ export default function AssistantPayroll() {
   const rows = Array.isArray(run?.rows) ? run.rows : [];
   const psItems = Array.isArray(run?.ps_line_items) ? run.ps_line_items : [];
   const docs = Array.isArray(documents.data?.documents) ? documents.data.documents : [];
+  // "Payroll documents" only when the batch has some (or the list could not load, so the error shows).
+  const showDocuments = docs.length > 0 || documents.status === 'error';
   const editable = batch ? batch.editable : true;
   const record = item.data?.item ?? null;
   const chosenLine = lineItemId || (psItems[0] ? String(psItems[0].id) : '');
@@ -374,17 +376,19 @@ export default function AssistantPayroll() {
                     )}
                   </section>
 
-                  <section className="program-card">
-                    <div className="program-card-head">
-                      <div>
-                        <div className="program-card-title">Payroll documents</div>
+                  {showDocuments && (
+                    <section className="program-card">
+                      <div className="program-card-head">
+                        <div>
+                          <div className="program-card-title">Payroll documents</div>
+                        </div>
                       </div>
-                    </div>
-                    <DocumentList key={`${batch.id}#${refreshKey}`} type="payroll" id={batch.id} />
-                    {editable && docs.some((doc) => Number(doc.uploaded_by?.id) === Number(user?.id)) && (
-                      <OwnDocuments docs={docs.filter((doc) => Number(doc.uploaded_by?.id) === Number(user?.id))} onRemoved={(text) => { actions.setFeedback({ tone: 'ok', text }); reload(); }} onError={(text) => actions.setFeedback({ tone: 'error', text })} />
-                    )}
-                  </section>
+                      <DocumentList key={`${batch.id}#${refreshKey}`} type="payroll" id={batch.id} />
+                      {editable && docs.some((doc) => Number(doc.uploaded_by?.id) === Number(user?.id)) && (
+                        <OwnDocuments docs={docs.filter((doc) => Number(doc.uploaded_by?.id) === Number(user?.id))} onRemoved={(text) => { actions.setFeedback({ tone: 'ok', text }); reload(); }} onError={(text) => actions.setFeedback({ tone: 'error', text })} />
+                      )}
+                    </section>
+                  )}
                 </>
               )}
             </>

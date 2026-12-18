@@ -39,7 +39,7 @@ test('the Reports page: a month picker on the Monthly summary card, default the 
   assert.match(page, /useState\(\(\) => monthKeyOf\(todayInManila\(\)\)\)/);
   assert.match(page, /type="month"/);
   assert.match(page, /min=\{MONTH_BOUNDS\.min\}/);
-  assert.match(page, /\{r\.key === 'monthly-summary' && monthField\(true\)\}/);
+  assert.match(page, /\{r\.key === 'monthly-summary' && monthField\(true, true\)\}/);
   assert.match(page, /\{r\.key === 'monthly-summary' && monthField\(false\)\}/);
   assert.match(page, /filterReportMonth\(expenseRows, \{ month: summaryMonth, category: selectedCategory \}\)/);
   assert.match(page, /key === 'monthly-summary' \? `Month: \$\{reportMonthLabel\(summaryMonth\)\}` : `Period: \$\{selectedPeriod\}`/);

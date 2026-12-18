@@ -137,7 +137,7 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
           )}
           {item.type === 'purchase_request' && (
             <div className="ld-panel-actions pr-download">
-              <PurchaseRequestDownload requestId={item.id} reference={item.reference} />
+              <PurchaseRequestDownload requestId={item.id} reference={item.reference} fixed align="start" />
             </div>
           )}
 

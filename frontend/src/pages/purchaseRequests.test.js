@@ -56,3 +56,16 @@ test('Purchase requests styles: the grid collapses to one column and the table c
   // Fixed desktop columns so page 2 (a new table) keeps the same left edges.
   assert.match(css, /@media \(min-width:901px\)\{\s*\.pr-list-card \.ra-table\{table-layout:fixed\}\s*\.pr-list-card \.ra-table th:nth-child\(1\)\{width:124px\}\s*\.pr-list-card \.ra-table th:nth-child\(3\)\{width:124px\}\s*\.pr-list-card \.ra-table th:nth-child\(4\)\{width:286px\}\s*\}/);
 });
+
+test('the record modal Download menu opens to the right and stays inside the dialog', () => {
+  // The panel's Download button sits at the modal's left edge: a right-aligned
+  // 180px menu would run off it, so this one follows the button's left edge
+  // (align="start") from a fixed position that the dialog clips nowhere.
+  const panel = source('components/assistant/AssistantRecordPanel.jsx');
+  assert.match(panel, /<PurchaseRequestDownload requestId=\{item\.id\} reference=\{item\.reference\} fixed align="start" \/>/);
+  assert.match(source('components/PurchaseRequestDownload.jsx'), /fixed=\{fixed\}/);
+  assert.match(source('components/DownloadMenu.jsx'), /fixed=\{fixed\}/);
+  const menu = source('components/ActionMenu.jsx');
+  assert.match(menu, /closest\('\[role="dialog"\]'\)\?\.getBoundingClientRect\(\)/);
+  assert.match(menu, /actionMenuPlacement\(\{ button, menu, bounds, align \}\)/);
+});

@@ -146,6 +146,45 @@ class ExpenseWorkflowTest extends TestCase
         }
     }
 
+    public function test_enter_check_refuses_a_future_date_issued(): void
+    {
+        $expense = $this->expenseIn('submitted', null, true, ['amount' => 700]);
+        $spentBefore = $this->spent();
+        $tomorrow = now('Asia/Manila')->addDay()->toDateString();
+
+        foreach ([$tomorrow, '2027-01-30'] as $date) {
+            $this->actingAs($this->assistant)->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => '91', 'date_issued' => $date])
+                ->assertStatus(422)
+                ->assertJsonPath('errors.date_issued.0', 'The date cannot be in the future.');
+        }
+
+        $this->assertSame('submitted', $expense->fresh()->workflow_status);
+        $this->assertNull($expense->fresh()->check_no);
+        $this->assertEqualsWithDelta($spentBefore, $this->spent(), 0.001, 'not counted as spent');
+
+        // Today in Asia/Manila is accepted.
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => '91', 'date_issued' => now('Asia/Manila')->toDateString()])
+            ->assertOk()
+            ->assertJsonPath('expense.workflow_status', 'verified');
+    }
+
+    public function test_enter_check_refuses_a_date_issued_before_the_expense_date(): void
+    {
+        $expense = $this->expenseIn('endorsed', null, true, ['amount' => 700, 'expense_date' => '2026-11-10']);
+        $spentBefore = $this->spent();
+
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => '92', 'date_issued' => '2026-11-09'])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.date_issued.0', 'The date issued cannot be before the expense date (Nov 10, 2026).');
+        $this->assertSame('endorsed', $expense->fresh()->workflow_status);
+        $this->assertEqualsWithDelta($spentBefore, $this->spent(), 0.001, 'not counted as spent');
+
+        // The same day as the expense is accepted.
+        $this->actingAs($this->assistant)->postJson("/api/expenses/{$expense->id}/enter-check", ['check_no' => '92', 'date_issued' => '2026-11-10'])
+            ->assertOk()
+            ->assertJsonPath('expense.workflow_status', 'verified');
+    }
+
     public function test_enter_check_closes_a_pending_escalation(): void
     {
         $expense = $this->expenseIn('endorsed');

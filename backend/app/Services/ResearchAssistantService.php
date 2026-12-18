@@ -12,6 +12,7 @@ use App\Models\PurchaseRequestItem;
 use App\Support\PurchaseRequestItems;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
@@ -459,12 +460,16 @@ class ResearchAssistantService
         ];
     }
 
-    /** "At the Budget Office since 2026-11-03. Record when Accounting receives it." */
+    /** "At the Budget Office since Nov 3, 2026. Record when Accounting receives it." */
     private function routingNextStep(array $summary): string
     {
         $last = end($summary['steps']) ?: null;
+        // received_at is a calendar day (Y-m-d): read it as that day in Manila, never shifted from UTC.
+        $since = $last && $last['received_at']
+            ? ' since ' . Carbon::parse($last['received_at'], 'Asia/Manila')->format('M j, Y')
+            : '';
         $at = $summary['current_office_label']
-            ? 'At ' . $summary['current_office_label'] . ($last ? ' since ' . $last['received_at'] : '') . '.'
+            ? 'At ' . $summary['current_office_label'] . $since . '.'
             : 'In routing.';
         if ($summary['current_office'] === \App\Models\RoutingStep::CASHIER) {
             return $at . ' Enter the check number and date issued when the Cashier issues it.';

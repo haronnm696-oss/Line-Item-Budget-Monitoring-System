@@ -590,11 +590,11 @@ class DisbursementRoutingService
         }
     }
 
-    /** Not before the previous step's date, and not in the future. */
+    /** Not before the previous step's date, and not in the future (today in Asia/Manila, not UTC). */
     private function requireDateAfter(?RoutingStep $previous, string $date, string $field, string $message = 'The date cannot be before the previous office received it (%s).'): void
     {
         $day = Carbon::parse($date)->startOfDay();
-        if ($day->gt(now()->startOfDay())) {
+        if ($day->toDateString() > Carbon::now('Asia/Manila')->toDateString()) {
             throw ValidationException::withMessages([$field => ['The date cannot be in the future.']]);
         }
         if ($previous && $previous->received_at && $day->lt($previous->received_at->copy()->startOfDay())) {
