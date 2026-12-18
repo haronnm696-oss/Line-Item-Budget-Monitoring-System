@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { errorText, fieldErrors, submitLib } from '../../api/leader';
-import { canAddLineItems, libCard, libStatusPill, libSummary } from '../../lib/libStatus';
+import { canAddLineItems, deleteAllLineItems, libCard, libStatusPill, libSummary, projectCodeMatches } from '../../lib/libStatus';
+import { ENDPOINTS } from '../../api/endpoints';
 import { libCheckTiles, sectionTotal } from '../../lib/libChecks';
 import { CheckTile, CheckTiles } from './LibChecks';
 import { lineItemLabels } from '../../lib/lineItemForm';
@@ -14,7 +15,7 @@ import LoadState from '../LoadState';
 import ErrorSummary from '../ErrorSummary';
 import { errorList } from '../../lib/formErrors';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
-import { Dialog, Field, LineItemDialog, RemoveDialog } from '../program/ProjectSetup';
+import { Dialog, Field, LineItemDialog, RemoveDialog, useSave } from '../program/ProjectSetup';
 
 /** LIB status pill: text plus icon. */
 export function LibPill({ status }) {
@@ -164,6 +165,62 @@ function SubmitLibDialog({ projectId, projectCode, lib, formB, onClose, onSaved 
 }
 
 /**
+ * "Delete all line items" (e.g. the wrong file was imported), confirmed
+ * twice: the dialog says how many line items and how much go, and Delete
+ * stays disabled until the project code is typed. The server checks the
+ * status and the links again (422 with the reason) and leaves an empty Draft.
+ */
+function DeleteAllLineItemsDialog({ projectId, projectCode, count, total, onClose, onSaved }) {
+  const [code, setCode] = useState('');
+  const matches = projectCodeMatches(code, projectCode);
+  const problems = useSubmitErrors({ code }, () => (matches ? {} : { code: `Type ${projectCode} exactly to confirm.` }));
+  const { errors } = problems;
+  // The server's reason (422 on `lib`: something got linked meanwhile) is the general message.
+  const { busy, save } = useSave(onSaved, {
+    failText: 'Could not delete the line items. Please try again.',
+    onFail: (fields, message) => problems.fail(fields.code ? { code: fields.code } : {}, message),
+  });
+  const items = `${count} line ${count === 1 ? 'item' : 'items'}`;
+
+  function submit(event) {
+    event.preventDefault();
+    if (busy || !problems.check()) return;
+    save('delete', ENDPOINTS.lineItems(projectId), undefined, 'All line items deleted.');
+  }
+
+  return (
+    <Dialog title="Delete all line items" labelId="lib-delete-all-title" busy={busy} onClose={onClose}>
+      <form className="pu-form" onSubmit={submit} noValidate>
+        <div className="program-banner error" role="note">
+          <b><span aria-hidden="true">⚠ </span>This deletes all {items} ({peso(total)}) of the Line-Item Budget.</b>{' '}
+          The LIB becomes an empty draft. This cannot be undone.
+        </div>
+        <Field id="lib-delete-code" label={`Type the project code ${projectCode} to confirm`} required error={errors.code}>
+          {(a11y) => (
+            <input
+              {...a11y}
+              className="program-input"
+              autoComplete="off"
+              spellCheck={false}
+              value={code}
+              disabled={busy}
+              onChange={(event) => setCode(event.target.value)}
+            />
+          )}
+        </Field>
+        <ErrorSummary errors={errorList([['code', 'lib-delete-code', 'Project code']], errors)} message={problems.message} attempt={problems.attempt} busy={busy} />
+        <div className="program-modal-actions">
+          <button type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="submit" className="program-btn danger" disabled={busy || !matches}>
+            {busy ? 'Deleting…' : `Delete ${items}`}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/**
  * The Project Leader's LIB editor (Line-item budget page while the LIB is
  * not approved): the return reason, the LIB summary (with "Submit for
  * approval" while Draft or Returned) and Form B with Add / Edit / Remove
@@ -181,6 +238,8 @@ export function LibEditor({ projectId, projectCode = '', state, onChanged }) {
   const canEdit = Boolean(lib?.can_edit);
   // Duplicate and Import from file: Draft or Returned only.
   const canAdd = canAddLineItems(lib);
+  // Delete all line items: Draft or Returned with line items; disabled once anything is linked.
+  const deleteAll = deleteAllLineItems(lib);
 
   // A quiet reload (the page's LoadState would otherwise unmount this
   // editor and its notice while Form B and the summary reload).
@@ -232,9 +291,25 @@ export function LibEditor({ projectId, projectCode = '', state, onChanged }) {
                   {canAdd && (
                     <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'import' })}>Import from file</button>
                   )}
+                  {deleteAll.shown && (
+                    <button
+                      type="button"
+                      className="program-btn danger"
+                      disabled={deleteAll.disabled}
+                      aria-describedby={deleteAll.reason ? 'lib-delete-all-reason' : undefined}
+                      onClick={() => openDialog({ kind: 'deleteAll' })}
+                    >
+                      Delete all line items
+                    </button>
+                  )}
                 </div>
               )}
             </div>
+            {deleteAll.reason && (
+              <p className="pu-hint lib-delete-all-reason" id="lib-delete-all-reason" role="note">
+                <span aria-hidden="true">ⓘ </span>Delete all line items is not available: {deleteAll.reason}
+              </p>
+            )}
 
             {sections.length === 0 ? (
               <p className="pl-inbox-empty">{canEdit ? 'No line items yet. Add the first one.' : 'No line items yet.'}</p>
@@ -272,6 +347,9 @@ export function LibEditor({ projectId, projectCode = '', state, onChanged }) {
               onClose={() => setDialog(null)}
               onSaved={saved}
             />
+          )}
+          {deleteAll.shown && !deleteAll.disabled && dialog?.kind === 'deleteAll' && (
+            <DeleteAllLineItemsDialog projectId={projectId} projectCode={projectCode} count={deleteAll.count} total={deleteAll.total} onClose={() => setDialog(null)} onSaved={saved} />
           )}
           {canEdit && dialog?.kind === 'submit' && (
             <SubmitLibDialog projectId={projectId} projectCode={projectCode} lib={lib} formB={formB} onClose={() => setDialog(null)} onSaved={submitted} />

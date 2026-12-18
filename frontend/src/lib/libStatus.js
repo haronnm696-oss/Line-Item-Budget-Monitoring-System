@@ -105,6 +105,31 @@ export function canAddLineItems(lib) {
 }
 
 /**
+ * "Delete all line items": shown to the Project Leader while the LIB is
+ * Draft or Returned and has line items; disabled with the server's reason
+ * (lib.delete_all, the same check as Replace in the import) when anything
+ * is linked. Returns { shown, disabled, reason, count, total }.
+ */
+export function deleteAllLineItems(lib) {
+  const state = lib?.delete_all ?? {};
+  const count = Number(state.count) || 0;
+  const shown = canAddLineItems(lib) && Boolean(state.shown) && count > 0;
+  return {
+    shown,
+    disabled: shown && !state.allowed,
+    reason: shown && !state.allowed ? (state.reason || 'Something is already linked to these line items, so they cannot all be deleted.') : null,
+    count,
+    total: Number(state.total) || 0,
+  };
+}
+
+/** The second confirmation: the project code typed exactly (spaces around it ignored). */
+export function projectCodeMatches(typed, code) {
+  const expected = String(code ?? '').trim();
+  return expected !== '' && String(typed ?? '').trim() === expected;
+}
+
+/**
  * One summary row: a value against its target (null target = not
  * entered): "✓ Matches" or "⚠ ₱X short" / "⚠ ₱X over". Also used by the
  * Form B import's check line.

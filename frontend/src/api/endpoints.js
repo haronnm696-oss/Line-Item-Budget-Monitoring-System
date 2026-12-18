@@ -323,9 +323,12 @@ export const ENDPOINTS = {
   // Returned; the Program Leader approves or returns the "LIB approval"
   // request on Approvals (LibApprovalService).
   //   GET  projects/:id/lib -> { lib: { status, status_label, approved, editable, return_reason,
-  //        funder_total, grant, difference, approval_id, can_edit, can_submit, submit_blocker }, form_b, setup }
+  //        funder_total, grant, difference, approval_id, can_edit, can_submit, submit_blocker,
+  //        delete_all: { shown, allowed, reason, count, total } }, form_b, setup }
   //   POST projects/:id/lib/submit { note? } (JSON; a file is refused with 422: the line items are the Form B)
   //   POST projects/:id/line-items, PATCH|DELETE line-items/:id (Project Leader, Draft / Returned only)
+  //   DELETE projects/:id/line-items -> { deleted, total, message }: every line item, the LIB an empty
+  //        Draft again (Project Leader, Draft / Returned, nothing linked: the "Replace" check; 422 otherwise)
   lib: (projectId) => `/api/projects/${projectId}/lib`,
   libSubmit: (projectId) => `/api/projects/${projectId}/lib/submit`,
   lineItems: (projectId) => `/api/projects/${projectId}/line-items`,

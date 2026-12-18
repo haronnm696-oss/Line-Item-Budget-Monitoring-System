@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\LibCategory;
 use App\Models\Project;
 use App\Services\LibApprovalService;
+use App\Services\LibDraftService;
 use App\Services\ProjectFinancialService;
 use App\Services\ProjectSetupService;
 use App\Support\LineItemRules;
@@ -19,15 +20,24 @@ use Illuminate\Validation\ValidationException;
  */
 class LibController extends Controller
 {
-    public function __construct(private ProjectSetupService $setup, private LibApprovalService $lib, private ProjectFinancialService $financials)
-    {
+    public function __construct(
+        private ProjectSetupService $setup,
+        private LibApprovalService $lib,
+        private ProjectFinancialService $financials,
+        private LibDraftService $drafts,
+    ) {
     }
 
-    /** GET /api/projects/{project}/lib: status, Form B and the editor state. */
+    /**
+     * GET /api/projects/{project}/lib: status, Form B and the editor state
+     * (lib.delete_all: the "Delete all line items" button).
+     */
     public function show(Request $request, Project $project)
     {
         return response()->json([
-            'lib' => $this->lib->state($project, $request->user()),
+            'lib' => $this->lib->state($project, $request->user()) + [
+                'delete_all' => $this->drafts->deleteState($project, $request->user()),
+            ],
             'form_b' => $this->financials->formB($project),
             'setup' => $this->setup->state($project, $request->user()),
         ]);
@@ -82,6 +92,21 @@ class LibController extends Controller
         $this->setup->removeLineItem($libCategory, $request->user());
 
         return response()->json(['message' => 'Line item removed.']);
+    }
+
+    /**
+     * DELETE /api/projects/{project}/line-items: every line item of a Draft
+     * or Returned LIB with nothing linked (LibDraftService::deleteAll; 422
+     * otherwise). The LIB is an empty Draft again.
+     */
+    public function destroyAllLineItems(Request $request, Project $project)
+    {
+        $result = $this->drafts->deleteAll($project, $request->user());
+        $count = $result['deleted'];
+
+        return response()->json($result + [
+            'message' => "Deleted {$count} line " . ($count === 1 ? 'item' : 'items') . '. The LIB is an empty draft again.',
+        ]);
     }
 
     // ---------------------------------------------------------------- helpers

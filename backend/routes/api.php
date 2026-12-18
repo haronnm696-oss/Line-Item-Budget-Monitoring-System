@@ -135,6 +135,8 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
     Route::get('/projects/{project}/lib', [LibController::class, 'show']);
     Route::post('/projects/{project}/lib/submit', [LibController::class, 'submit']);
     Route::post('/projects/{project}/line-items', [LibController::class, 'storeLineItem']);
+    // Every line item of a Draft / Returned LIB with nothing linked (e.g. the wrong file imported).
+    Route::delete('/projects/{project}/line-items', [LibController::class, 'destroyAllLineItems']);
     // Form B from a CSV file: the template, the preview (dry run) and the import (confirm=1).
     Route::get('/projects/{project}/line-items/import-template', [LibImportController::class, 'template'])->middleware('throttle:form-b-import');
     Route::post('/projects/{project}/line-items/import', [LibImportController::class, 'import'])->middleware('throttle:form-b-import');

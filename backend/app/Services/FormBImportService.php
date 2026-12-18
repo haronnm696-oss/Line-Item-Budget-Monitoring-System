@@ -2,14 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\ApprovalRequest;
-use App\Models\Expense;
 use App\Models\LibCategory;
-use App\Models\Payroll;
 use App\Models\Project;
-use App\Models\ProjectPersonnel;
-use App\Models\PurchaseRequest;
-use App\Models\PurchaseRequestItem;
 use App\Models\User;
 use App\Rules\PlainText;
 use App\Support\Csv;
@@ -139,6 +133,7 @@ class FormBImportService
         private LibApprovalService $lib,
         private ProjectFinancialService $financials,
         private LibIssueService $issues,
+        private LibDraftService $drafts,
     ) {
     }
 
@@ -253,36 +248,23 @@ class FormBImportService
         });
     }
 
+    /** "Replace the current draft" wording of LibDraftService::inUse(). */
+    public const REPLACE_MESSAGES = [
+        LibDraftService::LOCKED => 'The LIB is approved or waiting for approval, so its line items cannot be replaced.',
+        LibDraftService::SPENDING => 'Some line items already have expenses, payroll or purchase requests, so the draft cannot be replaced. Add to it instead.',
+        LibDraftService::PERSONNEL => 'Personnel are linked to some line items, so the draft cannot be replaced. Add to it instead.',
+        LibDraftService::MONEY => 'This project already has fund releases or requests, so the draft cannot be replaced. Add to it instead.',
+    ];
+
     /**
      * Why "Replace the current draft" is not possible, or null when it is:
-     * the LIB is not Draft / Returned, or something already points at the
-     * draft's line items (expenses, payroll, purchase requests, personnel)
-     * or at the project's money (a fund release or other request, a
-     * released tranche). Removing the line items would orphan or delete it.
+     * the same check as "Delete all line items" (LibDraftService::inUse()).
      */
     public function replaceBlocker(Project $project): ?string
     {
-        if (! $project->libEditable()) {
-            return 'The LIB is approved or waiting for approval, so its line items cannot be replaced.';
-        }
-        $ids = $project->libCategories()->pluck('id');
-        if ($ids->isNotEmpty() && (
-            Expense::withTrashed()->whereIn('lib_category_id', $ids)->exists()
-            || Payroll::query()->whereIn('lib_category_id', $ids)->exists()
-            || PurchaseRequest::query()->whereIn('lib_category_id', $ids)->exists()
-            || PurchaseRequestItem::query()->whereIn('lib_category_id', $ids)->exists()
-        )) {
-            return 'Some line items already have expenses, payroll or purchase requests, so the draft cannot be replaced. Add to it instead.';
-        }
-        if ($ids->isNotEmpty() && ProjectPersonnel::query()->whereIn('lib_category_id', $ids)->exists()) {
-            return 'Personnel are linked to some line items, so the draft cannot be replaced. Add to it instead.';
-        }
-        $requests = ApprovalRequest::query()->where('project_id', $project->id)->where('type', '!=', LibApprovalService::TYPE)->exists();
-        if ($requests || $project->tranches()->get()->contains(fn ($tranche) => $tranche->isReleased())) {
-            return 'This project already has fund releases or requests, so the draft cannot be replaced. Add to it instead.';
-        }
+        $reason = $this->drafts->inUse($project);
 
-        return null;
+        return $reason === null ? null : self::REPLACE_MESSAGES[$reason];
     }
 
     // ---------------------------------------------------------------- reading
