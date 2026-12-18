@@ -6,6 +6,7 @@ use App\Rules\DateInRange;
 use App\Models\LibCategory;
 use App\Models\Project;
 use App\Services\ProjectLeaderService;
+use App\Services\ResearchAssistantService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -26,7 +27,10 @@ class ProjectLeaderController extends Controller
     {
         $this->leader->requireLeader($project, $request->user());
 
-        return response()->json($this->leader->overview($project, $request->user()));
+        return response()->json($this->leader->overview($project, $request->user()) + [
+            // "Recent activity from your Research Assistant": the latest 5, each with a link.
+            'assistant_activity' => app(ResearchAssistantService::class)->activity($project, 5),
+        ]);
     }
 
     /** GET /api/projects/{project}/leader-badges -> { requests } */

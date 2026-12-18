@@ -3,7 +3,7 @@ import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
-import { formatDate } from '../../lib/datetime';
+import { formatDate, formatDateTime } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
 import ProjectLine from '../../components/ProjectLine';
 import AnimatedNumber from '../../components/program/AnimatedNumber';
@@ -97,6 +97,8 @@ export default function ProjectLeaderDashboard() {
                 <TransactionSummary rows={data.transactions} projectQuery={projectQuery} />
                 <RequestSummary requests={data.requests} nextTranche={data.alerts.next_tranche} projectQuery={projectQuery} />
               </div>
+
+              <AssistantActivity items={data.assistant_activity} />
             </>
           )}
         </LoadState>
@@ -296,6 +298,38 @@ function TransactionSummary({ rows, projectQuery }) {
                 <span>{[formatDate(row.date), row.line_item].filter(Boolean).join(' · ')}</span>
               </div>
               <b className="ld-amount">{peso(row.amount)}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The last 5 things the project's Research Assistants added (purchase
+ * requests, payroll, checks, documents), newest first, each linking to the
+ * record (overview.assistant_activity).
+ */
+function AssistantActivity({ items }) {
+  const list = Array.isArray(items) ? items : [];
+  return (
+    <section className="program-card pl-activity-card" aria-labelledby="pl-activity-title" style={{ marginTop: 14 }}>
+      <div className="program-card-head">
+        <div>
+          <div className="program-card-title" id="pl-activity-title">Recent activity from your Research Assistant</div>
+        </div>
+      </div>
+      {list.length === 0 ? (
+        <p className="ld-empty">Nothing added by a Research Assistant yet.</p>
+      ) : (
+        <ul className="ld-mini-list pl-activity-list">
+          {list.map((item) => (
+            <li key={item.key}>
+              <div>
+                <b><Link to={item.link}>{item.text}</Link></b>
+                <span>{item.actor} · {formatDateTime(item.at)}</span>
+              </div>
             </li>
           ))}
         </ul>

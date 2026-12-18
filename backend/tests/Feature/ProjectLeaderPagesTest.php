@@ -170,10 +170,18 @@ class ProjectLeaderPagesTest extends TestCase
             $this->postJson("/api/payroll-batches/{$batch->id}/routing-steps", ['office' => $office, 'received_at' => now()->toDateString()])->assertOk();
         }
         $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-77', 'date_issued' => now()->toDateString()])->assertOk();
-        $links = $this->projectLeader->fresh()->notifications()->get()->pluck('data.link')->unique()->values()->all();
-        foreach ($links as $link) {
-            $this->assertStringStartsWith("/disbursements?project={$this->project->id}", $link);
+        // "Payroll added" and "Routing completed" open the record itself (read only); the rest the list.
+        $notices = $this->projectLeader->fresh()->notifications()->get();
+        $recordLink = \App\Support\RecordLinks::record($batch->fresh());
+        $this->assertStringStartsWith("/payroll?project={$this->project->id}&month=", $recordLink);
+        $this->assertStringEndsWith("&open=payroll-{$batch->id}", $recordLink);
+        foreach ($notices as $notice) {
+            $onRecord = in_array($notice->data['event'], ['created', 'routing_completed'], true);
+            $onRecord
+                ? $this->assertSame($recordLink, $notice->data['link'])
+                : $this->assertStringStartsWith("/disbursements?project={$this->project->id}", $notice->data['link']);
         }
+        $links = $notices->pluck('data.link')->unique()->values()->all();
         $this->assertNotContains('/transactions', array_map(fn ($l) => strtok($l, '?'), $links));
     }
 

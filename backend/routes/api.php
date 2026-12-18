@@ -169,6 +169,8 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access'])->group(f
 
     // Every document of the project's records (project members).
     Route::get('/projects/{project}/documents', [ResearchAssistantController::class, 'documents']);
+    // "Add document": a file shared by the Research Assistants and the Project Leader (SharedDocumentService).
+    Route::post('/projects/{project}/documents', [DocumentController::class, 'storeForProject']);
 
     // Documents attached to a record (project members only).
     Route::get('/expenses/{expense}/documents', [DocumentController::class, 'indexForExpense']);

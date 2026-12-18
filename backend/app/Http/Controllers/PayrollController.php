@@ -171,6 +171,10 @@ class PayrollController extends Controller
             'workflow_status' => $batch->workflow_status,
             'workflow_label' => PayrollService::LABELS[$batch->workflow_status] ?? $batch->workflow_status,
             'editable' => $batch->isEditable(),
+            // This user may change it: a Research Assistant of the project who prepared it
+            // (the Project Leader and other Research Assistants read it only).
+            'can_edit' => $batch->isEditable() && ($user = request()->user()) !== null
+                && $user->hasRoleOn((int) $batch->project_id, 'research-assistant') && $batch->madeBy($user),
             // A draft batch with old allowances or deductions, or amounts
             // that differ from the Special Order (routing is refused).
             'needs_recompute' => $recompute !== null,

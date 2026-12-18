@@ -4186,7 +4186,8 @@ button.pp-menu-item{
   .pr-list-card .ra-table{table-layout:fixed}
   .pr-list-card .ra-table th:nth-child(1){width:124px}
   .pr-list-card .ra-table th:nth-child(3){width:124px}
-  .pr-list-card .ra-table th:nth-child(4){width:286px}
+  .pr-list-card .ra-table th:nth-child(4){width:140px}
+  .pr-list-card .ra-table th:nth-child(5){width:286px}
 }
 /* Expenses: on the wide desktop the receipts card keeps only the width its
    list needs (the mock's 2:1 split) so the table wraps less, and the table
@@ -4205,7 +4206,8 @@ button.pp-menu-item{
   .ra-expenses-card .ra-table{table-layout:fixed}
   .ra-expenses-card .ra-table th:nth-child(1){width:196px}
   .ra-expenses-card .ra-table th:nth-child(3){width:120px}
-  .ra-expenses-card .ra-table th:nth-child(4){width:34%}
+  .ra-expenses-card .ra-table th:nth-child(4){width:132px}
+  .ra-expenses-card .ra-table th:nth-child(5){width:30%}
 }
 .ra-table-scroll{overflow-x:auto;min-width:0}
 .ra-table-scroll .program-table{min-width:640px}
@@ -4249,9 +4251,9 @@ button.pp-menu-item{
 .program-tab.ra-tab-alert{color:var(--pg-risk)}
 .program-tab.ra-tab-alert::before{content:'⚠ '}
 .ra-docs-layout{align-items:start}
-/* The table needs the room: a 340px preview keeps all five columns inside the list card. */
+/* The table needs the room: a 340px preview keeps all six columns inside the list card. */
 @media (min-width:901px){.ra-docs-layout{grid-template-columns:minmax(0,1fr) 340px}}
-.ra-table-scroll .ra-doc-table{min-width:620px}
+.ra-table-scroll .ra-doc-table{min-width:760px}
 .ra-preview-card{position:sticky;top:16px}
 .ra-preview-card .ld-preview iframe{height:50vh}
 .ra-preview-card .ld-preview img{max-height:50vh}
@@ -4259,8 +4261,10 @@ button.pp-menu-item{
 .ra-doc-table{table-layout:fixed}
 .ra-doc-table th.ra-doc-name-head{width:160px}
 .ra-doc-table th.ra-doc-type-head{width:88px}
+.ra-doc-table th.ra-doc-by-head{width:150px}
 .ra-doc-table th.ra-doc-date-head{width:112px}
-.ra-doc-table th.ra-doc-actions-head{width:182px;text-align:right}
+/* Preview, Download and (own uploads) Delete. */
+.ra-doc-table th.ra-doc-actions-head{width:250px;text-align:right}
 .ra-doc-table .ld-doc-main span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ra-doc-record{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ra-doc-table .ra-doc-record a{color:var(--pg-brand);font-weight:650}
@@ -4268,6 +4272,16 @@ button.pp-menu-item{
 .ra-doc-table tr.ra-doc-on,.ra-doc-table tr.ra-doc-on:hover{background:#FBF3DF}
 .ld-doc-main span a{color:var(--pg-brand);font-weight:650}
 .ra-own-docs{margin-top:14px;padding-top:12px;border-top:1px solid var(--pg2-line)}
+/* "Add disbursement": the records at the Cashier (choose one), then those still in routing. */
+.disb-add-list{border:0;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.disb-add-option{display:flex;gap:10px;align-items:flex-start;min-height:44px;padding:10px 12px;border:1px solid var(--pg2-line);border-radius:10px;cursor:pointer}
+.disb-add-option.is-on{border-color:var(--pg-brand);background:#FBF3DF}
+.disb-add-option input{margin-top:3px}
+.disb-add-option .project-code{display:block}
+.disb-add-waiting{margin-top:8px}
+.disb-add-waiting li{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+/* Project Leader Overview: what the Research Assistant did lately. */
+.pl-activity-list li{align-items:flex-start}
 
 @media (max-width: 1200px){
   .ra-balance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}

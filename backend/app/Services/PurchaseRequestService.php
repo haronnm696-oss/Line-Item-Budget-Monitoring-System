@@ -118,7 +118,7 @@ class PurchaseRequestService
         $items = array_values($data['items'] ?? []);
         $this->requireMooe($project->id, $items);
 
-        return AuditLogger::transaction(function () use ($project, $data, $actor, $items) {
+        $request = AuditLogger::transaction(function () use ($project, $data, $actor, $items) {
             $requested = $data['funding_source'] ?? null;
             $request = PurchaseRequest::create(array_merge(array_intersect_key($data, array_flip(['description', 'supplier'])), [
                 'project_id' => $project->id,
@@ -131,6 +131,11 @@ class PurchaseRequestService
 
             return $request->fresh();
         });
+
+        // The Project Leader sees what the Research Assistant adds.
+        $this->notify($this->projectMembers((int) $request->project_id, 'project-leader'), $request, 'created', $actor);
+
+        return $request;
     }
 
     public function update(PurchaseRequest $request, array $data, User $actor): PurchaseRequest
@@ -494,6 +499,7 @@ class PurchaseRequestService
         $request->loadMissing('project');
         $count = $request->lineItems()->count();
         [$title, $message] = match ($event) {
+            'created' => ['Purchase request added', "{$actor->name} made purchase request {$request->reference()} \"{$request->description}\": {$count} " . ($count === 1 ? 'item' : 'items') . ', ₱' . number_format((float) $request->estimated_amount, 2) . '.'],
             'fulfilled' => ['Purchase request fulfilled', "{$actor->name} recorded an expense (₱" . number_format((float) $expense?->amount, 2) . ") that fulfils the purchase request: {$request->description}."],
         };
 
@@ -507,7 +513,10 @@ class PurchaseRequestService
             'project' => $request->project?->title,
             'actor' => $actor->name,
             'reason' => $reason,
-            'link' => '/purchase-requests?project=' . $request->project_id . '&request=' . $request->id,
+            // A new request opens its own panel; older events keep their link.
+            'link' => $event === 'created'
+                ? \App\Support\RecordLinks::record($request)
+                : '/purchase-requests?project=' . $request->project_id . '&request=' . $request->id,
         ]), $actor);
     }
 }

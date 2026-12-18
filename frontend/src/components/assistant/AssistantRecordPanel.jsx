@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchMyItem } from '../../api/assistant';
 import { returnedLine, sentBackLine } from '../../lib/assistantStatus';
+import { preparedByText } from '../../lib/sharedRecords';
 import { formatDate, formatDateTime } from '../../lib/datetime';
 import DocumentList from '../leader/DocumentList';
 import { peso } from '../money';
@@ -20,10 +21,12 @@ function fieldValue(field) {
 }
 
 /**
- * Detail modal with one of the Research Assistant's records (loaded fresh,
- * any stage) and its documents. The buttons follow the server's can_*
- * flags; each one calls the page's useRecordActions(). Expenses are read
- * only, except "Enter check" on an older one and a missing receipt.
+ * Detail modal with one record of the project (loaded fresh, any stage) and
+ * its documents. The buttons follow the server's can_* flags; each one
+ * calls the page's useRecordActions(). Expenses are read only, except
+ * "Enter check" on an older one and a missing receipt. The Project Leader
+ * (and a Research Assistant who did not prepare it) gets every flag false:
+ * the same details, routing and files, with no button.
  */
 export default function AssistantRecordPanel({ projectId, target, refreshKey, actions, onClose }) {
   const key = target ? `${target.type}-${target.id}#${refreshKey}` : '';
@@ -104,7 +107,7 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
         <StagePill status={item.workflow_status} type={['purchase_request', 'expense'].includes(item.type) ? item.type : null} fulfilment={item.fulfilment} />
       )}
       amount={item?.amount ?? null}
-      hint={returned ? 'Fix what was returned, then resubmit.' : routable
+      hint={!editable ? '' : returned ? 'Fix what was returned, then resubmit.' : routable
         ? 'Record each office the day it receives the printed form, in order.'
         : item?.can_enter_check ? 'Recorded before document routing: enter the check when the Cashier issues it.' : ''}
       actions={footer}
@@ -116,7 +119,7 @@ export default function AssistantRecordPanel({ projectId, target, refreshKey, ac
       {item && (
         <>
           <dl className="ld-fields">
-            <div><dt>Encoded by</dt><dd>{item.submitted_by?.name ?? '—'}</dd></div>
+            <div><dt>Prepared by</dt><dd>{preparedByText(item)}</dd></div>
             {/* Purchase requests and payroll are never submitted: show when routing started, if it has. */}
             {!routable && <div><dt>Submitted</dt><dd>{formatDateTime(item.submitted_at)}</dd></div>}
             {routable && item.routing?.routed_at && <div><dt>Routing started</dt><dd>{formatDateTime(item.routing.routed_at)}</dd></div>}

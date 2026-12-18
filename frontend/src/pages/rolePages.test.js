@@ -80,8 +80,14 @@ test('project pages say "Project …", not "My …" (the URL /my-requests stays)
   assert.match(source('pages/leader/MyRequests.jsx'), /<h1 className="program-h1">Project requests<\/h1>\s*<ProjectLine picker=\{picker\} \/>/);
   assert.match(source('pages/dashboards/ProjectLeaderDashboard.jsx'), /program-card-title">Project requests</);
   const ra = source('pages/dashboards/ResearchAssistantDashboard.jsx');
-  assert.match(ra, /program-card-title">Latest project records<\/div>\s*\{\/\*[^*]*\*\/\}\s*<div className="program-card-sub">Encoded by you<\/div>/);
-  assert.match(source('pages/assistant/PurchaseRequests.jsx'), /caption="Project purchase requests made by you"/);
+  // Every Research Assistant sees the whole project; each row says who prepared it.
+  assert.match(ra, /program-card-title">Latest project records<\/div>/);
+  assert.match(source('pages/assistant/PurchaseRequests.jsx'), /caption="Project purchase requests"/);
+  assert.match(source('pages/assistant/AssistantExpenses.jsx'), /program-card-title">Project expenses<\/div>/);
+  for (const path of ['pages/dashboards/ResearchAssistantDashboard.jsx', 'pages/assistant/PurchaseRequests.jsx', 'pages/assistant/AssistantExpenses.jsx']) {
+    assert.doesNotMatch(source(path), /by you|Encoded by|Recorded by you/, path);
+  }
+  assert.match(source('components/assistant/SubmissionTable.jsx'), /<th scope="col">Prepared by<\/th>/);
   for (const path of ['layouts/roleNav.js', 'pages/leader/MyRequests.jsx', 'pages/dashboards/ProjectLeaderDashboard.jsx', 'pages/dashboards/ResearchAssistantDashboard.jsx', 'pages/assistant/PurchaseRequests.jsx', 'pages/assistant/AssistantExpenses.jsx']) {
     assert.doesNotMatch(source(path), /['">]My [a-z]/, path);
   }

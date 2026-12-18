@@ -49,6 +49,8 @@ export function timelineRows(routing) {
       date: step?.received_at ?? null,
       remarks: step?.remarks ?? null,
       recordedBy: step?.recorded_by ?? null,
+      // When it was entered in the system (the date above is the office's day).
+      recordedAt: step?.recorded_at ?? null,
       number: index + 1,
     };
   });
@@ -61,6 +63,7 @@ export function timelineRows(routing) {
     date: paid ? routing.date_issued : null,
     remarks: null,
     recordedBy: paid ? routing.issued_by ?? null : null,
+    recordedAt: paid ? routing.issued_at ?? null : null,
     number: rows.length + 1,
   });
   return rows;

@@ -61,7 +61,9 @@ test('a payroll row opens its batch only for the Research Assistant and Finance/
   const row = { kind: 'payroll', payroll_batch_id: 9 };
   assert.equal(batchLink(row, 'RA', 4), '/payroll?project=4&open=payroll-9');
   assert.equal(batchLink(row, 'FIN', 4), '/payroll?project=4&open=payroll-9');
-  for (const role of ['PL', 'RES', 'PRG']) assert.equal(batchLink(row, role, 4), null, role);
+  // The Project Leader reads the Research Assistant's Payroll page.
+  assert.equal(batchLink(row, 'PL', 4), '/payroll?project=4&open=payroll-9');
+  for (const role of ['RES', 'PRG']) assert.equal(batchLink(row, role, 4), null, role);
   assert.equal(batchLink({ kind: 'purchase_request', payroll_batch_id: 9 }, 'RA', 4), null);
 });
 

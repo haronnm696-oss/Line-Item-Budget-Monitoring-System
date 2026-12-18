@@ -223,12 +223,20 @@
  *   GET /api/projects/:id/assistant-overview -> { project, kpis: { drafts, waiting, returned, missing_receipts }, submissions }
  *   GET /api/projects/:id/assistant-badges   -> { tracking } (= the waiting tab: in routing or waiting for a check)
  *   GET /api/projects/:id/my-submissions?tab=drafts|waiting|returned|approved|completed|all&type=
- *                                           -> { counts, items } (the user's own expenses, purchase requests, payroll batches)
+ *                                           -> { counts, items } (every expense, purchase request and payroll batch
+ *                                              of the project, each with prepared_by; research-assistant or
+ *                                              project-leader of the project, read only for the Project Leader)
  *   GET /api/projects/:id/my-submissions/:type/:id -> { item } (any stage; fields, next_step, returned_by, can_*)
- *          purchase requests and payroll add routing, can_route, can_issue_check, can_back_to_draft,
- *          can_undo_step, can_cancel (maker only); purchase requests add numbers and can_set_numbers;
- *          older expenses add can_enter_check (submitted / approved before routing)
- *   GET /api/projects/:id/documents?document_type=&record=expense|payroll|purchase_request (any project member)
+ *          purchase requests and payroll add routing (steps with recorded_by / recorded_at, issued_by / issued_at),
+ *          can_route, can_issue_check (once at the Cashier), can_back_to_draft, can_undo_step, can_cancel
+ *          (each the Research Assistant who made it only); purchase requests add
+ *          numbers and can_set_numbers; older expenses add can_enter_check (submitted / approved before routing).
+ *          Every can_* is false for the Project Leader (403 on any change).
+ *   GET /api/projects/:id/documents?document_type=&record=expense|payroll|purchase_request|project (any project member)
+ *          -> { documents } each with uploaded_by { id, name, role }, uploaded_at, shared, can_delete (uploader only)
+ *   POST /api/projects/:id/documents (multipart: file, document_type receipt|invoice|quotation|report|letter|supporting)
+ *          "Add document": research-assistant or project-leader of the project; notifies the other side -> 201 { document }
+ *   DELETE /api/documents/:id                -> the uploader only
  *
  * Finance/Admin pages (finance-admin of the project; 403 otherwise):
  *   Read only: nothing is verified by hand (the check counts a record as spent).
@@ -257,6 +265,7 @@
  *   routing: { kind, workflow_status, status_label, route, current_office(_label), current_received_at, next_office(_label),
  *              round, steps, history, return_reason, check_no, date_issued, issued_by, cancel_reason }
  *   GET /api/projects/:id/routing -> { routing: [...] } (in routing; RA, PL, FIN, Program Leader)
+ *       each with prepared_by (name) and maker_id: only that user enters its check (null: older row, anyone)
  *   GET /api/projects/:id/disbursements?year=&month=&quarter=&line_item=
  *       -> { disbursements: [{ date, check_no, payee, purpose, line_item, amount, prepared_by, kind, source,
  *            purchase_request_id, payroll_batch_id, reference, people? }], meta, line_items }

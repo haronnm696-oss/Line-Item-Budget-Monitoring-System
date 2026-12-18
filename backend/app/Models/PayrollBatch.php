@@ -72,6 +72,25 @@ class PayrollBatch extends Model implements HasDocuments
         return $this->belongsTo(User::class, 'submitted_by');
     }
 
+    /** Who prepared it (older batches: who submitted it), or null. */
+    public function makerId(): ?int
+    {
+        $id = $this->prepared_by ?? $this->submitted_by;
+
+        return $id === null ? null : (int) $id;
+    }
+
+    /**
+     * The Research Assistant who prepared it: only they edit, cancel or route
+     * it (every Research Assistant of the project sees it). An older batch
+     * with no maker recorded is open to any of them.
+     */
+    public function madeBy(User $user): bool
+    {
+        return in_array((int) $user->id, array_filter([(int) $this->prepared_by, (int) $this->submitted_by]), true)
+            || $this->makerId() === null;
+    }
+
     public function plReviewedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'pl_reviewed_by');

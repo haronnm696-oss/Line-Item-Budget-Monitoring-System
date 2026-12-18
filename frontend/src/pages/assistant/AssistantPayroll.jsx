@@ -9,7 +9,8 @@ import { notAssignedText } from '../../lib/myProjects';
 import { useUrlQuery } from '../../lib/useUrlQuery';
 import { parseOpen, returnedLine, sentBackLine } from '../../lib/assistantStatus';
 import { todayInManila } from '../../lib/datetime';
-import { ROLE_MAP } from '../../lib/roles';
+import { ROLE_MAP, normalizeRole } from '../../lib/roles';
+import { canEncode } from '../../lib/sharedRecords';
 import { downloadPayrollRegisterCsv, fetchPayrollRegister } from '../../api/reports';
 import { printHtmlDocument, saveBlob } from '../../lib/download';
 import { registerDocumentHtml } from '../../lib/payrollRegister';
@@ -50,10 +51,17 @@ const MONTH_OK = { test: (value) => MONTH_RE.test(value) && inDateRange(value) }
  * computed here. The honorarium always comes from the Special Order
  * (read-only here); a row's PS line item is the only thing that can be
  * changed.
+ *
+ * The Project Leader opens this same page read only: the rows, the routing
+ * timeline (who recorded each office, and when), the check and the files,
+ * with no Prepare, Recompute, routing or check button. Another Research
+ * Assistant of the project reads it the same way: only the one who prepared
+ * the batch changes it (batch.can_edit and the record's can_* flags).
  */
 export default function AssistantPayroll() {
   const { user } = useAuth();
-  const picker = useAssignedProject({ role: 'research-assistant' });
+  const encode = canEncode(normalizeRole(user));
+  const picker = useAssignedProject();
   const { get, update } = useUrlQuery();
   const month = MONTH_OK.test(get('month')) ? get('month') : todayInManila().slice(0, 7);
   const toParam = MONTH_OK.test(get('to')) && get('to') >= month ? get('to') : month;
@@ -80,7 +88,8 @@ export default function AssistantPayroll() {
   const docs = Array.isArray(documents.data?.documents) ? documents.data.documents : [];
   // "Payroll documents" only when the batch has some (or the list could not load, so the error shows).
   const showDocuments = docs.length > 0 || documents.status === 'error';
-  const editable = batch ? batch.editable : true;
+  // The server says whether this user may change the batch (its maker, while a draft).
+  const editable = batch ? Boolean(batch.can_edit) : encode;
   const record = item.data?.item ?? null;
   const chosenLine = lineItemId || (psItems[0] ? String(psItems[0].id) : '');
   const label = run?.month_label ?? month;
@@ -145,7 +154,8 @@ export default function AssistantPayroll() {
     ]);
     printHtmlDocument(registerDocumentHtml(register, {
       project: detail?.project, signatories: detail?.signatories,
-      preparedBy: { id: user?.id, name: user?.name, role: ROLE_MAP.RA.label }, escape: escapeHtml,
+      // The Research Assistant who prepared it (the Project Leader may print it too).
+      preparedBy: { id: batch?.prepared_by?.id ?? user?.id, name: batch?.prepared_by?.name ?? user?.name, role: ROLE_MAP.RA.label }, escape: escapeHtml,
     }));
   }, `Payroll register for ${label} opened for printing. Choose "Save as PDF" to keep a copy.`);
   const registerCsv = () => download('register-csv', async () => {
@@ -225,7 +235,9 @@ export default function AssistantPayroll() {
                       <div className="program-card-sub">Honorarium × months effective</div>
                     </div>
                   </div>
-                  {spendingBlocked(picker.project) ? (
+                  {!encode ? (
+                    <p className="ld-empty" role="note">No payroll for {label} yet. The Research Assistant prepares it; it shows here once added.</p>
+                  ) : spendingBlocked(picker.project) ? (
                     <p className="ld-empty" role="note"><span aria-hidden="true">⊘</span> {noSpendingText(picker.project)}</p>
                   ) : !libApproved(picker.project) ? (
                     <p className="ld-empty" role="note"><span aria-hidden="true">⊘</span> {LIB_NOT_APPROVED}: payroll can be prepared once the Program Leader approves it.</p>
@@ -262,6 +274,7 @@ export default function AssistantPayroll() {
                       <div>
                         <div className="program-card-title">{label} payroll</div>
                         <div className="program-card-sub">{rows.length} {rows.length === 1 ? 'person' : 'people'} · {batch.months} {batch.months === 1 ? 'month' : 'months'} · {batch.reference}</div>
+                        <div className="program-card-sub">Prepared by {batch.prepared_by?.name ?? '—'}</div>
                       </div>
                       <StagePill status={batch.workflow_status} />
                     </div>

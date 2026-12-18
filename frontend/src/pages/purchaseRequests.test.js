@@ -42,7 +42,8 @@ test('Purchase requests: the table is sliced 8 a page and the footer sits in the
 test('Purchase requests: the Status filter goes back to page 1; the rows keep their behaviour', () => {
   assert.match(page, /onChange=\{\(event\) => update\(\{ status: event\.target\.value, page: '' \}\)\}/);
   assert.match(page, /pillType="purchase_request"/);
-  assert.match(page, /onResubmit=\{actions\.resubmit\}/);
+  // Resubmit is the Research Assistant's (the Project Leader reads the same page).
+  assert.match(page, /onResubmit=\{encode \? actions\.resubmit : null\}/);
   assert.match(page, /New purchase request/);
   // The shared table (used by the Expenses page too) is not modified.
   assert.match(source('components/assistant/SubmissionTable.jsx'), /<th scope="col">Status and next step<\/th>/);
@@ -54,7 +55,7 @@ test('Purchase requests styles: the grid collapses to one column and the table c
   // The ≤900px breakpoint puts the line items back in one column.
   assert.match(css, /@media \(max-width: 900px\)\{\s*\.pr-room-grid\{grid-template-columns:1fr\}\s*\.pr-room-grid li:nth-child\(2\)\{border-top:1px solid var\(--pg2-line\);padding-top:11px\}\s*\}/);
   // Fixed desktop columns so page 2 (a new table) keeps the same left edges.
-  assert.match(css, /@media \(min-width:901px\)\{\s*\.pr-list-card \.ra-table\{table-layout:fixed\}\s*\.pr-list-card \.ra-table th:nth-child\(1\)\{width:124px\}\s*\.pr-list-card \.ra-table th:nth-child\(3\)\{width:124px\}\s*\.pr-list-card \.ra-table th:nth-child\(4\)\{width:286px\}\s*\}/);
+  assert.match(css, /@media \(min-width:901px\)\{\s*\.pr-list-card \.ra-table\{table-layout:fixed\}\s*\.pr-list-card \.ra-table th:nth-child\(1\)\{width:124px\}\s*\.pr-list-card \.ra-table th:nth-child\(3\)\{width:124px\}\s*\.pr-list-card \.ra-table th:nth-child\(4\)\{width:140px\}\s*\.pr-list-card \.ra-table th:nth-child\(5\)\{width:286px\}\s*\}/);
 });
 
 test('the record modal Download menu opens to the right and stays inside the dialog', () => {

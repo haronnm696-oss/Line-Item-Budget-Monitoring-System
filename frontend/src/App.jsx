@@ -70,7 +70,8 @@ const ROLE_PAGES = [
   ['/projects/:id', <ProjectDetail />],
   // Shared paths: the Research Assistant gets their own encoding pages.
   ['/expenses', <AssistantExpenses />],
-  ['/payroll', <ByRole RA={<AssistantPayroll />} FIN={<FinancePayroll />} />],
+  // The Project Leader opens the Research Assistant's own page, read only.
+  ['/payroll', <ByRole RA={<AssistantPayroll />} PL={<AssistantPayroll />} FIN={<FinancePayroll />} />],
   // List of disbursements (Project Leader, Finance/Admin, Researcher).
   ['/disbursements', <Disbursements />],
   // Old addresses (bookmarks, older notifications): the List of disbursements now.
@@ -79,7 +80,7 @@ const ROLE_PAGES = [
   ['/verification', <RedirectKeepingQuery to="/disbursements" />],
   // Old Finance/Admin URL: the page is "Transactions" now (filters kept).
   ['/transaction-history', <RedirectKeepingQuery to="/transactions" />],
-  ['/purchase-requests', <ByRole RA={<PurchaseRequests />} FIN={<FinancePurchaseRequests />} />],
+  ['/purchase-requests', <ByRole RA={<PurchaseRequests />} PL={<PurchaseRequests />} FIN={<FinancePurchaseRequests />} />],
   ['/tracking', <Tracking />],
   ['/my-submissions', <RedirectKeepingQuery to="/tracking" />],
   ['/documents', <Documents />],

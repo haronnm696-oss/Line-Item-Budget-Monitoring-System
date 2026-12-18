@@ -55,7 +55,8 @@ class ProjectDocumentService
             // Extension and termination documents are uploaded from the Project status card.
             'types' => collect(self::LABELS)->except(['extension', 'termination'])
                 ->map(fn ($label, $value) => ['value' => $value, 'label' => $label])->values(),
-            'documents' => $project->documents()->with('uploader')->orderBy('id')->get()
+            // Not the team's "Add document" files (Document::SHARED_TYPES): those are on the Documents page.
+            'documents' => $project->documents()->whereIn('document_type', Project::DOCUMENT_TYPES)->with('uploader')->orderBy('id')->get()
                 ->map(fn (Document $document) => DocumentController::row($document) + [
                     'type_label' => self::LABELS[$document->document_type] ?? $document->document_type,
                 ])->values(),
