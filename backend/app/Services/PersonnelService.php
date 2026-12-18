@@ -43,7 +43,8 @@ class PersonnelService
     public function access(Project $project, User $user): ?string
     {
         if ($user->isProgramLeader()) {
-            return self::EDIT;
+            // An archived project is read-only (ProjectArchiveService).
+            return $project->isArchived() ? self::VIEW : self::EDIT;
         }
         $roles = $user->rolesOn($project);
         if (array_intersect($roles, ['project-leader', 'finance-admin']) !== []) {

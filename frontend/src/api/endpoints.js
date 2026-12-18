@@ -315,6 +315,14 @@ export const ENDPOINTS = {
   programProjectComplete: (id) => `/api/program/projects/${id}/complete`,
   programProjectTerminate: (id) => `/api/program/projects/${id}/terminate`,
   programProjectReopen: (id) => `/api/program/projects/${id}/reopen`,
+  // Archive / Restore (ProjectArchiveService; one audit entry each; reason optional). Archive: Completed or
+  // Terminated with nothing pending (lifecycle.actions.archive, else lifecycle.archive_blocker). An archived
+  // project is read-only: every other write to it answers 409. Restore: lifecycle.actions.restore.
+  // GET /api/program/projects?archived=1 lists only archived projects (archived_count = how many);
+  // GET /api/projects leaves them out unless ?include_archived=1 (Reports). Rows carry `archived`.
+  // There is no Delete project route.
+  programProjectArchive: (id) => `/api/program/projects/${id}/archive`,
+  programProjectRestore: (id) => `/api/program/projects/${id}/restore`,
   // Project set-up (Program Leader only; one audit entry per change):
   //   GET  project-options -> { funders, leaders }
   //   POST projects, PATCH projects/:id (funder, reference, period, total budget, project_leader_id)

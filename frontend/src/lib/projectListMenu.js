@@ -8,7 +8,8 @@ export function projectListMenuItems(project, { detailState = null, onEdit = nul
   return [
     { key: 'view', label: 'View details', to: `/program-projects/${id}`, state: detailState },
     // Opens the same Edit project details dialog as the project page, on the list.
-    ...(onEdit ? [{ key: 'edit', label: 'Edit details', onSelect: onEdit, icon: 'pencil', divider: true }] : []),
+    // Not for an archived project: it is read-only (lib/projectArchive.js).
+    ...(onEdit && !project.archived ? [{ key: 'edit', label: 'Edit details', onSelect: onEdit, icon: 'pencil', divider: true }] : []),
     { key: 'form-b', label: 'Export Form B', to: `/program-reports?project=${encodeURIComponent(project.code ?? '')}&report=form-b&format=pdf` },
     { key: 'approvals', label: 'View approvals', to: `/program-approvals?project=${id}` },
     { key: 'audit', label: 'View audit log', to: `/program-audit?project=${id}` },

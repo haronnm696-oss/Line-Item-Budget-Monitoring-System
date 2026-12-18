@@ -35,7 +35,9 @@ class ProjectController extends Controller
                 'my_roles' => $roles[(int) $row['id']] ?? [],
                 'my_role' => User::displayRole($roles[(int) $row['id']] ?? [], $accountRole),
             ],
-            $this->dashboard->projectSummaries($user->accessibleProjectIds())
+            // Archived projects are left out (switcher, pickers, dashboards)
+            // unless ?include_archived=1 (Reports: they stay reportable).
+            $this->dashboard->projectSummaries($user->accessibleProjectIds(), $request->boolean('include_archived'))
         ));
     }
 

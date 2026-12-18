@@ -46,8 +46,10 @@ class ProgramProjectController extends Controller
         // "assignable_users": the people the Team's "Add member" dialog lists
         // (the same list as Users and roles > Assign to project).
         // "assign_project": this project for that dialog, with its current Project Leader.
+        // An archived project is read-only: no "setup", so the page offers no
+        // edit action (the server refuses writes anyway: EnsureProjectWritable).
         return response()->json($this->dashboard->projectDetail($project) + [
-            'setup' => $setup->state($project, request()->user()),
+            'setup' => $project->isArchived() ? null : $setup->state($project, request()->user()),
             'assignable_users' => $users->assignableUsers(),
             'assign_project' => $users->assignableProjects($project)[0] ?? null,
         ]);
@@ -125,11 +127,14 @@ class ProgramProjectController extends Controller
             'leader' => ['nullable', 'integer'],
             'year' => ['nullable', 'integer', 'between:1900,2999'],
             'risk' => ['nullable', 'boolean'],
+            // Archived: only the archived projects (they are left out otherwise).
+            'archived' => ['nullable', 'boolean'],
             'sort' => ['nullable', 'in:title,spent,period'],
             'dir' => ['nullable', 'in:asc,desc'],
         ]);
 
         $data['risk'] = filter_var($data['risk'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $data['archived'] = filter_var($data['archived'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
         return $data;
     }

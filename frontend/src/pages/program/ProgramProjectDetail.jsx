@@ -19,6 +19,7 @@ import DisbursementsView from '../../components/disbursements/DisbursementsView'
 import QuarterlyReportCard from '../../components/reports/QuarterlyReportCard';
 import { useAuth } from '../../context/AuthContext';
 import { lifecycleHeadline, statusPill } from '../../lib/projectStatus';
+import { archivedNote, isArchived } from '../../lib/projectArchive';
 import { DETAIL_SUB_TABS, DETAIL_TABS, detailTabCounts, detailTabSearch, readDetailTab } from '../../lib/projectDetailTabs';
 import PurchaseRequestsSection from '../../components/projects/PurchaseRequestsSection';
 import { GRANT_NOT_ENTERED, agreementLines } from '../../lib/projectAgreement';
@@ -120,6 +121,8 @@ export default function ProgramProjectDetail() {
   const splitPreview = splitAmounts(funderTotal);
   const assignable = canAssignTo(project);
   const headline = lifecycleHeadline(data.lifecycle, project, formatDate);
+  const archived = isArchived(data.lifecycle) || isArchived(project);
+  const archivedText = archivedNote(data.lifecycle, formatDate);
   const counts = detailTabCounts({
     releases: tranches.length,
     members: team.length,
@@ -204,13 +207,17 @@ export default function ProgramProjectDetail() {
             <span className="pd-reason">{project.health_reason}</span>
           </div>
           <LifecycleNotes lifecycle={data.lifecycle} />
+          {/* Archived: read-only (the server sends no `setup`, so no edit action shows). Status is text plus icon. */}
+          {archivedText && (
+            <p className="program-banner pd-archived" role="note"><span aria-hidden="true">🗄 </span>{archivedText}</p>
+          )}
         </div>
         <div className="program-head-actions">
           {setup && (
             <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'details' })}>Edit details</button>
           )}
           {/* Record extension, Mark completed, Reopen, Terminate: only those the lifecycle allows. */}
-          <ProjectLifecycleMenu projectId={project.id} lifecycle={data.lifecycle} onSaved={saved} />
+          <ProjectLifecycleMenu projectId={project.id} project={project} lifecycle={data.lifecycle} onSaved={saved} />
           {formBReason ? (
             <button type="button" className="program-btn primary" disabled aria-describedby="pd-form-b-blocked">Export Form B</button>
           ) : (
@@ -281,7 +288,7 @@ export default function ProgramProjectDetail() {
             {lib && (
               <div className="program-head-actions">
                 <LibPill status={lib.status} />
-                {lib.status === 'submitted' && lib.approval_id && (
+                {!archived && lib.status === 'submitted' && lib.approval_id && (
                   <button type="button" className="program-btn primary" onClick={() => openDialog({ kind: 'reviewLib' })}>Review LIB (Approve / Return)</button>
                 )}
               </div>

@@ -11,6 +11,7 @@ import { formatDate, todayInManila } from '../../lib/datetime';
 import {
   checklistRows, extensionErrors, lifecycleMenuItems, reopenErrors, terminationErrors,
 } from '../../lib/projectStatus';
+import { archiveMenuItems, archiveSteps } from '../../lib/projectArchive';
 
 /**
  * The project page header's "More ▾" menu (Program Leader): the lifecycle
@@ -22,11 +23,12 @@ import {
  * `lifecycle` is the project payload's `lifecycle`; `onSaved(message)`
  * reloads the page.
  */
-export default function ProjectLifecycleMenu({ projectId, lifecycle, onSaved }) {
+export default function ProjectLifecycleMenu({ projectId, project = null, lifecycle, onSaved }) {
   const [dialog, setDialog] = useState(null);
   if (!lifecycle) return null;
 
-  const items = lifecycleMenuItems(lifecycle);
+  // Lifecycle actions, then Archive / Restore (lib/projectArchive.js; double confirmation).
+  const items = [...lifecycleMenuItems(lifecycle), ...archiveMenuItems(lifecycle)];
   const done = (message) => { setDialog(null); onSaved(message); };
   const close = () => setDialog(null);
 
@@ -43,7 +45,68 @@ export default function ProjectLifecycleMenu({ projectId, lifecycle, onSaved }) 
       {dialog === 'complete' && <CompleteDialog projectId={projectId} onClose={close} onSaved={done} />}
       {dialog === 'terminate' && <TerminateDialog projectId={projectId} lifecycle={lifecycle} onClose={close} onSaved={done} />}
       {dialog === 'reopen' && <ReopenDialog projectId={projectId} lifecycle={lifecycle} onClose={close} onSaved={done} />}
+      {(dialog === 'archive' || dialog === 'restore') && (
+        <ArchiveDialog kind={dialog} projectId={projectId} project={project} onClose={close} onSaved={done} />
+      )}
     </>
+  );
+}
+
+/**
+ * Archive or Restore with a double confirmation: step 1 explains what
+ * happens (with an optional reason for the audit log), step 2 names the
+ * project and saves. Back returns to step 1; Cancel closes.
+ */
+function ArchiveDialog({ kind, projectId, project, onClose, onSaved }) {
+  const steps = archiveSteps(kind, project);
+  const [step, setStep] = useState(0);
+  const [reason, setReason] = useState('');
+  const problems = useSubmitErrors({ reason }, () => ({}));
+  const { busy, save } = useSave(onSaved, { onFail: problems.fail });
+  const current = steps[step];
+  const last = step === steps.length - 1;
+  const url = kind === 'restore' ? ENDPOINTS.programProjectRestore(projectId) : ENDPOINTS.programProjectArchive(projectId);
+  const fallback = kind === 'restore' ? 'Project restored.' : 'Project archived.';
+  const labelId = `ps-${kind}-title`;
+
+  function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    if (!last) { setStep(step + 1); return; }
+    if (!problems.check()) return;
+    save('post', url, reason.trim() ? { reason: reason.trim() } : {}, fallback);
+  }
+
+  return (
+    <Dialog title={current.title} labelId={labelId} busy={busy} onClose={onClose}>
+      <form className="pu-form" onSubmit={submit} noValidate>
+        <p className="pu-hint" role="status">Step {step + 1} of {steps.length}</p>
+        {current.lines.map((line) => <p key={line} className="pu-confirm">{line}</p>)}
+        {step === 0 ? (
+          <Field id={`ps-${kind}-reason`} label="Reason" optional full hint="Saved in the audit log.">
+            {(a11y) => <textarea {...a11y} className="program-textarea" maxLength={2000} value={reason} disabled={busy} onChange={(event) => setReason(event.target.value)} />}
+          </Field>
+        ) : (
+          reason.trim() && <p className="pu-hint"><b>Reason:</b> “{reason.trim()}”</p>
+        )}
+        {/* A refusal from the server (e.g. something became pending): its message, on step 2. */}
+        <ErrorSummary
+          errors={errorList([['reason', `ps-${kind}-reason`, 'Reason']], problems.errors)}
+          message={problems.message}
+          attempt={problems.attempt}
+          busy={busy}
+        />
+        <div className="program-modal-actions">
+          {/* Step 2 starts on Back (not on the confirm button), so a double Enter never confirms by accident. */}
+          {step === 0
+            ? <button key="cancel" type="button" className="program-btn" onClick={onClose} disabled={busy}>Cancel</button>
+            : <button key="back" type="button" className="program-btn" onClick={() => setStep(step - 1)} disabled={busy} autoFocus>Back</button>}
+          <button type="submit" className={`program-btn ${kind === 'archive' && last ? 'danger' : 'primary'}`} disabled={busy}>
+            {busy ? (current.busyLabel ?? 'Saving…') : current.confirmLabel}
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 

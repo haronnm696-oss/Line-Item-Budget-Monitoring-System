@@ -61,6 +61,61 @@ class Project extends Model implements HasDocuments
     /** No new spending is recorded in these statuses. */
     public const NO_SPENDING_STATUSES = [self::STATUS_FOR_CLOSEOUT, self::STATUS_COMPLETED, self::STATUS_TERMINATED];
 
+    /** Refusal when something tries to delete a project that has financial records. */
+    public const HAS_FINANCIAL_RECORDS = 'This project has financial records, so it cannot be deleted. Archive it instead.';
+
+    /** Refusal for any change to an archived project (EnsureProjectWritable, ProjectArchiveService). */
+    public const ARCHIVED_READ_ONLY = 'This project is archived; its records are read-only. The Program Leader can restore it.';
+
+    protected static function booted(): void
+    {
+        // No project with financial records is ever deleted (soft or
+        // forced): there is no Delete project action, and this stops any
+        // other code path too. Archive hides a closed project instead.
+        static::deleting(function (Project $project) {
+            if ($project->hasFinancialRecords()) {
+                throw new \LogicException(self::HAS_FINANCIAL_RECORDS);
+            }
+        });
+    }
+
+    /**
+     * Any line item, release, expense, payroll, purchase request, budget
+     * request or liquidation on the project.
+     */
+    public function hasFinancialRecords(): bool
+    {
+        foreach (['libCategories', 'tranches', 'expenses', 'payrolls', 'payrollBatches', 'purchaseRequests', 'approvalRequests', 'liquidations'] as $relation) {
+            if ($this->{$relation}()->exists()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Archived by the Program Leader (ProjectArchiveService): hidden from active lists, read-only. */
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
+    }
+
+    /** Projects that are not archived: every active list, switcher and dashboard. */
+    public function scopeNotArchived($query)
+    {
+        return $query->whereNull($query->qualifyColumn('archived_at'));
+    }
+
+    public function scopeOnlyArchived($query)
+    {
+        return $query->whereNotNull($query->qualifyColumn('archived_at'));
+    }
+
+    public function archivedBy()
+    {
+        return $this->belongsTo(User::class, 'archived_by');
+    }
+
     /** The end date in force: the extended end date when an extension is recorded. */
     public function currentEndDate(): ?\Carbon\Carbon
     {
@@ -124,6 +179,9 @@ class Project extends Model implements HasDocuments
             'status_note' => $note,
             'extended_end_date' => $this->extended_end_date?->toDateString(),
             'current_end_date' => $this->currentEndDate()?->toDateString(),
+            // Archived (ProjectArchiveService): read-only, shown only where archived projects are listed.
+            'archived' => $this->isArchived(),
+            'archived_at' => $this->archived_at?->toIso8601String(),
         ];
     }
 
@@ -238,6 +296,7 @@ class Project extends Model implements HasDocuments
         'extended_end_date' => 'date',
         'completed_at' => 'datetime',
         'terminated_at' => 'date',
+        'archived_at' => 'datetime',
         'total_approved_budget' => 'decimal:2',
         'implementing_agency_counterpart' => 'decimal:2',
         'funding_agency_amount' => 'decimal:2',
