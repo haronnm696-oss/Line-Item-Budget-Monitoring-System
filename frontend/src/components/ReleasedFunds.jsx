@@ -1,14 +1,7 @@
-import { NO_RELEASE_HINT, releasedLineText } from '../lib/releasedFunds';
+import { NO_RELEASE_HINT } from '../lib/releasedFunds';
 
-/**
- * "From the funder: released ₱X · spent and pending ₱Y · left to spend ₱Z"
- * (useReleases() in lib/releasedFunds.js). One muted line; nothing while loading.
- */
-export function ReleasedLine({ releases }) {
-  if (!releases) return null;
-
-  return <p className="program-muted released-line">{releasedLineText(releases)}</p>;
-}
+// The funder's releases (released, spent and pending, left to spend) are
+// the three cards of the project header (components/ProjectHeader.jsx).
 
 /** The hint under a disabled spending button while nothing has been released (the server still decides). */
 export function NoReleaseHint({ show }) {

@@ -84,17 +84,27 @@ test('a funder draft cannot be submitted before a release or over what is left; 
 
 // ------------------------------------------------------------ pages
 
-test('the released line reads the releases from the balancing endpoint', () => {
+test('the releases come from the balancing endpoint; the header cards show them (no separate released line)', () => {
   assert.match(hook, /useApiData\(projectId \? ENDPOINTS\.balancing\(projectId\) : null\)/);
   assert.match(hook, /state\.data\?\.releases/);
   assert.match(hook, /recordBlocked: recordBlocked\(releases, lineItems\)/);
-  assert.match(component, /if \(!releases\) return null;\s*\n\s*return <p className="program-muted released-line">\{releasedLineText\(releases\)\}<\/p>;/);
+  assert.doesNotMatch(component, /ReleasedLine|released-line/);
   assert.match(component, /<p className="program-help no-release-hint">\{NO_RELEASE_HINT\}<\/p>/);
+  // The project header loads them itself unless the page passes its own.
+  const header = source('../components/ProjectHeader.jsx');
+  assert.match(header, /const own = useReleases\(releases === undefined \? project\?\.id \?\? null : null\);/);
+  assert.match(header, /releaseCards\(shown\)/);
 });
 
-test('every overview and spending page shows the released line', () => {
+test('every overview and spending page shows the releases in the project header', () => {
   for (const [name, page] of Object.entries(pages)) {
-    assert.match(page, /<ReleasedLine releases=\{funds\.releases\} \/>/, name);
+    assert.doesNotMatch(page, /<ReleasedLine/, name);
+    if (name === 'plTransactions') {
+      // Every role's Transactions: the header loads the releases.
+      assert.match(page, /<ProjectHeader project=\{picker\.project\} page=\{transactionsTitle\(roleCode\)\} \/>/, name);
+      continue;
+    }
+    assert.match(page, /<ProjectHeader project=\{picker\.project\} page="[^"]+" releases=\{funds\.releases\}/, name);
     assert.match(page, /const funds = useReleases\(/, name);
   }
 });

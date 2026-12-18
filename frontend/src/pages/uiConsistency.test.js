@@ -192,21 +192,21 @@ test('sidebar: the records group is "Records" for every role; work groups keep t
   assert.deepEqual(labels('RES'), [null, 'View', 'Records']);
 });
 
-test('every Overview page is titled "Overview" with the project line (Program Leader: All projects)', () => {
+test('every Overview page: the project header with the greeting, then the H2 "Overview" (Program Leader: All projects)', () => {
   assert.match(source('pages/dashboards/ProgramLeaderDashboard.jsx'), /<h1 className="program-h1">Overview<\/h1>\s*<p className="program-sub">All projects<\/p>/);
-  for (const page of ['ProjectLeaderDashboard', 'ResearchAssistantDashboard', 'FinanceDashboard']) {
+  for (const page of ['ProjectLeaderDashboard', 'ResearchAssistantDashboard', 'FinanceDashboard', 'ResearcherDashboard']) {
     const text = source(`pages/dashboards/${page}.jsx`);
-    assert.match(text, /<h1 className="program-h1">Overview<\/h1>\s*<ProjectLine picker=\{picker\} project=\{data\?\.project \?\? picker\.project\} \/>/, page);
+    assert.match(text, /<ProjectHeader project=\{picker\.project\} page="Overview"[^>]*funder=\{data\?\.project\?\.funder\} greeting/, page);
+    assert.match(text, /<\/ProjectHeader>\s*<div className="pl-head">\s*<div>\s*<h2 className="page-h2">Overview<\/h2>|greeting \/>\s*<div className="pl-head">\s*<div>\s*<h2 className="page-h2">Overview<\/h2>/, page);
+    assert.doesNotMatch(text, /program-h1/, page);
   }
-  assert.match(source('pages/dashboards/ResearcherDashboard.jsx'), /<PageTitle title="Overview" \/>\s*<ProjectLine picker=\{picker\} project=\{data\?\.project \?\? picker\.project\} \/>/);
 });
 
 test('muted second line under the subtitle: same style as the Project Leader\'s (pl-meta)', () => {
-  assert.match(source('pages/dashboards/ProjectLeaderDashboard.jsx'), /<p className="program-sub pl-meta">/);
-  // Research Assistant: the project's Project Leader.
+  // Research Assistant: the project's Project Leader, inside the project header.
   assert.match(
     source('pages/dashboards/ResearchAssistantDashboard.jsx'),
-    /<ProjectLine picker=\{picker\} project=\{data\?\.project \?\? picker\.project\} \/>\s*\{data\?\.project\?\.project_leader && <p className="program-sub pl-meta">Project Leader: \{data\.project\.project_leader\}<\/p>\}/,
+    /greeting>\s*\{data\?\.project\?\.project_leader && <p className="program-sub pl-meta">Project Leader: \{data\.project\.project_leader\}<\/p>\}\s*<\/ProjectHeader>/,
   );
   // Program Leader: "{n} projects" under "All projects".
   const program = source('pages/dashboards/ProgramLeaderDashboard.jsx');
@@ -242,10 +242,10 @@ test('the page\'s main action is in the header only, not again in the empty stat
   }
 });
 
-test('Finance Purchase requests: the instruction is on its own line under the project line', () => {
+test('Finance Purchase requests: the instruction is on its own line under the page name', () => {
   assert.match(
     source('pages/finance/FinancePurchaseRequests.jsx'),
-    /<ProjectLine picker=\{picker\} \/>\s*\{projectId && <p className="program-sub pl-meta">Read-only\. The Research Assistant routes each request and enters the Cashier&apos;s check\.<\/p>\}/,
+    /<h2 className="page-h2">Purchase requests<\/h2>\s*\{projectId && <p className="program-sub pl-meta">Read-only\. The Research Assistant routes each request and enters the Cashier&apos;s check\.<\/p>\}/,
   );
 });
 

@@ -18,7 +18,8 @@ import DetailTabs, { TabPanel } from '../../components/program/DetailTabs';
 import DisbursementsView from '../../components/disbursements/DisbursementsView';
 import QuarterlyReportCard from '../../components/reports/QuarterlyReportCard';
 import { useAuth } from '../../context/AuthContext';
-import { lifecycleHeadline, statusPill } from '../../lib/projectStatus';
+import { lifecycleHeadline } from '../../lib/projectStatus';
+import ProjectHeader from '../../components/ProjectHeader';
 import { archivedNote, isArchived } from '../../lib/projectArchive';
 import { DETAIL_SUB_TABS, DETAIL_TABS, detailTabCounts, detailTabSearch, readDetailTab } from '../../lib/projectDetailTabs';
 import PurchaseRequestsSection from '../../components/projects/PurchaseRequestsSection';
@@ -181,15 +182,35 @@ export default function ProgramProjectDetail() {
 
   return (
     <>
-      <div className="program-page-head">
+      {/* The same project header as every role's project pages: breadcrumb, title with its status
+          (Archived when archived), "<code> · Funded by <funder> · <start> – <end>", the three release cards. */}
+      <ProjectHeader
+        project={{ ...project, archived }}
+        projectsTo="/program-projects"
+        actions={(
+          <>
+            {setup && (
+              <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'details' })}>Edit details</button>
+            )}
+            {/* Record extension, Mark completed, Reopen, Terminate: only those the lifecycle allows. */}
+            <ProjectLifecycleMenu projectId={project.id} project={project} lifecycle={data.lifecycle} onSaved={saved} />
+            {formBReason ? (
+              <button type="button" className="program-btn primary" disabled aria-describedby="pd-form-b-blocked">Export Form B</button>
+            ) : (
+              <Link className="program-btn primary" to={`/program-reports?project=${encodeURIComponent(project.code)}&report=form-b&format=pdf`}>
+                Export Form B
+              </Link>
+            )}
+            {formBReason && (
+              <p className="pu-hint pd-form-b-blocked" id="pd-form-b-blocked" role="status"><span aria-hidden="true">⚠ </span>{formBReason}</p>
+            )}
+          </>
+        )}
+      >
         <div className="pd-head">
-          <div className="program-eyebrow">Project · {project.code}</div>
-          <h1 className="program-h1">{project.title}</h1>
           <p className="program-sub">
-            {project.funder}
-            {project.funder_reference ? ` · ref. ${project.funder_reference}` : ''}
-            {' · '}Project Leader: {project.project_leader || '—'}
-            {' · '}{formatDate(project.start_date)} – {formatDate(project.end_date)}
+            {project.funder_reference ? `Funder ref. ${project.funder_reference} · ` : ''}
+            Project Leader: {project.project_leader || '—'}
           </p>
           {agreementLines(project.agreement, formatDate).length > 0 && (
             <ul className="pd-agreement" aria-label="Memorandum of Agreement">
@@ -200,8 +221,8 @@ export default function ProgramProjectDetail() {
           {setup && !setup.funder_grant && (
             <p className="pu-hint pd-grant-missing" role="note"><span aria-hidden="true">⚠ </span>{GRANT_NOT_ENTERED}</p>
           )}
+          {/* The status is the badge beside the title (ProjectHeader); the health stays here. */}
           <div className="pd-pills">
-            <ProgramPill value={project.status} {...statusPill(project)} />
             <ProgramPill value={project.health} />
             {headline && <span className="pd-runs">{headline}</span>}
             <span className="pd-reason">{project.health_reason}</span>
@@ -212,24 +233,7 @@ export default function ProgramProjectDetail() {
             <p className="program-banner pd-archived" role="note"><span aria-hidden="true">🗄 </span>{archivedText}</p>
           )}
         </div>
-        <div className="program-head-actions">
-          {setup && (
-            <button type="button" className="program-btn" onClick={() => openDialog({ kind: 'details' })}>Edit details</button>
-          )}
-          {/* Record extension, Mark completed, Reopen, Terminate: only those the lifecycle allows. */}
-          <ProjectLifecycleMenu projectId={project.id} project={project} lifecycle={data.lifecycle} onSaved={saved} />
-          {formBReason ? (
-            <button type="button" className="program-btn primary" disabled aria-describedby="pd-form-b-blocked">Export Form B</button>
-          ) : (
-            <Link className="program-btn primary" to={`/program-reports?project=${encodeURIComponent(project.code)}&report=form-b&format=pdf`}>
-              Export Form B
-            </Link>
-          )}
-          {formBReason && (
-            <p className="pu-hint pd-form-b-blocked" id="pd-form-b-blocked" role="status"><span aria-hidden="true">⚠ </span>{formBReason}</p>
-          )}
-        </div>
-      </div>
+      </ProjectHeader>
 
       <div aria-live="polite">
         {notice && <div className="program-banner ok">{notice}</div>}

@@ -5,7 +5,7 @@ import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import { useUrlQuery } from '../../lib/useUrlQuery';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import { peso } from '../../components/money';
 
 const GROUPS = [
@@ -48,10 +48,10 @@ export default function BalancingQuery() {
 
   return (
     <div className="ld-page">
+      <ProjectHeader project={picker.project} page="Balancing query" />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Balancing query</h1>
-          <ProjectLine picker={picker} />
+          <h2 className="page-h2">Balancing query</h2>
         </div>
       </div>
 

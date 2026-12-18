@@ -6,14 +6,13 @@ import { notAssignedText } from '../../lib/myProjects';
 import { useUrlQuery } from '../../lib/useUrlQuery';
 import { SUBMISSION_TABS, parseOpen } from '../../lib/assistantStatus';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import LibBanner from '../../components/LibBanner';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import SubmissionTable from '../../components/assistant/SubmissionTable';
 import Pagination from '../../components/common/Pagination';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import { peso } from '../../components/money';
-import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 import { pageSlice } from '../../lib/pagination';
 
@@ -58,11 +57,10 @@ export default function AssistantExpenses() {
 
   return (
     <div className="ld-page" ref={top}>
+      <ProjectHeader project={picker.project} page="Expenses and receipts" releases={funds.releases} />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Expenses and receipts</h1>
-          <ProjectLine picker={picker} />
-          <ReleasedLine releases={funds.releases} />
+          <h2 className="page-h2">Expenses and receipts</h2>
           <p className="program-muted">New expenses come from a check: route a purchase request or payroll, then enter the Cashier&apos;s check.</p>
         </div>
       </div>

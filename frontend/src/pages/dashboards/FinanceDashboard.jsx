@@ -5,13 +5,12 @@ import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import { pageUrl } from '../../lib/leaderOverviewLinks';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import LateReceipts from '../../components/finance/LateReceipts';
 import RecentDisbursements from '../../components/disbursements/RecentDisbursements';
 import DetailModal from '../../components/DetailModal';
 import DocumentList from '../../components/leader/DocumentList';
 import { formatPct, peso } from '../../components/money';
-import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 import Tip, { SPENT_RULE } from '../../components/Tip';
 import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
@@ -40,11 +39,10 @@ export default function FinanceDashboard() {
 
   return (
     <div className="ld-page">
+      <ProjectHeader project={picker.project} page="Overview" releases={funds.releases} funder={data?.project?.funder} greeting />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Overview</h1>
-          <ProjectLine picker={picker} project={data?.project ?? picker.project} />
-          <ReleasedLine releases={funds.releases} />
+          <h2 className="page-h2">Overview</h2>
         </div>
       </div>
 

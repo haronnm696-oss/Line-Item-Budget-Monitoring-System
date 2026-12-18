@@ -50,6 +50,24 @@ export function workspaceLabel(workspace) {
   return [workspace.code, workspace.role_label].filter(Boolean).join(' · ');
 }
 
+/** The switcher's small line: "Project · you are Project Leader" (the account role before a project is chosen). */
+export function switcherEyebrow(workspace, accountRoleLabel = null) {
+  const role = workspace?.role_label ?? accountRoleLabel;
+  return role ? `Project · you are ${role}` : 'Project';
+}
+
+/** The switcher's main line: "RP-2026-101 · Title" (CSS cuts it with "…"), or "Choose a project". */
+export function switcherName(workspace) {
+  if (!workspace) return 'Choose a project';
+  return [workspace.code, workspace.title].filter(Boolean).join(' · ');
+}
+
+/** Hover text and accessible name: the whole "<CODE> · <Title>" and the role. */
+export function switcherTooltip(workspace) {
+  if (!workspace) return '';
+  return workspace.role_label ? `${switcherName(workspace)} (you are ${workspace.role_label})` : switcherName(workspace);
+}
+
 /** Every role code the user may work in: the account role and each project role. */
 export function rolesHeld(accountRole, list) {
   const roles = new Set((list ?? []).map((row) => row.role));

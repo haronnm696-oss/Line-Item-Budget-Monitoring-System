@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { workspaceGroups } from '../lib/workspaces';
+import { switcherEyebrow, switcherName, switcherTooltip, workspaceGroups } from '../lib/workspaces';
 import ActionMenu from './ActionMenu';
 
 const Chevron = (
@@ -8,11 +8,6 @@ const Chevron = (
     <path d="M6 9l6 6 6-6" />
   </svg>
 );
-
-/** "Working on RP-2026-101 as Project Leader". */
-function workingOn(workspace) {
-  return `Working on ${workspace.code} as ${workspace.role_label}`;
-}
 
 /** One menu row: code (bold), title (ellipsis) and the role pill on the right. */
 function WorkspaceOption({ workspace }) {
@@ -27,37 +22,42 @@ function WorkspaceOption({ workspace }) {
 }
 
 /**
- * The project chip in the top bar, left of the bell (aria-label and hover
- * text "Working on <CODE> as <Role>"; on a phone the code only): one
- * account, many projects, a role per project (lib/workspaces.js). The chip
- * shows "<CODE>" and adds " · <Role>" only when the project role differs
- * from the account role (the profile chip carries the account role), so the
- * same role is never shown twice. Choosing a workspace opens its role's
- * home with ?project= and remembers it; the sidebar, badges and pages
- * follow. Only projects already assigned are listed: nothing here adds a
- * project or changes a role (the Program Leader does that in Users and
- * roles). With one workspace it is plain text; the Program Leader
- * (program-wide) has none, so nothing shows.
+ * What the switcher shows: a small "Project · you are <Role>" over
+ * "<CODE> · <Title>" (cut with "…" when long; the whole of it on hover).
+ */
+function SwitcherText({ workspace, roleLabel }) {
+  return (
+    <span className="ws-switch-text">
+      <span className="ws-switch-eyebrow">{switcherEyebrow(workspace, roleLabel)}</span>
+      <b className="ws-switch-name">{switcherName(workspace)}</b>
+    </span>
+  );
+}
+
+/**
+ * The project switcher at the left of the top bar, where the greeting was:
+ * one account, many projects, a role per project (lib/workspaces.js).
+ * Choosing a workspace opens its role's home with ?project= and remembers
+ * it; the sidebar, badges and pages follow. Only projects already assigned
+ * are listed: nothing here adds a project or changes a role (the Program
+ * Leader does that in Users and roles). With one workspace it is plain
+ * text; the Program Leader (program-wide) has none, so nothing shows and
+ * the top bar keeps the greeting.
  */
 export default function WorkspaceSwitcher() {
-  const { user, workspaces, workspace, roleInfo, switchWorkspace } = useAuth();
+  const { workspaces, workspace, roleInfo, switchWorkspace } = useAuth();
   const navigate = useNavigate();
 
   if (!workspaces?.length) return null;
 
-  // One workspace, and working in it: just the code (plus the role when it
-  // differs from the account role), no menu.
+  // One workspace, and working in it: the same text, no menu.
   // (Working in the account role with no project yet keeps the menu, so
   // that one project can still be opened.)
   if (workspaces.length === 1 && workspace) {
     const only = workspaces[0];
     return (
-      <span className="ws-switch-static" title={workingOn(only)}>
-        <span className="pa-sr-only">Working on </span>
-        <b className="ws-switch-code">{only.code}</b>
-        {only.role !== user?.account_role && (
-          <span className="ws-switch-role"> · {only.role_label}</span>
-        )}
+      <span className="ws-switch-static" title={switcherTooltip(only)}>
+        <SwitcherText workspace={only} />
       </span>
     );
   }
@@ -75,23 +75,11 @@ export default function WorkspaceSwitcher() {
     <ActionMenu
       fixed
       buttonClassName="ws-switch-btn"
-      // "Working on <CODE> as <Role>": read out and shown on hover; the button shows "<CODE>" (+ " · <Role>" when the project role differs from the account role).
-      buttonLabel={workspace ? workingOn(workspace) : `Working as ${roleInfo?.label ?? 'your account role'}. Choose a project`}
+      // The whole "<CODE> · <Title>" (and the role): read out and shown on hover.
+      buttonLabel={workspace ? switcherTooltip(workspace) : `Working as ${roleInfo?.label ?? 'your account role'}. Choose a project`}
       buttonContent={(
         <>
-          <span className="ws-switch-text">
-            {workspace ? (
-              <>
-                <b className="ws-switch-code">{workspace.code}</b>
-                {workspace.role !== user?.account_role && (
-                  <span className="ws-switch-role"> · {workspace.role_label}</span>
-                )}
-              </>
-            ) : (
-              // The account role, no project in it yet.
-              <b className="ws-switch-code">{roleInfo?.label ?? 'Choose a project'}</b>
-            )}
-          </span>
+          <SwitcherText workspace={workspace} roleLabel={roleInfo?.label} />
           {Chevron}
         </>
       )}

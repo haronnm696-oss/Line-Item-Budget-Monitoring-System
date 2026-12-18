@@ -6,7 +6,7 @@ import { notAssignedText } from '../../lib/myProjects';
 import { useUrlQuery } from '../../lib/useUrlQuery';
 import { SUBMISSION_TABS, parseOpen } from '../../lib/assistantStatus';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import LibBanner from '../../components/LibBanner';
 import { canRecordSpending } from '../../lib/projectStatus';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
@@ -14,7 +14,6 @@ import PurchaseRequestDialog from '../../components/assistant/PurchaseRequestDia
 import SubmissionTable from '../../components/assistant/SubmissionTable';
 import Pagination from '../../components/common/Pagination';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
-import { ReleasedLine } from '../../components/ReleasedFunds';
 import { useReleases } from '../../lib/releasedFunds';
 import { purchaseRequestLineItems } from '../../lib/purchaseRequestItems';
 import { pageSlice } from '../../lib/pagination';
@@ -87,11 +86,10 @@ export default function PurchaseRequests() {
 
   return (
     <div className="ld-page" ref={top}>
+      <ProjectHeader project={picker.project} page="Purchase requests" releases={funds.releases} />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Purchase requests</h1>
-          <ProjectLine picker={picker} />
-          <ReleasedLine releases={funds.releases} />
+          <h2 className="page-h2">Purchase requests</h2>
         </div>
         {projectId && (
           <div className="pl-head-actions">

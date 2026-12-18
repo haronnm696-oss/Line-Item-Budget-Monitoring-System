@@ -14,7 +14,7 @@ import { pageSlice } from '../../lib/pagination';
 import { normalizeRole } from '../../lib/roles';
 import { SHARED_DOCUMENT_TYPES, canAddDocument, uploaderText } from '../../lib/sharedRecords';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import Pagination from '../../components/common/Pagination';
 import ProjectDocumentsSection from '../../components/projects/ProjectDocumentsSection';
 import AddDocumentDialog from '../../components/assistant/AddDocumentDialog';
@@ -111,10 +111,10 @@ export default function Documents() {
 
   return (
     <div className="ld-page" ref={top}>
+      <ProjectHeader project={picker.project} page="Documents" />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Documents</h1>
-          <ProjectLine picker={picker} />
+          <h2 className="page-h2">Documents</h2>
         </div>
         {picker.projectId && canAddDocument(role) && (
           <div className="pl-head-actions">

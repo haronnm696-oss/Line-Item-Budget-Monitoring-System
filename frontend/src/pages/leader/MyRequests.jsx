@@ -8,7 +8,7 @@ import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import LoadState from '../../components/LoadState';
-import ProjectLine from '../../components/ProjectLine';
+import ProjectHeader from '../../components/ProjectHeader';
 import ProgramPill from '../../components/program/ProgramPill';
 import BudgetRequestDialog from '../../components/leader/BudgetRequestDialog';
 import LibBanner from '../../components/LibBanner';
@@ -80,10 +80,10 @@ export default function MyRequests() {
 
   return (
     <div className="ld-page">
+      <ProjectHeader project={picker.project} page="Project requests" />
       <div className="pl-head">
         <div>
-          <h1 className="program-h1">Project requests</h1>
-          <ProjectLine picker={picker} />
+          <h2 className="page-h2">Project requests</h2>
         </div>
         <div className="pl-head-actions">
           {/* Release and realignment requests act on the approved LIB (LibBanner). */}

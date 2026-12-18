@@ -1853,7 +1853,7 @@ select.signin-input:disabled{
   flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font-size:15px;font-weight:600;color:var(--pg2-ink);
 }
-.program-shell .program-topbar > :not(.program-topbar-title):not(.spacer){flex-shrink:0}
+.program-shell .program-topbar > :not(.program-topbar-title):not(.spacer):not(.ws-switch-static):not(:has(.ws-switch-btn)){flex-shrink:0}
 .program-topbar-date{
   display:inline-flex;align-items:center;gap:8px;white-space:nowrap;
   font-size:12.5px;color:var(--pg2-muted);padding:0 8px 0 4px;
@@ -3786,25 +3786,25 @@ button.pp-menu-item{
 .pu-menu-item.is-radio{gap:8px}
 .pu-menu-item.is-radio > span:last-child{flex:1;min-width:0}
 .pu-menu-check{flex:0 0 14px;color:#6F1D2A;font-weight:700}
-/* Project line under a page title, with "Switch project ▾" (components/ProjectLine.jsx). */
-.project-line{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px;row-gap:2px}
-.project-line > span{min-width:0}
-/* The project's title and code stand out under every page title: the page is about this project. */
-.project-line > span:first-child{font-weight:600;color:var(--pg2-ink, var(--pg-ink))}
 /* Group headings inside an ActionMenu ({ heading }): "Your projects", "Past projects". */
 .pu-menu-heading{padding:8px 12px 4px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6B6060}
-/* Workspace switcher in the top bar (components/WorkspaceSwitcher.jsx): project + role. */
-/* "<CODE> · <Role>", always whole: the greeting gives way first (RoleShell). */
+/* Project switcher at the left of the top bar (components/WorkspaceSwitcher.jsx), where the greeting was:
+   a small "Project · you are <Role>" over "<CODE> · <Title>", cut with "…" (the whole of it on hover). */
 .ws-switch-btn,.ws-switch-static{
-  display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;
+  display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px;
   border:1px solid var(--pg2-border,#E1D9CD);border-radius:11px;background:#fff;
-  font:inherit;font-size:13px;color:#2B2023;white-space:nowrap;
+  font:inherit;font-size:13px;color:#2B2023;white-space:nowrap;text-align:left;
+  min-width:0;max-width:min(520px, 100%);
 }
+/* The switcher is the one item of the bar that gives way (it shrinks and cuts its text with "…"). */
+.program-shell .program-topbar > .ws-switch-static,
+.program-shell .program-topbar > .pu-menu-wrap:has(.ws-switch-btn){display:flex;flex:0 1 auto;min-width:0}
 .ws-switch-btn{cursor:pointer}
 .ws-switch-btn:hover{background:#FAF7F2;border-color:#DCD3C4}
 .ws-switch-btn:focus-visible{outline:3px solid rgba(111,29,42,.4);outline-offset:2px}
-.ws-switch-text{white-space:nowrap}
-.ws-switch-role{color:#4A4040}
+.ws-switch-text{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.ws-switch-eyebrow{font-size:11px;font-weight:550;color:#6B6060;overflow:hidden;text-overflow:ellipsis}
+.ws-switch-name{font-size:13.5px;font-weight:650;color:#2B2023;overflow:hidden;text-overflow:ellipsis}
 .ws-switch-caret{flex:0 0 16px;width:16px;height:16px}
 /* The greeting is shown whole or not at all (RoleShell useFitsWhole). */
 .program-topbar-title.is-clipped{visibility:hidden}
@@ -3815,19 +3815,49 @@ button.pp-menu-item{
 .assign-already-on{white-space:nowrap}
 .ws-option-title{color:#4A4040}
 .ws-option .pu-role{flex:0 0 auto}
-/* Laptops: the date gives the switcher room (the greeting already gives way). */
+/* Laptops: the date gives the switcher room. */
 @media (max-width: 1180px){
   .program-shell .program-topbar .program-topbar-date{display:none}
 }
 @media (max-width: 640px){
-  /* Mobile (390px): the whole code in a smaller font, no role (the menu keeps it); tighter bar. */
-  .ws-switch-role{display:none}
-  .ws-switch-btn,.ws-switch-static{gap:4px;padding:0 8px;font-size:12px}
+  /* Mobile (390px): smaller text, still cut with "…"; tighter bar. */
+  .ws-switch-btn,.ws-switch-static{gap:4px;padding:3px 8px}
+  .ws-switch-eyebrow{font-size:10.5px}
+  .ws-switch-name{font-size:12.5px}
   .ws-switch-caret{flex-basis:14px;width:14px;height:14px}
   .program-shell .program-topbar{gap:6px}
   .program-shell .program-topbar,.program-shell .program-main{min-width:0}
   /* The account chip is the avatar alone (46px, menu still on tap): with Back shown the bar was 3-5px wider than 390. */
   .program-shell .program-user-chip .program-user-caret{display:none}
+}
+/* Project header (components/ProjectHeader.jsx): the one header on every page of a project.
+   Breadcrumb, the project title as the H1 with its status, the meta line, three small cards. */
+.project-header{display:flex;flex-direction:column;gap:10px;min-width:0}
+.ph-greeting{margin:0;font-size:13px;color:var(--pg2-muted,#6B6060);font-weight:450}
+.ph-crumbs ol{display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;margin:0;padding:0;list-style:none;font-size:12.5px;color:var(--pg2-muted,#6B6060)}
+.ph-crumbs li{display:inline-flex;align-items:center;min-width:0}
+.ph-crumbs li + li::before{content:"›";padding:0 8px;color:#9A8F8F}
+.ph-crumbs a{color:#6F1D2A;text-decoration:none}
+.ph-crumbs a:hover{text-decoration:underline}
+.ph-crumbs a:focus-visible{outline:3px solid rgba(111,29,42,.4);outline-offset:2px;border-radius:4px}
+.ph-crumbs [aria-current="page"]{color:var(--pg2-ink,#2B2023);font-weight:600}
+.ph-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.ph-main{flex:1 1 420px;min-width:0}
+.ph-title-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
+.ph-title{min-width:0;margin:0}
+.ph-status{flex:0 0 auto}
+.ph-meta{margin:8px 0 0;font-size:14px;color:var(--pg2-muted,#6B6060)}
+.ph-main > .program-sub{margin-top:4px}
+.ph-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:4px 0 0;padding:0;list-style:none;max-width:780px}
+.ph-card{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:1px solid var(--pg2-border,#E1D9CD);border-radius:12px;background:#fff;min-width:0}
+.ph-card-label{font-size:12px;color:var(--pg2-muted,#6B6060);font-weight:550}
+.ph-card-value{font-size:17px;font-weight:700;color:var(--pg2-ink,#2B2023);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+/* The page's own name, below the project header and above the filters; its actions on the right. */
+.page-h2{margin:0;font-size:22px;font-weight:700;letter-spacing:-.02em;line-height:1.2;color:var(--pg2-ink,#2B2023)}
+@media (max-width: 640px){
+  /* Mobile (390px): one card per row; the title cut to two lines (whole on hover). */
+  .ph-cards{grid-template-columns:1fr}
+  .ph-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 }
 /* Row "⋯" actions menu (components/ActionMenu.jsx RowMenu). */
 .program-btn.sm.pd-row-menu,.program-shell .program-btn.sm.pd-row-menu{min-height:44px;min-width:44px;padding:0 10px;font-size:18px;line-height:1}
@@ -4906,7 +4936,6 @@ button.pp-menu-item{
 .pst-checklist li.is-ok .pst-check-mark{background:var(--pg-healthy-bg);color:var(--pg-healthy)}
 .pst-checklist li.is-missing .pst-check-mark{background:#FBE9E7;color:var(--pg-risk)}
 .pst-check-detail{font-size:12px;color:var(--pg-muted);overflow-wrap:anywhere}
-.project-line-status{flex:none}
 
 /* Form errors (lib/formErrors, components/ErrorSummary.jsx). The attribute is
    repeated so these win over the page and focus rules above. */
