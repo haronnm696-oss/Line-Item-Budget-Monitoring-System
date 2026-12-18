@@ -32,7 +32,7 @@ use Throwable;
  */
 class AuditEntryPresenter
 {
-    public const TIMEZONE = 'Asia/Manila';
+    public const TIMEZONE = ManilaClock::TIMEZONE;
 
     private const TYPE_LABELS = [
         'ApprovalRequest' => 'Approval request',

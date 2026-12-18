@@ -10,6 +10,7 @@ use App\Services\FormBReportService;
 use App\Services\PayrollRegisterService;
 use App\Services\QuarterlyReportService;
 use App\Support\Csv;
+use App\Support\ManilaClock;
 use App\Support\ReportSignatories;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -98,14 +99,14 @@ class ReportController extends Controller
         if ($type === 'payroll-register') {
             $this->requirePayAccess($request, $project);
             $register = $this->registerFor($request, $project);
-            $filename = Str::slug($project->code . '-payroll-register-' . $register['period'] . '-' . now()->format('Ymd')) . '.csv';
+            $filename = Str::slug($project->code . '-payroll-register-' . $register['period'] . '-' . ManilaClock::now()->format('Ymd')) . '.csv';
 
             return response(Csv::render($this->register->csvRows($register)), 200, Csv::headers($filename));
         }
 
         if ($type === 'form-b') {
             $doc = $this->formB->build($project);
-            $filename = Str::slug($project->code . '-form-b-' . now()->format('Ymd')) . '.csv';
+            $filename = Str::slug($project->code . '-form-b-' . ManilaClock::now()->format('Ymd')) . '.csv';
 
             return response(Csv::render($this->formB->csvRows($doc)), 200, Csv::headers($filename));
         }
@@ -119,7 +120,7 @@ class ReportController extends Controller
             'liquidation' => $this->liquidationRows($project, $compliance),
         };
 
-        $filename = Str::slug($project->code . '-' . $type . '-' . now()->format('Ymd')) . '.csv';
+        $filename = Str::slug($project->code . '-' . $type . '-' . ManilaClock::now()->format('Ymd')) . '.csv';
 
         return response(Csv::render($rows), 200, Csv::headers($filename));
     }
@@ -140,7 +141,7 @@ class ReportController extends Controller
             ['Project Leader', $project['project_leader']],
             ['Project Period', $project['period']],
             ['Project Status', $this->statusText($project)],
-            ['Generated', now()->toDateTimeString()],
+            ['Generated', ManilaClock::stamp()],
             [],
             ['FUND RELEASES'],
             ['Release', 'Milestone', 'Amount', 'Status', 'Planned Release', 'Actual Release'],

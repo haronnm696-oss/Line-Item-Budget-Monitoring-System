@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ManilaClock;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -32,8 +33,9 @@ class ProjectReport extends Model
         return self::TYPES[$this->type] ?? ucfirst($this->type);
     }
 
+    /** Due before today in Manila and not yet submitted. */
     public function isOverdue(): bool
     {
-        return $this->submitted_at === null && $this->due_date?->isBefore(now()->startOfDay());
+        return $this->submitted_at === null && (bool) $this->due_date?->isBefore(ManilaClock::today());
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Project;
+use App\Support\ManilaClock;
 
 /**
  * Read-only budget summary of one project for any of its members
@@ -49,7 +50,7 @@ class ProjectSummaryService
                 'verified_transactions' => $this->leader->spentRows($project)->count(),
                 'verified_with_receipt' => $compliance['verified_with_receipt'],
             ],
-            'monthly_expenses' => $this->program->monthlyExpenses(collect([$project]), now()->startOfDay()),
+            'monthly_expenses' => $this->program->monthlyExpenses(collect([$project]), ManilaClock::today()),
             'category_summary' => $this->program->categorySummary(collect([$project]), $metrics['budget']),
             'line_items' => $this->financials->categoryRows($project),
             'transactions' => $this->leader->spentRows($project)->take(5)->values()->all(),

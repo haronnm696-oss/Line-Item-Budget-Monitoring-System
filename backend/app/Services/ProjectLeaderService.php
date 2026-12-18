@@ -10,6 +10,7 @@ use App\Models\PayrollBatch;
 use App\Models\Project;
 use App\Models\ProjectUser;
 use App\Models\User;
+use App\Support\ManilaClock;
 use Illuminate\Support\Collection;
 
 /**
@@ -123,7 +124,7 @@ class ProjectLeaderService
                     'items' => array_slice($compliance['missing_items'], 0, 3),
                 ],
             ],
-            'monthly_expenses' => $this->program->monthlyExpenses(collect([$project]), now()->startOfDay()),
+            'monthly_expenses' => $this->program->monthlyExpenses(collect([$project]), ManilaClock::today()),
             'category_summary' => $this->program->categorySummary(collect([$project]), $metrics['budget']),
             'transactions' => $this->spentRows($project)->take(5)->values()->all(),
             'requests' => $requests->take(5)->values()->all(),

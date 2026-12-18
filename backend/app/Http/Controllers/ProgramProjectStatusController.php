@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Project;
 use App\Rules\DateInRange;
 use App\Services\ProjectLifecycleService;
+use App\Support\ManilaClock;
 use Illuminate\Http\Request;
 
 /**
@@ -53,7 +54,7 @@ class ProgramProjectStatusController extends Controller
     public function terminate(Request $request, Project $project)
     {
         $data = $request->validate([
-            'terminated_at' => ['bail', 'required', new DateInRange(), 'date', 'before_or_equal:today'],
+            'terminated_at' => ['bail', 'required', new DateInRange(), 'date', 'before_or_equal:' . ManilaClock::todayString()],
             'reason' => ['required', 'string', 'max:2000'],
             'reference' => ['nullable', 'string', 'max:255'],
             'file' => array_merge(['nullable'], array_values(array_diff(DocumentController::fileRules(), ['required']))),

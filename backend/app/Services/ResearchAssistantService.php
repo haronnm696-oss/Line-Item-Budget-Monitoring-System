@@ -9,6 +9,7 @@ use App\Models\PayrollBatch;
 use App\Models\Project;
 use App\Models\PurchaseRequest;
 use App\Models\PurchaseRequestItem;
+use App\Support\ManilaClock;
 use App\Support\PurchaseRequestItems;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -466,7 +467,7 @@ class ResearchAssistantService
         $last = end($summary['steps']) ?: null;
         // received_at is a calendar day (Y-m-d): read it as that day in Manila, never shifted from UTC.
         $since = $last && $last['received_at']
-            ? ' since ' . Carbon::parse($last['received_at'], 'Asia/Manila')->format('M j, Y')
+            ? ' since ' . Carbon::parse($last['received_at'], ManilaClock::TIMEZONE)->format('M j, Y')
             : '';
         $at = $summary['current_office_label']
             ? 'At ' . $summary['current_office_label'] . $since . '.'

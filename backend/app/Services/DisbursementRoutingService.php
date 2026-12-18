@@ -13,6 +13,7 @@ use App\Models\RoutingStep;
 use App\Models\User;
 use App\Notifications\WorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
+use App\Support\ManilaClock;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -594,7 +595,7 @@ class DisbursementRoutingService
     private function requireDateAfter(?RoutingStep $previous, string $date, string $field, string $message = 'The date cannot be before the previous office received it (%s).'): void
     {
         $day = Carbon::parse($date)->startOfDay();
-        if ($day->toDateString() > Carbon::now('Asia/Manila')->toDateString()) {
+        if ($day->toDateString() > ManilaClock::todayString()) {
             throw ValidationException::withMessages([$field => ['The date cannot be in the future.']]);
         }
         if ($previous && $previous->received_at && $day->lt($previous->received_at->copy()->startOfDay())) {

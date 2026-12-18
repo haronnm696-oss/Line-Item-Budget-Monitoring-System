@@ -7,6 +7,7 @@ use App\Models\Expense;
 use App\Models\User;
 use App\Notifications\ExpenseWorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
+use App\Support\ManilaClock;
 use App\Support\WaitingNotifications;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -118,7 +119,7 @@ class ExpenseWorkflowService
     private function requireCheckDate(Expense $expense, string $dateIssued): void
     {
         $issued = Carbon::parse($dateIssued)->toDateString();
-        if ($issued > Carbon::now('Asia/Manila')->toDateString()) {
+        if ($issued > ManilaClock::todayString()) {
             throw ValidationException::withMessages(['date_issued' => ['The date cannot be in the future.']]);
         }
         if ($expense->expense_date && $issued < $expense->expense_date->toDateString()) {

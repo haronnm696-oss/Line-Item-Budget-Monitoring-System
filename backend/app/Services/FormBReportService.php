@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Project;
 use App\Support\LineItemComputation;
+use App\Support\ManilaClock;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
@@ -91,7 +92,7 @@ class FormBReportService
             ];
         }
 
-        $year = $project->start_date?->year ?? now()->year;
+        $year = $project->start_date?->year ?? ManilaClock::now()->year;
 
         return [
             // For the print title "Form B - <code>" (the saved PDF's file name).

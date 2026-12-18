@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\AuditEntryPresenter;
+use App\Support\ManilaClock;
 use App\Support\Percent;
 use App\Models\ApprovalRequest;
 use App\Models\AuditTrail;
@@ -40,7 +41,7 @@ class ProgramDashboardService
      */
     public function overview(?string $funder = null): array
     {
-        $today = now()->startOfDay();
+        $today = ManilaClock::today();
         $projects = $this->projects($funder);
         $rows = $projects
             ->map(fn (Project $project) => $this->projectRow($project, $today))
@@ -195,7 +196,7 @@ class ProgramDashboardService
      */
     public function projectList(array $filters = []): array
     {
-        $today = now()->startOfDay();
+        $today = ManilaClock::today();
         $funder = $filters['funder'] ?? null;
         $all = $this->projects($funder)
             ->map(fn (Project $project) => $this->projectRow($project, $today))
@@ -372,7 +373,7 @@ class ProgramDashboardService
      */
     public function projectDetail(Project $project): array
     {
-        $today = now()->startOfDay();
+        $today = ManilaClock::today();
         $project = $this->projectQuery()->whereKey($project->getKey())->firstOrFail();
         $row = $this->projectRow($project, $today);
 
@@ -415,7 +416,7 @@ class ProgramDashboardService
      */
     public function approvalList(array $filters = []): array
     {
-        $today = now()->startOfDay();
+        $today = ManilaClock::today();
 
         $query = ApprovalRequest::query()
             ->with(['project.fundingAgency', 'requestedBy.primaryRole', 'requestedBy.projectUsers.role', 'reviewedBy', 'tranche', 'liquidation'])
@@ -962,12 +963,12 @@ class ProgramDashboardService
     }
 
     /** Planned release dates are Philippine calendar dates. */
-    public const TIMEZONE = 'Asia/Manila';
+    public const TIMEZONE = ManilaClock::TIMEZONE;
 
-    /** Today's date in the Philippines (Y-m-d). */
+    /** Today's date in the Philippines (Y-m-d): ManilaClock::todayString(). */
     public static function philippineToday(): string
     {
-        return Carbon::now(self::TIMEZONE)->toDateString();
+        return ManilaClock::todayString();
     }
 
     /**
@@ -1360,7 +1361,7 @@ class ProgramDashboardService
             }
             $approval->tranche->update([
                 'status' => 'released',
-                'released_at' => $approval->tranche->released_at ?? now()->toDateString(),
+                'released_at' => $approval->tranche->released_at ?? ManilaClock::todayString(),
             ]);
         }
     }

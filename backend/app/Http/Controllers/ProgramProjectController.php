@@ -8,6 +8,7 @@ use App\Services\ProgramDashboardService;
 use App\Services\ProgramUserService;
 use App\Services\ProjectSetupService;
 use App\Support\Csv;
+use App\Support\ManilaClock;
 use Illuminate\Http\Request;
 
 class ProgramProjectController extends Controller
@@ -34,7 +35,7 @@ class ProgramProjectController extends Controller
     {
         $list = $this->dashboard->projectList($this->filters($request));
         $label = $list['summary']['funder_name'] ?? 'All funders';
-        $filename = 'program-projects-' . now()->format('Ymd') . '.csv';
+        $filename = 'program-projects-' . ManilaClock::now()->format('Ymd') . '.csv';
 
         return response(Csv::render($this->exportRows($list, $label)), 200, Csv::headers($filename));
     }
@@ -68,7 +69,7 @@ class ProgramProjectController extends Controller
 
         $rows = [
             ['Program projects'],
-            ['Generated ' . now()->format('Y-m-d H:i') . ' · ' . $filterLabel],
+            ['Generated ' . ManilaClock::stamp() . ' · ' . $filterLabel],
             [],
             [
                 'Project', 'Code', 'Funder reference', 'Funder', 'Project leader',
