@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { breadcrumbItems, funderName, projectBadge, projectMetaLine, releaseCards } from '../lib/projectHeader.js';
-import { switcherEyebrow, switcherName, switcherTooltip } from '../lib/workspaces.js';
+import { switcherCode, switcherLabel } from '../lib/workspaces.js';
 
 // No JSX renderer is set up for node:test, so the pages are checked through their sources.
 const SRC = fileURLToPath(new URL('..', import.meta.url));
@@ -64,14 +64,13 @@ test('breadcrumb: Projects › <code> › <page>; the last item is the current p
   assert.equal(program[1].current, true);
 });
 
-test('switcher text: "Project · you are <Role>" and "<CODE> · <Title>"', () => {
+test('switcher button: the code only; its label names the title and role', () => {
   const ws = { code: 'RP-1', title: 'A long project title', role_label: 'Research Assistant' };
-  assert.equal(switcherEyebrow(ws), 'Project · you are Research Assistant');
-  assert.equal(switcherName(ws), 'RP-1 · A long project title');
-  assert.equal(switcherTooltip(ws), 'RP-1 · A long project title (you are Research Assistant)');
+  assert.equal(switcherCode(ws), 'RP-1');
+  assert.equal(switcherLabel(ws), 'Switch project, current: A long project title as Research Assistant');
   // No project chosen yet: the account role.
-  assert.equal(switcherEyebrow(null, 'Researcher'), 'Project · you are Researcher');
-  assert.equal(switcherName(null), 'Choose a project');
+  assert.equal(switcherCode(null), 'Choose a project');
+  assert.equal(switcherLabel(null, 'Researcher'), 'Choose a project, working as Researcher');
 });
 
 // ------------------------------------------------------------ pages

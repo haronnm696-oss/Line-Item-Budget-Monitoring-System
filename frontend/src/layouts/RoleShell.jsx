@@ -416,8 +416,9 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
             </>
           )}
 
-          {/* A role with projects: the project switcher where the greeting was ("Project · you are <Role>",
-              "<CODE> · <Title>"); the greeting moves above the project header on the Overview.
+          {/* A role with projects: the project switcher where the greeting was (a code-only button with
+              several projects, nothing with one: the H1 names the project); the greeting moves above
+              the project header on the Overview.
               The Program Leader (no workspaces) keeps the greeting, shown whole or not at all. */}
           {hasWorkspaces ? (
             <WorkspaceSwitcher />
