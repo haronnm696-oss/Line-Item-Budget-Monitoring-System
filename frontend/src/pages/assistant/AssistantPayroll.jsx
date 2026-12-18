@@ -166,7 +166,7 @@ export default function AssistantPayroll() {
 
   return (
     <div className="ld-page">
-      <ProjectHeader project={picker.project} page="Payroll" releases={funds.releases} />
+      <ProjectHeader project={picker.project} page="Payroll" funds={funds} />
       <div className="pl-head">
         <div>
           <h2 className="page-h2">Payroll</h2>
@@ -343,7 +343,7 @@ export default function AssistantPayroll() {
                       </table>
                     </div>
                     {legacy && (
-                      <p className="ld-muted">Recorded before deductions and allowances were removed; a verified payroll stays as recorded.</p>
+                      <p className="ld-muted">Recorded before deductions and allowances were removed; it stays as recorded.</p>
                     )}
                     {editable && (
                       <p className="ld-hint">The honorarium comes from the Special Order. If it is wrong, ask the Program Leader to correct the personnel record, then recompute.</p>

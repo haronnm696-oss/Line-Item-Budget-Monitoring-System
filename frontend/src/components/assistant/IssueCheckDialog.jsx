@@ -53,7 +53,7 @@ export default function IssueCheckDialog({ record, onClose, onDone }) {
         check_no: form.check_no.trim(), date_issued: form.date_issued,
       });
       const count = Array.isArray(data?.expenses) ? data.expenses.length : 0;
-      onDone(`${record.reference}: check ${form.check_no.trim()} recorded. ${count === 1 ? 'One verified expense was' : `${count} verified expenses were`} created; it is now paid.`);
+      onDone(`${record.reference}: check ${form.check_no.trim()} recorded. ${count === 1 ? 'One paid expense was' : `${count} paid expenses were`} created; it is now paid.`);
     } catch (failure) {
       const fields = fieldErrors(failure);
       problems.fail(fields, fields.amount || fields.period || errorText(failure, 'Could not save. Please try again.'));

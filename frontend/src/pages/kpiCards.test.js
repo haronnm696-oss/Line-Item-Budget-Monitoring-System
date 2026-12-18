@@ -1,32 +1,140 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { budgetSplitText, remainingPct } from '../lib/projectKpis.js';
+import { budgetSplit, projectKpiCards, remainingPercent } from '../lib/projectKpiRow.js';
+import { RELEASES_TIP } from '../lib/projectHeader.js';
 
-// One KPI card look everywhere: the Program Leader Overview's card, now the
-// shared components/program/KpiCard.jsx. No JSX renderer is set up for
-// node:test, so pages are checked as source.
+// One KPI card look everywhere: the shared components/program/KpiCard.jsx,
+// and on every project page one KPI row (components/ProjectKpiRow.jsx)
+// under the project header. No JSX renderer is set up for node:test, so
+// pages are checked as source.
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 const source = (path) => readFileSync(join(SRC, path), 'utf8');
 
-const OVERVIEWS = [
-  'pages/dashboards/ProgramLeaderDashboard.jsx',
+/** Every project page of the Project Leader, Research Assistant, Finance/Admin and Researcher, and the Program Leader's project page. */
+const PROJECT_PAGES = [
+  // Project Leader
   'pages/dashboards/ProjectLeaderDashboard.jsx',
-  'pages/dashboards/ResearcherDashboard.jsx',
+  'pages/leader/LineItemBudget.jsx',
+  'pages/leader/Transactions.jsx',
+  'pages/leader/Disbursements.jsx',
+  'pages/leader/MyRequests.jsx',
+  'pages/Reports.jsx',
+  // Research Assistant
   'pages/dashboards/ResearchAssistantDashboard.jsx',
+  'pages/assistant/PurchaseRequests.jsx',
+  'pages/assistant/AssistantPayroll.jsx',
+  'pages/assistant/Documents.jsx',
+  'pages/assistant/Tracking.jsx',
+  'pages/assistant/BalancingQuery.jsx',
+  'pages/assistant/AssistantExpenses.jsx',
+  // Finance/Admin
   'pages/dashboards/FinanceDashboard.jsx',
+  'pages/finance/FinancePayroll.jsx',
+  'pages/finance/FinancePurchaseRequests.jsx',
+  // Researcher
+  'pages/dashboards/ResearcherDashboard.jsx',
+  'pages/researcher/ResearcherBudget.jsx',
+  // Program Leader
   'pages/program/ProgramProjectDetail.jsx',
 ];
 
-test('every Overview and the project page use the shared KpiCard, never inline card markup', () => {
-  for (const page of OVERVIEWS) {
-    const text = source(page);
-    assert.match(text, /import KpiCard, \{ KPI_ICONS[^}]*\} from '\.\.\/\.\.\/components\/program\/KpiCard';/, page);
-    assert.match(text, /<KpiCard\b/, page);
-    assert.doesNotMatch(text, /className="[^"]*\bpl-kpi(?=[\s"])|pl-kpi-(value|label|head|sub|hero)|pd-kpi-value/, page);
+const kpis = {
+  total_budget: 3178376, funder_share: 2500000, counterpart: 678376,
+  total_spent: 317837.6, remaining: 2860538.4, utilization_pct: 10,
+  in_routing: 2, in_routing_amount: 45000, funder: 'DOST', implementing_agency: 'MSU',
+};
+const releases = { released: 1000000, spent_pending: 400000, left: 600000 };
+
+test('every project page uses the one ProjectKpiRow, through ProjectHeader; none builds its own KPI row', () => {
+  for (const path of PROJECT_PAGES) {
+    const page = source(path);
+    assert.match(page, /<ProjectHeader\s/, path);
+    // No page-made KPI grid, no old releases card or summary bar.
+    assert.doesNotMatch(page, /className="pl-kpi-grid|<ReleasesKpi|summary=\{false\}|ph-summary/, path);
   }
+  // The header always renders the row (no switch turns it off) and is its only user.
+  const header = source('components/ProjectHeader.jsx');
+  assert.match(header, /import ProjectKpiRow from '\.\/ProjectKpiRow';/);
+  assert.match(header, /\n {6}<ProjectKpiRow kpis=\{shown\.kpis\} releases=\{shown\.releases\} links=\{kpiLinks\} extra=\{kpiExtra\} \/>\n/);
+  assert.doesNotMatch(header, /summary=|summary &&|ReleasesSummary|releaseCards/);
+  for (const path of PROJECT_PAGES) assert.doesNotMatch(source(path), /import ProjectKpiRow|<ProjectKpiRow/, path);
+  // The old pieces are gone.
+  assert.equal(existsSync(join(SRC, 'components/ReleasesKpi.jsx')), false);
+  assert.equal(existsSync(join(SRC, 'lib/projectKpis.js')), false);
+});
+
+test('KPI row: Total budget (maroon), Total spent, Remaining balance, Available from releases, In routing', () => {
+  const cards = projectKpiCards(kpis, releases);
+  assert.deepEqual(cards.map((card) => card.label), ['Total budget', 'Total spent', 'Remaining balance', 'Available from releases', 'In routing']);
+  assert.deepEqual(cards.map((card) => Boolean(card.featured)), [true, false, false, false, false]);
+  const [budget, spent, remaining, release, routing] = cards;
+  assert.equal(budget.amount, 3178376);
+  assert.equal(budget.sub, 'DOST ₱2,500,000.00 + MSU counterpart ₱678,376.00');
+  assert.equal(budget.bar, 10);
+  assert.equal(spent.sub, '10.0% of budget');
+  assert.equal(spent.bar, 10);
+  assert.equal(remaining.sub, '90.0% still available');
+  assert.equal(remaining.bar, undefined);
+  assert.equal(release.text, '₱600,000.00');
+  assert.equal(release.sub, 'Released by DOST: ₱1,000,000.00');
+  assert.equal(release.tip, 'releases');
+  assert.equal(routing.count, 2);
+  assert.equal(routing.sub, '₱45,000.00 moving through the offices');
+  assert.equal(projectKpiCards({ ...kpis, in_routing: 0 }, releases)[4].sub, 'Nothing moving through the offices');
+});
+
+test('KPI row while loading: "—" for every figure, no lines and no bars', () => {
+  const cards = projectKpiCards(null, null);
+  assert.deepEqual(cards.map((card) => [card.amount ?? card.count ?? card.text ?? null, card.sub ?? null, card.bar ?? null]), [
+    [null, null, null], [null, null, null], [null, null, null], ['—', null, null], [null, null, null],
+  ]);
+  const row = source('components/ProjectKpiRow.jsx');
+  assert.match(row, /: '—'\);/);
+});
+
+test('the Total budget line and the remaining percent use the server\'s numbers and names', () => {
+  assert.equal(budgetSplit({ funder_share: 5, counterpart: 0 }), 'Funder ₱5.00 + Implementing agency counterpart ₱0.00');
+  assert.equal(remainingPercent({ total_budget: 200, remaining: 50 }), 25);
+  assert.equal(remainingPercent({ total_budget: 0, remaining: 0 }), 0);
+});
+
+test('ProjectKpiRow: the shared KpiCard, exact values, tips on Total spent and the releases card', () => {
+  const row = source('components/ProjectKpiRow.jsx');
+  assert.match(row, /import KpiCard, \{ KPI_ICONS \} from '\.\/program\/KpiCard';/);
+  assert.doesNotMatch(row, /AnimatedNumber/);
+  assert.match(row, /const TIPS = \{ spent: SPENT_RULE, releases: RELEASES_TIP \};/);
+  assert.equal(RELEASES_TIP, 'Based on the funds the funder has released so far, not the whole budget.');
+  // A Tip is a button, which cannot sit inside a link: a linked card with a tip is split.
+  assert.match(row, /split=\{Boolean\(to && card\.tip\)\}/);
+  // The Overview's own cards: a second row, same card style.
+  assert.match(row, /\{extra && <div className="pl-kpi-grid project-kpi-extra">\{extra\}<\/div>\}/);
+});
+
+test('the Overviews\' own cards are the second row: RA Tracking, Drafts, Missing receipts; Finance Spent this month, Missing receipts', () => {
+  const ra = source('pages/dashboards/ResearchAssistantDashboard.jsx');
+  const raExtra = ra.slice(ra.indexOf('kpiExtra='), ra.indexOf('</ProjectHeader>'));
+  assert.match(raExtra, /<TrackingKpi value=\{data\.kpis\.waiting\}[\s\S]*label="Drafts not yet routed"[\s\S]*label="Missing receipts"/);
+  // Only Total budget is the maroon card.
+  assert.doesNotMatch(ra, /\bfeatured\b/);
+
+  const fin = source('pages/dashboards/FinanceDashboard.jsx');
+  const finExtra = fin.slice(fin.indexOf('kpiExtra='), fin.indexOf('<div className="pl-head">'));
+  assert.match(finExtra, /label=\{`Spent in \$\{kpis\.month_label \?\? 'this month'\}`\}[\s\S]*label="Missing receipts"/);
+  assert.doesNotMatch(fin, /\bhero\b|featured/);
+  assert.match(finExtra, /'No paid expenses yet'/);
+
+  // Researcher: Recorded transactions; Program Leader's project page: Time elapsed.
+  assert.match(source('pages/dashboards/ResearcherDashboard.jsx'), /kpiExtra=\{data && \(\s*<KpiCard\s*icon=\{KPI_ICONS\.verified\}\s*label="Recorded transactions"/);
+  assert.match(source('pages/program/ProgramProjectDetail.jsx'), /kpiExtra=\{\(\s*<KpiCard\s*icon=\{KPI_ICONS\.time\}\s*label="Time elapsed"/);
+});
+
+test('the Overviews\' KPI cards open their pages (links keep the project)', () => {
+  assert.match(source('pages/dashboards/ProjectLeaderDashboard.jsx'), /kpiLinks=\{links\}/);
+  assert.match(source('pages/dashboards/ResearcherDashboard.jsx'), /kpiLinks=\{links\}/);
+  assert.match(source('pages/dashboards/FinanceDashboard.jsx'), /kpiLinks=\{\{\s*spent: `\/transactions\$\{q\}`,\s*routing: pageUrl\('\/disbursements', \{ tab: 'routing' \}, picker\.projectId\),\s*\}\}/);
 });
 
 test('KpiCard keeps the Overview card classes (maroon featured card, gold bar on it)', () => {
@@ -36,8 +144,9 @@ test('KpiCard keeps the Overview card classes (maroon featured card, gold bar on
   assert.match(card, /<span className="pl-kpi-ic">\{icon\}<\/span>/);
 });
 
-test('Program Leader Overview: all four cards are links that keep the selected funder', () => {
+test('Program Leader Overview (all projects, not a project page): all four cards are links that keep the selected funder', () => {
   const page = source('pages/dashboards/ProgramLeaderDashboard.jsx');
+  assert.match(page, /import KpiCard, \{ KPI_ICONS[^}]*\} from '\.\.\/\.\.\/components\/program\/KpiCard';/);
   assert.match(page, /const links = programOverviewLinks\(funder\);/);
   const grid = page.slice(page.indexOf('<div className="pl-kpi-grid">'), page.indexOf('{pending > 0 && ('));
   const cards = grid.split('<KpiCard').slice(1);
@@ -45,56 +154,28 @@ test('Program Leader Overview: all four cards are links that keep the selected f
   ['budget', 'spent', 'remaining', 'approvals'].forEach((key, index) => {
     assert.ok(cards[index].includes(`icon={KPI_ICONS.${key}}`), key);
     assert.ok(cards[index].includes(`to={links.${key}}`), key);
-    // A Tip is a button, which cannot sit inside a link: that card is split.
     assert.equal(/^\s*split$/m.test(cards[index]), cards[index].includes('<Tip>'), key);
   });
 });
 
-test('Project Leader Overview: all four cards are links that keep the current project', () => {
-  const page = source('pages/dashboards/ProjectLeaderDashboard.jsx');
-  assert.match(page, /const links = leaderOverviewLinks\(picker\.projectId\);/);
-  assert.match(page, /links=\{links\}/);
-  const grid = page.slice(page.indexOf('<div className="pl-kpi-grid kpi-grid-5">'), page.indexOf('function AlertRow'));
-  const cards = grid.split('<KpiCard').slice(1);
-  assert.equal(cards.length, 4);
-  // The funder's releases sit right after Remaining (the header shows no summary bar here).
-  assert.match(cards[2], /<ReleasesKpi releases=\{releases\} funder=\{funder\} \/>/);
-  // The fourth card is "In routing" (nothing waits for the leader's review any more).
-  [['budget', 'budget'], ['spent', 'spent'], ['remaining', 'remaining'], ['time', 'routing']].forEach(([icon, link], index) => {
-    assert.ok(cards[index].includes(`icon={KPI_ICONS.${icon}}`), icon);
-    assert.ok(cards[index].includes(`to={links.${link}}`), link);
-    assert.equal(/^\s*split$/m.test(cards[index]), cards[index].includes('<Tip>'), link);
-  });
-});
-
-test('Researcher Overview: all four cards are links that keep the current project', () => {
-  const page = source('pages/dashboards/ResearcherDashboard.jsx');
-  assert.match(page, /const links = researcherOverviewLinks\(picker\.projectId\);/);
-  const grid = page.slice(page.indexOf('<div className="pl-kpi-grid kpi-grid-5">'), page.indexOf('<div className="pl-row pl-row-trend">'));
-  const cards = grid.split('<KpiCard').slice(1);
-  assert.equal(cards.length, 4);
-  assert.match(cards[2], /<ReleasesKpi releases=\{funds\.releases\} funder=\{data\.project\?\.funder\} \/>/);
-  ['budget', 'spent', 'remaining', 'verified'].forEach((key, index) => {
-    assert.ok(cards[index].includes(`icon={KPI_ICONS.${key}}`), key);
-    assert.ok(cards[index].includes(`to={links.${key}}`), key);
-    assert.equal(/^\s*split$/m.test(cards[index]), cards[index].includes('<Tip>'), key);
-  });
-});
-
-test('the releases KPI card: "Available from releases" with the tip, "Released by <funder>" under it', () => {
-  const card = source('components/ReleasesKpi.jsx');
-  assert.match(card, /icon=\{KPI_ICONS\.released\}/);
-  assert.match(card, /label=\{<Tip text=\{RELEASES_TIP\}>\{kpi\.label\}<\/Tip>\}/);
-  // A Tip is a button: the card is not a link.
-  assert.doesNotMatch(card, /\bto=/);
-  // Every Overview and the Program Leader's project page show it; RA and Finance too.
-  for (const page of OVERVIEWS.filter((path) => !path.includes('ProgramLeaderDashboard'))) {
-    assert.match(source(page), /<ReleasesKpi releases=\{funds\.releases\}|<ReleasesKpi releases=\{releases\}/, page);
-  }
-  // Five cards in a row on a wide screen, then 3, 2, 1.
+test('layout: 5 cards at ≥1280px, 3 + 2 narrower, 2 columns at ≤768px, 1 at ≤480px; same height, labels left', () => {
   const css = source('styles/global.css');
-  assert.match(css, /\.pl-kpi-grid\.kpi-grid-5,\.ld-page \.pl-kpi-grid\.kpi-grid-5\{grid-template-columns:repeat\(5,minmax\(0,1fr\)\);gap:14px\}/);
-  assert.match(css, /\.ld-page \.pl-kpi-grid\.ra-kpi-grid\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)\}/);
+  const block = css.slice(css.indexOf('.project-kpis{'), css.indexOf('@media (max-width: 480px){\n  .project-header .project-kpis'));
+  assert.match(block, /\.project-header \.project-kpis > \.pl-kpi-grid\{grid-template-columns:repeat\(5,minmax\(0,1fr\)\);gap:14px;align-items:stretch\}/);
+  assert.match(block, /\.project-header \.project-kpis \.pl-kpi\{height:100%;[^}]*text-align:left\}/);
+  assert.match(block, /\.project-header \.project-kpis \.pl-kpi-label\{text-align:left\}/);
+  assert.match(css, /@media \(max-width: 1279px\)\{\s*\.project-header \.project-kpis > \.pl-kpi-grid\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
+  assert.match(css, /@media \(max-width: 768px\)\{\s*\.project-header \.project-kpis > \.pl-kpi-grid\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)\}/);
+  assert.match(css, /@media \(max-width: 480px\)\{\s*\.project-header \.project-kpis > \.pl-kpi-grid\{grid-template-columns:1fr\}/);
+  // The thin summary bar and its short phone labels are gone, with the old page grids.
+  assert.doesNotMatch(css, /\.ph-summary|\.ph-label-(short|full)|kpi-grid-5|ra-kpi-grid|fin-kpi-grid/);
+});
+
+test('a Tip label follows its text alignment: "Available from releases" stays left-aligned when it wraps', () => {
+  const css = source('styles/global.css');
+  // A <button> centers its text by default; the Tip button takes the card's alignment.
+  assert.match(css, /\.tip-btn\{[^}]*text-align:inherit;/);
+  assert.doesNotMatch(css, /\.pl-kpi-label\{[^}]*text-align:center/);
 });
 
 test('linked KPI cards show a focus outline', () => {
@@ -103,53 +184,6 @@ test('linked KPI cards show a focus outline', () => {
   assert.match(css, /\.program-shell \.ra-kpi-link:focus-visible\{outline:2px solid var\(--pg-brand\);outline-offset:2px\}/);
 });
 
-test('project page: Total budget is the featured card; labels and subtexts as on the Overview', () => {
-  const page = source('pages/program/ProgramProjectDetail.jsx');
-  const grid = page.slice(page.indexOf('<div className="pl-kpi-grid kpi-grid-5">'), page.indexOf('<ProjectDocumentsSection'));
-  const cards = grid.split('<KpiCard').slice(1);
-  assert.equal(cards.length, 4);
-  const [budget, spent, remaining, time] = cards;
-  assert.match(remaining, /<ReleasesKpi releases=\{funds\.releases\} funder=\{project\.funder\} \/>/);
-
-  assert.match(budget, /^\s*featured\b/);
-  assert.match(budget, /icon=\{KPI_ICONS\.budget\}\s*label="Total budget"\s*value=\{peso\(project\.budget\)\}/);
-  assert.match(budget, /sub=\{budgetSplitText\(setup, project\)\}/);
-  assert.match(budget, /bar=\{project\.spent_pct\}/);
-
-  assert.doesNotMatch(spent, /featured/);
-  assert.match(spent, /icon=\{KPI_ICONS\.spent\}\s*label=\{<Tip>Spent<\/Tip>\}\s*value=\{peso\(project\.spent\)\}/);
-  assert.match(spent, /sub=\{`\$\{formatPct\(project\.spent_pct\)\} of the budget`\}\s*bar=\{project\.spent_pct\}/);
-
-  assert.match(remaining, /icon=\{KPI_ICONS\.remaining\}\s*label="Remaining balance"\s*value=\{peso\(project\.remaining\)\}/);
-  assert.match(remaining, /sub=\{`\$\{formatPct\(remainingPct\(project\)\)\} still available`\}/);
-  assert.doesNotMatch(remaining, /bar=/);
-
-  assert.match(time, /icon=\{KPI_ICONS\.time\}\s*label="Time elapsed"\s*value=\{formatPct\(project\.time_pct\)\}/);
-  assert.match(time, /sub=\{`\$\{project\.elapsed_days\} of \$\{project\.total_days\} days`\}\s*bar=\{project\.time_pct\}/);
-});
-
-test('the Total budget line: funder short name + MSU counterpart, counterpart hidden at 0', () => {
-  const setup = { labels: { funder: 'DOST', implementing_agency: 'MSU' }, funding_totals: { funder: 2500000, implementing_agency: 678376, total: 3178376 } };
-  assert.equal(budgetSplitText(setup, { funder: 'DOST' }), 'DOST ₱2,500,000.00 + MSU counterpart ₱678,376.00');
-  const noCounterpart = { ...setup, funding_totals: { funder: 1000, implementing_agency: 0, total: 1000 } };
-  assert.equal(budgetSplitText(noCounterpart, {}), 'DOST ₱1,000.00');
-  // No setup / totals: no line.
-  assert.equal(budgetSplitText(null, { funder: 'DOST' }), null);
-  // No label: the project's funder short name.
-  assert.equal(budgetSplitText({ funding_totals: { funder: 5, implementing_agency: 0 } }, { funder: 'PCAARRD' }), 'PCAARRD ₱5.00');
-});
-
-test('the Total budget split is joined with "+" on every Overview', () => {
-  for (const page of ['ProjectLeaderDashboard', 'ResearcherDashboard']) {
-    assert.match(source(`pages/dashboards/${page}.jsx`), /kpis\.funder_share\)\} \+ \$\{[^}]*\} counterpart \$\{peso\(/, page);
-  }
-});
-
 test('Researcher Overview: a transaction without a reference shows a dash', () => {
   assert.match(source('pages/dashboards/ResearcherDashboard.jsx'), /\{row\.reference_no \|\| '—'\}/);
-});
-
-test('remaining percent of the budget (display only)', () => {
-  assert.equal(remainingPct({ budget: 200, remaining: 50 }), 25);
-  assert.equal(remainingPct({ budget: 0, remaining: 0 }), 0);
 });

@@ -50,7 +50,7 @@ const REPORT_TYPES = [
     key: 'payroll-register',
     icon: '▥',
     title: 'Payroll register',
-    desc: 'Verified payroll per person',
+    desc: 'Recorded payroll per person',
   },
   {
     key: 'monthly-summary',
@@ -329,10 +329,10 @@ export default function Reports({ programMode = false, initialCode = '' }) {
       return {
         title: 'Expense Ledger',
         filename: 'expense-ledger.csv',
-        headers: ['Date', 'Reference', 'Description', 'Category', 'Amount', 'Status', 'Recorded By', 'Verified By'],
+        headers: ['Date', 'Reference', 'Description', 'Category', 'Amount', 'Status', 'Recorded By', 'Check Recorded By'],
         rows: buildLedgerRows().map((r) => ({
           Date: r.date, Reference: r.ref, Description: r.description, Category: r.category,
-          Amount: r.amount, Status: r.status, 'Recorded By': r.recordedBy, 'Verified By': r.verifiedBy,
+          Amount: r.amount, Status: r.status, 'Recorded By': r.recordedBy, 'Check Recorded By': r.verifiedBy,
         })),
       };
     }
@@ -420,13 +420,13 @@ export default function Reports({ programMode = false, initialCode = '' }) {
       body = reportTableHtml({
         columns: [
           { label: 'Date' }, { label: 'Reference No.' }, { label: 'Particulars' }, { label: 'Line Item' },
-          { label: 'Recorded By' }, { label: 'Verified By' }, { label: 'Amount', amount: true },
+          { label: 'Recorded By' }, { label: 'Check Recorded By' }, { label: 'Amount', amount: true },
         ],
         rows: [
           ...rows.map((r) => ({ cells: [r.date, r.ref || '—', r.desc, r.category, r.recorded_by || '—', r.verified_by || '—', r.amount] })),
           ...(rows.length ? [{ kind: 'total', cells: [{ span: 6, text: 'TOTAL' }, null, null, null, null, null, total] }] : []),
         ],
-        empty: 'No verified expenses or payroll for these filters.',
+        empty: 'No paid expenses or recorded payroll for these filters.',
       }, escapeHtml) + reportNoteHtml(ledgerPendingNote(pending), escapeHtml);
     } else {
       const rows = buildMonthlySummaryRows();
@@ -440,7 +440,7 @@ export default function Reports({ programMode = false, initialCode = '' }) {
           ...rows.map((r) => ({ cells: [r.month, r.ps, r.mooe, r.total] })),
           ...(rows.length ? [{ kind: 'total', cells: ['TOTAL', sum('ps'), sum('mooe'), sum('total')] }] : []),
         ],
-        empty: 'No verified expenses or payroll in this month.',
+        empty: 'No paid expenses or recorded payroll in this month.',
       }, escapeHtml);
     }
 
@@ -589,8 +589,8 @@ export default function Reports({ programMode = false, initialCode = '' }) {
     )
     : registerStatus === 'loading' ? <p className="rp-note">Loading payroll…</p>
       : register && register.months.length === 0
-        ? <p className="rp-note">No verified payroll for this period.</p>
-        : register ? <p className="rp-note">{register.months.length} verified {register.months.length === 1 ? 'pay period' : 'pay periods'}</p>
+        ? <p className="rp-note">No recorded payroll for this period.</p>
+        : register ? <p className="rp-note">{register.months.length} recorded {register.months.length === 1 ? 'pay period' : 'pay periods'}</p>
           : null;
 
   // Quarterly financial report of the selected project, above the other reports

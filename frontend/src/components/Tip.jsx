@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CLOSED, createTip, placeTip } from '../lib/tipController';
 
 /** What "Spent" means on every screen (ProjectFinancialService). */
-export const SPENT_RULE = 'Spent = verified expenses and verified payroll';
+export const SPENT_RULE = 'Spent = paid expenses and recorded payroll';
 
 /**
  * A short explanation on a word ("Spent", "Available"). The word is a real

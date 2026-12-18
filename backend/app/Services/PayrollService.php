@@ -45,7 +45,7 @@ class PayrollService
         'submitted' => 'Submitted',
         'endorsed' => 'Approved by Project Leader',
         'returned' => 'Returned',
-        'verified' => 'Verified',
+        'verified' => 'Recorded',
         // Document routing (DisbursementRoutingService).
         'routing' => 'In routing',
         'paid' => 'Paid (check issued)',

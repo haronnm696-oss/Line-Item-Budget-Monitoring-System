@@ -35,7 +35,8 @@ class ProjectLeaderService
         private DashboardService $dashboard,
         private ProgramDashboardService $program,
         private DisbursementRoutingService $routing,
-        private DisbursementListService $disbursements
+        private DisbursementListService $disbursements,
+        private ProjectKpiService $kpis
     ) {
     }
 
@@ -80,7 +81,6 @@ class ProjectLeaderService
     {
         $project->loadMissing(['fundingAgency', 'libCategories', 'tranches']);
         $metrics = $this->financials->financials($project);
-        $routing = $this->routing->inRouting($project);
         $tranches = $this->dashboard->trancheRows($project);
         $compliance = $this->financials->compliance($project);
         $requests = $this->budgetRequests($project);
@@ -98,18 +98,8 @@ class ProjectLeaderService
                 'start_date' => $project->start_date?->toDateString(),
                 'end_date' => $project->end_date?->toDateString(),
             ],
-            'kpis' => [
-                'total_budget' => $metrics['budget'],
-                // Sums of the line items (no separately typed figure).
-                'funder_share' => $this->financials->fundingTotals($project)['funder'],
-                'counterpart' => $this->financials->fundingTotals($project)['implementing_agency'],
-                'total_spent' => $metrics['spent'],
-                'remaining' => $metrics['remaining'],
-                'utilization_pct' => $metrics['utilization_pct'],
-                // Purchase requests and payroll moving through the offices.
-                'in_routing' => count($routing),
-                'in_routing_amount' => round((float) collect($routing)->sum('amount'), 2),
-            ],
+            // The same KPI row as every project page (ProjectKpiService, also in GET /balancing).
+            'kpis' => $this->kpis->kpis($project),
             // The newest rows of the List of disbursements (same rows and order).
             'disbursements' => $this->recentDisbursements($project, $user),
             'alerts' => [

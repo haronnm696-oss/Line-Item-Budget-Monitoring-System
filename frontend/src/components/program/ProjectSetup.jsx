@@ -792,7 +792,7 @@ export function LineItemDialog({ projectId, item = null, copyOf = null, setup, o
         <div className="li-footer">
           <div className="li-summary" role="status">
             {amountLocked ? (
-              <p className="li-summary-line">This project has verified expenses: change amounts through a realignment request.</p>
+              <p className="li-summary-line">This project has paid expenses: change amounts through a realignment request.</p>
             ) : (
               <>
                 <p className="li-summary-line">

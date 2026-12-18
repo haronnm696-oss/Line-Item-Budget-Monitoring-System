@@ -41,7 +41,7 @@ function FundRelease({ details }) {
         <div><dt>Release status</dt><dd>{tranche ? TRANCHE_STATUS[tranche.status] ?? tranche.status : '—'}</dd></div>
         <div><dt>Already released</dt><dd>{peso(released.total)}{released.tranches.length ? ` · ${released.tranches.length} release${released.tranches.length === 1 ? '' : 's'}` : ''}</dd></div>
         <div><dt>Project budget</dt><dd>{peso(budget.budget)}</dd></div>
-        <div><dt>Spent (verified)</dt><dd>{peso(budget.spent)}</dd></div>
+        <div><dt>Spent</dt><dd>{peso(budget.spent)}</dd></div>
         <div><dt>Remaining budget</dt><dd><b>{peso(budget.remaining)}</b></dd></div>
       </dl>
       {released.tranches.length > 0 && (
@@ -124,11 +124,11 @@ function Liquidation({ details }) {
         </p>
       )}
       {expenses.length === 0 ? (
-        <p className="ld-muted">{period ? 'No verified expenses or payroll in this period.' : 'Spending is shown once the funds for this release are released.'}</p>
+        <p className="ld-muted">{period ? 'No paid expenses or recorded payroll in this period.' : 'Spending is shown once the funds for this release are released.'}</p>
       ) : (
         <div className="ra-table-wrap">
           <table className="program-table ld-table">
-            <caption className="pa-sr-only">Verified expenses and payroll charged against the release</caption>
+            <caption className="pa-sr-only">Paid expenses and recorded payroll charged against the release</caption>
             <thead>
               <tr>
                 <th scope="col">Date</th>

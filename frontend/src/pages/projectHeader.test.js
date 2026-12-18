@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { RELEASES_TIP, breadcrumbItems, funderName, projectBadge, projectMetaLine, releaseCards, releaseKpi } from '../lib/projectHeader.js';
+import { RELEASES_TIP, breadcrumbItems, funderName, projectBadge, projectMetaLine, releaseKpi } from '../lib/projectHeader.js';
 import { switcherCode, switcherLabel } from '../lib/workspaces.js';
 
 // No JSX renderer is set up for node:test, so the pages are checked through their sources.
@@ -46,20 +46,9 @@ test('status badge: text plus icon; Archived wins over the lifecycle status', ()
   assert.equal(projectBadge({}), null);
 });
 
-test('summary bar: Released by <funder>, Used from releases (spent + pending), Available from releases; "—" while loading', () => {
-  const releases = { released: 250000, spent_pending: 1234.5, left: 248765.5 };
-  assert.deepEqual(releaseCards(releases, 'DOST').map((card) => [card.label, card.value]), [
-    ['Released by DOST', '₱250,000.00'],
-    ['Used from releases (spent + pending)', '₱1,234.50'],
-    ['Available from releases', '₱248,765.50'],
-  ]);
-  assert.equal(releaseCards(releases)[0].label, 'Released by the funder');
-  assert.deepEqual(releaseCards(null).map((card) => card.value), ['—', '—', '—']);
-  // The tip says these are not the whole budget (so they never read as the KPI cards' numbers).
+test('the releases KPI card: "Available from releases", "Released by <funder>: ₱…" under it', () => {
+  // The tip says these are not the whole budget (so they never read as the other cards' numbers).
   assert.equal(RELEASES_TIP, 'Based on the funds the funder has released so far, not the whole budget.');
-});
-
-test('the Overviews\' releases KPI card: "Available from releases", "Released by <funder>: ₱…" under it', () => {
   assert.deepEqual(releaseKpi({ released: 250000, spent_pending: 1000, left: 249000 }, 'DOST'), {
     label: 'Available from releases', value: '₱249,000.00', sub: 'Released by DOST: ₱250,000.00',
   });
@@ -118,12 +107,12 @@ test('every project page uses the one ProjectHeader: project title as the H1, th
   for (const [path, name] of PROJECT_PAGES) {
     const page = source(path);
     assert.match(page, /import ProjectHeader from '(\.\.\/)+components\/ProjectHeader';/, path);
-    assert.equal(page.match(/<ProjectHeader /g)?.length, 1, `${path}: one header`);
+    assert.equal(page.match(/<ProjectHeader\s/g)?.length, 1, `${path}: one header`);
     const pageProp = name.startsWith('{') ? `page=${name}` : `page="${name}"`;
-    assert.match(page, new RegExp(`<ProjectHeader project=\\{[^}]+\\} ${escape(pageProp)}`), path);
+    assert.match(page, new RegExp(`<ProjectHeader\\s+project=\\{[^}]+\\}\\s+${escape(pageProp)}`), path);
     assert.match(page, new RegExp(`<h2 className="page-h2">${escape(name)}</h2>`), path);
     // The header comes first; the page has no H1 of its own and no old project line.
-    assert.ok(page.indexOf('<ProjectHeader ') < page.indexOf('<h2 className="page-h2">'), `${path}: header above the H2`);
+    assert.ok(page.search(/<ProjectHeader\s/) < page.indexOf('<h2 className="page-h2">'), `${path}: header above the H2`);
     assert.doesNotMatch(page, /<h1|program-h1|ProjectLine|PageTitle|ReleasedLine/, path);
   }
 });
@@ -141,20 +130,18 @@ test('the old project line and page title are gone; only ProjectHeader renders t
   assert.doesNotMatch(source('styles/global.css'), /\.project-line/);
 });
 
-test('the header: breadcrumb nav, H1 with the title (whole on hover), status badge, meta line, one summary bar', () => {
+test('the header: breadcrumb nav, H1 with the title (whole on hover), status badge, meta line, then the KPI row', () => {
   const header = source('components/ProjectHeader.jsx');
   assert.match(header, /<nav className="ph-crumbs" aria-label="Breadcrumb">/);
   assert.match(header, /aria-current=\{item\.current \? 'page' : undefined\}/);
   assert.match(header, /<h1 className="program-h1 ph-title" title=\{project\.title\}>\{project\.title\}<\/h1>/);
   assert.match(header, /badge && <ProgramPill value=\{badge\.value\} label=\{badge\.label\} tone=\{badge\.tone\} icon=\{badge\.icon\}/);
   assert.match(header, /<p className="ph-meta">\{projectMetaLine\(project, \{ funder, leader \}\)\}<\/p>/);
-  // One thin bar (a <dl> of three numbers) with the ⓘ tip; no cards.
-  assert.match(header, /<dl className="ph-summary-list" aria-label="From the funder's releases">/);
-  assert.match(header, /<Tip icon label="About these numbers" text=\{RELEASES_TIP\} \/>/);
-  assert.match(header, /\{summary && <ReleasesSummary releases=\{shown\} funder=\{funderShown\} \/>\}/);
-  assert.doesNotMatch(header, /ph-cards|ph-card\b/);
-  // Without the bar the header loads nothing.
-  assert.match(header, /useReleases\(summary && releases === undefined \? project\?\.id \?\? null : null\)/);
+  // The KPI row last, after the title block (ProjectKpiRow); no summary bar.
+  assert.ok(header.indexOf('<ProjectKpiRow ') > header.indexOf('<div className="ph-top">'));
+  assert.doesNotMatch(header, /ph-cards|ph-card\b|ph-summary/);
+  // A page that already loads GET /balancing passes it; otherwise the header loads it (one request).
+  assert.match(header, /useReleases\(funds === undefined \? project\?\.id \?\? null : null\)/);
   // "More details" folds extra lines (Program Leader: Funder ref., MOA, Duration).
   assert.match(header, /<details className="ph-details">\s*<summary>More details<\/summary>/);
   // No new computation: the numbers are the balancing endpoint's releases.
@@ -164,8 +151,8 @@ test('the header: breadcrumb nav, H1 with the title (whole on hover), status bad
 test('the greeting is only on the Overview pages, above the project header', () => {
   for (const [path, name] of PROJECT_PAGES) {
     const page = source(path);
-    if (name === 'Overview') assert.match(page, /<ProjectHeader [^>]*\bgreeting\b/, path);
-    else assert.doesNotMatch(page, /<ProjectHeader [^>]*\bgreeting\b/, path);
+    if (name === 'Overview') assert.match(page, /<ProjectHeader\s[^>]*\bgreeting\b/, path);
+    else assert.doesNotMatch(page, /<ProjectHeader\s[^>]*\bgreeting\b/, path);
   }
   const header = source('components/ProjectHeader.jsx');
   assert.ok(header.indexOf('{greeting && <OverviewGreeting />}') < header.indexOf('<nav className="ph-crumbs"'), 'greeting above the breadcrumb');
@@ -189,22 +176,12 @@ test('Program Leader: only the project page uses the header; their other pages k
   }
 });
 
-test('Overviews and the Program Leader\'s project page: no summary bar (the releases are a KPI card), nothing twice', () => {
-  for (const path of [
-    'pages/dashboards/ProjectLeaderDashboard.jsx',
-    'pages/dashboards/ResearchAssistantDashboard.jsx',
-    'pages/dashboards/FinanceDashboard.jsx',
-    'pages/dashboards/ResearcherDashboard.jsx',
-    'pages/program/ProgramProjectDetail.jsx',
-  ]) {
-    const page = source(path);
-    assert.match(page, /<ProjectHeader[^>]*\bsummary=\{false\}/, path);
-    assert.equal(page.match(/<ReleasesKpi /g)?.length, 1, `${path}: one releases KPI card`);
+test('no summary bar anywhere: every project page shows the releases once, as a card of the KPI row', () => {
+  for (const [path, name] of PROJECT_PAGES) {
+    assert.doesNotMatch(source(path), /summary=\{false\}|ReleasesKpi|ph-summary/, `${path} (${name})`);
   }
-  // The other project pages keep the bar (the default).
-  for (const [path, name] of PROJECT_PAGES.filter(([, page]) => page !== 'Overview')) {
-    assert.doesNotMatch(source(path), /summary=\{false\}|ReleasesKpi/, `${path} (${name})`);
-  }
+  assert.doesNotMatch(source('components/ProjectHeader.jsx'), /ph-summary|ReleasesSummary|releaseCards|ph-label-(short|full)/);
+  assert.doesNotMatch(source('lib/projectHeader.js'), /releaseCards|Used from releases/);
 });
 
 test('Program Leader project page: one meta line with the Project Leader; Funder ref. and the MOA lines behind "More details"', () => {
@@ -217,16 +194,11 @@ test('Program Leader project page: one meta line with the Project Leader; Funder
   assert.equal(detail.match(/agreementLines\(/g).length, 1);
 });
 
-test('title 32px (line-height 1.2, two lines at most) with the badge beside it; 24px at 390px; a thin summary bar', () => {
+test('title 32px (line-height 1.2, two lines at most) with the badge beside it; 24px at 390px', () => {
   const css = source('styles/global.css');
   assert.match(css, /\.program-h1\.ph-title\{\s*min-width:0;margin:0;font-size:32px;line-height:1\.2;[^}]*-webkit-line-clamp:2;line-clamp:2;overflow:hidden;\s*\}/);
   assert.match(css, /\.ph-title-row\{display:flex;align-items:flex-start;gap:12px;min-width:0\}/);
-  assert.match(css, /\.ph-summary-list\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-  assert.match(css, /\.ph-summary-label\{font-size:14px;/);
-  assert.match(css, /\.ph-summary-value\{margin:0;font-size:18px;/);
-  assert.doesNotMatch(css, /\.ph-cards?\b/);
+  assert.doesNotMatch(css, /\.ph-cards?\b|\.ph-summary/);
   const mobile = css.slice(css.indexOf('/* Mobile (390px): a 24px title'));
   assert.match(mobile, /\.program-h1\.ph-title\{font-size:24px\}/);
-  // Still one box: three compact rows.
-  assert.match(mobile, /\.ph-summary-list\{grid-template-columns:1fr;gap:2px\}/);
 });

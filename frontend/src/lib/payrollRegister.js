@@ -63,7 +63,7 @@ export function registerTableHtml(register, escape, money = reportAmount) {
   const columns = registerColumns(register);
   const rows = registerRows(register);
   if (rows.length === 0) {
-    return '<p class="rt-note">No verified payroll for this period. Draft, waiting and returned batches are not included.</p>';
+    return '<p class="rt-note">No recorded payroll for this period. Draft, waiting and returned batches are not included.</p>';
   }
   const head = columns.map((c) => `<th${c.money ? ' class="r"' : ''}>${escape(c.money ? `${c.label} (₱)` : c.label)}</th>`).join('');
   const body = rows.map((row) => {
@@ -77,7 +77,7 @@ export function registerTableHtml(register, escape, money = reportAmount) {
   return `<table class="rt-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
 }
 
-export const REGISTER_NOTE = 'Verified payroll batches only. Monthly honorarium x months effective; project honoraria have no deductions and no allowances.';
+export const REGISTER_NOTE = 'Recorded payroll batches only. Monthly honorarium x months effective; project honoraria have no deductions and no allowances.';
 
 /**
  * The printed register in the official report layout (Reports page and the

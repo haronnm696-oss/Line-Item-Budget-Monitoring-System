@@ -117,7 +117,7 @@ export default function BalancingQuery() {
               </table>
             </div>
             <p className="ld-muted">
-              Spent = what the Cashier&apos;s checks paid (verified expenses and payroll). In routing = purchase requests and payroll moving through the offices: not spent yet, and a new purchase request can use only what is left after them.
+              Spent = what the Cashier&apos;s checks paid (paid expenses and recorded payroll). In routing = purchase requests and payroll moving through the offices: not spent yet, and a new purchase request can use only what is left after them.
               {showLegacy && ' Older, waiting = expenses recorded before document routing that wait for their check, and older payroll or approved requests; they are held from Available until paid.'}
             </p>
           </section>

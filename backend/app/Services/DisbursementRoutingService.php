@@ -89,7 +89,7 @@ class DisbursementRoutingService
         'endorsed' => 'Approved by Project Leader',
         'returned' => 'Returned',
         'fulfilled' => 'Fulfilled',
-        'verified' => 'Verified',
+        'verified' => 'Recorded',
     ];
 
     public function __construct(private ProjectFinancialService $financials)

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\LibCategory;
 use App\Models\Project;
 use App\Services\ProjectFinancialService;
+use App\Services\ProjectKpiService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -12,7 +13,7 @@ use Illuminate\Validation\Rule;
 class BalancingController extends Controller
 {
     /** GET /api/projects/{project}/balancing?line_item= */
-    public function show(Request $request, Project $project, ProjectFinancialService $financials)
+    public function show(Request $request, Project $project, ProjectFinancialService $financials, ProjectKpiService $kpis)
     {
         $data = $request->validate([
             'line_item' => ['nullable', 'integer', Rule::exists((new LibCategory())->getTable(), 'id')->where('project_id', $project->id)],
@@ -23,6 +24,8 @@ class BalancingController extends Controller
             'labels' => ProjectFinancialService::sourceLabels($project->loadMissing('fundingAgency')),
             // Funder money: released so far, spent and pending, left to spend (has_release false = nothing can be spent yet).
             'releases' => $financials->releaseSummary($project),
+            // The KPI row under the project header on every project page (one source for every role).
+            'kpis' => $kpis->kpis($project),
         ]);
     }
 }

@@ -149,7 +149,7 @@ class DocumentsTest extends TestCase
         $kept = $verified->documents()->firstOrFail();
         $this->deleteJson("/api/documents/{$kept->id}")
             ->assertStatus(422)
-            ->assertJsonPath('message', 'Documents of a verified expense cannot be deleted.');
+            ->assertJsonPath('message', 'Documents of a paid expense cannot be deleted.');
         $this->assertModelExists($kept);
     }
 

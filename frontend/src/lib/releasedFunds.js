@@ -7,8 +7,9 @@ export {
 } from './releaseRules';
 
 /**
- * The project's releases (GET /projects/:id/balancing -> releases):
- * { releases, blocked, recordBlocked, refresh }. `releases` is null until
+ * The project's releases (GET /projects/:id/balancing -> releases) and the
+ * KPI row's figures (-> kpis, ProjectKpiRow): { releases, kpis, blocked,
+ * recordBlocked, refresh }. `releases` and `kpis` are null until
  * loaded; `blocked` is true while nothing has been released;
  * `recordBlocked` also needs no line item with a counterpart (the
  * counterpart can be spent before a release). Rules: releaseRules.js.
@@ -17,9 +18,11 @@ export function useReleases(projectId) {
   const state = useApiData(projectId ? ENDPOINTS.balancing(projectId) : null);
   const releases = state.status === 'ready' ? state.data?.releases ?? null : null;
   const lineItems = state.status === 'ready' ? state.data?.line_items ?? [] : [];
+  const kpis = state.status === 'ready' ? state.data?.kpis ?? null : null;
 
   return {
     releases,
+    kpis,
     blocked: noFundsReleased(releases),
     recordBlocked: recordBlocked(releases, lineItems),
     refresh: state.refresh,

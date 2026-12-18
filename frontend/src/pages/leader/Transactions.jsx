@@ -151,7 +151,7 @@ export default function Transactions() {
         {validationError ? (
           <div className="program-banner error" role="alert">{validationError}</div>
         ) : (
-          <LoadState state={result} loadingText="Loading transactions…" emptyText={missingOnly ? '✓ Every verified expense matching these filters has a receipt.' : (hasFilters ? 'No verified expenses or payroll match these filters.' : 'No verified expenses or payroll yet.')} isEmpty={rows.length === 0}>
+          <LoadState state={result} loadingText="Loading transactions…" emptyText={missingOnly ? '✓ Every paid expense matching these filters has a receipt.' : (hasFilters ? 'No paid expenses or recorded payroll match these filters.' : 'No paid expenses or recorded payroll yet.')} isEmpty={rows.length === 0}>
             <section className="program-card">
               <div className="program-card-head">
                 <div>

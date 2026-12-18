@@ -86,7 +86,7 @@ export default function PurchaseRequests() {
 
   return (
     <div className="ld-page" ref={top}>
-      <ProjectHeader project={picker.project} page="Purchase requests" releases={funds.releases} />
+      <ProjectHeader project={picker.project} page="Purchase requests" funds={funds} />
       <div className="pl-head">
         <div>
           <h2 className="page-h2">Purchase requests</h2>

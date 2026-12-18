@@ -38,7 +38,7 @@ class ProjectFinancialService
     /** Payroll always draws from the funder's share of its line item. */
     public const PAYROLL_SOURCE = LibCategory::SOURCE_FUNDER;
 
-    public const SPENT_RULE = 'Spent = verified expenses and verified payroll';
+    public const SPENT_RULE = 'Spent = paid expenses and recorded payroll';
     /**
      * Approved project budget. Falls back to the sum of line items only when
      * the project has no approved budget recorded.

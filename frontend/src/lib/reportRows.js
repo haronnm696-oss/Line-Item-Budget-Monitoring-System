@@ -76,5 +76,5 @@ export function ledgerPendingNote(pending) {
   if (list.length === 0) return '';
   const sum = list.reduce((total, row) => total + (Number(row.amount) || 0), 0);
   const one = list.length === 1;
-  return `Only verified expenses and verified payroll are included. ${list.length} ${one ? 'record' : 'records'} still pending verification (${reportPeso(sum)}) ${one ? 'is' : 'are'} not counted.`;
+  return `Only paid expenses and recorded payroll are included. ${list.length} ${one ? 'record' : 'records'} still pending (${reportPeso(sum)}) ${one ? 'is' : 'are'} not counted.`;
 }
