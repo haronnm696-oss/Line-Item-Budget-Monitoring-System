@@ -33,7 +33,7 @@ class LibApprovalService
 
     public const NOT_APPROVED = 'The LIB is not yet approved.';
 
-    public function __construct(private ProjectFinancialService $financials)
+    public function __construct(private ProjectFinancialService $financials, private LibIssueService $issues)
     {
     }
 
@@ -188,45 +188,20 @@ class LibApprovalService
     }
 
     /**
-     * At least one line item, the allocated total (funder + counterpart)
-     * equal to the project's total budget, and the funder total equal to
-     * the MOA grant.
+     * At least one line item and no issue left (LibIssueService): no line
+     * item that needs fixing, the allocated total (funder + counterpart)
+     * equal to the project's total budget, the MOA grant entered and the
+     * funder total equal to it. The 422 lists every issue under `lib`.
      */
     private function requireSubmittable(Project $project): void
     {
         if (! $project->libCategories()->exists()) {
             throw ValidationException::withMessages(['lib' => ['Add at least one line item before submitting the LIB.']]);
         }
-        if ($message = $this->budgetMismatch($project)) {
-            throw ValidationException::withMessages(['lib' => [$message]]);
+        $messages = $this->issues->messages($project);
+        if ($messages !== []) {
+            throw ValidationException::withMessages(['lib' => $messages]);
         }
-        $grant = round((float) $project->funding_agency_amount, 2);
-        if ($grant <= 0) {
-            throw ValidationException::withMessages(['lib' => ['The MOA grant amount is not entered yet. Ask the Program Leader to enter it in the project details.']]);
-        }
-        $funder = $this->financials->fundingTotals($project)['funder'];
-        $difference = round($funder - $grant, 2);
-        if (abs($difference) >= 0.005) {
-            $label = ProjectFinancialService::sourceLabels($project)['funder'];
-            throw ValidationException::withMessages(['lib' => [
-                "The {$label} total (₱" . number_format($funder, 2) . ') must equal the MOA grant amount (₱' . number_format($grant, 2) . '). It is ₱'
-                . number_format(abs($difference), 2) . ($difference > 0 ? ' over.' : ' short.'),
-            ]]);
-        }
-    }
-
-    /** The allocated total against the total budget, or null when they match. */
-    private function budgetMismatch(Project $project): ?string
-    {
-        $allocated = $this->financials->fundingTotals($project)['total'];
-        $budget = round((float) $project->total_approved_budget, 2);
-        $difference = round($allocated - $budget, 2);
-        if (abs($difference) < 0.005) {
-            return null;
-        }
-
-        return 'The allocated total (₱' . number_format($allocated, 2) . ') must equal the total budget (₱' . number_format($budget, 2) . '). It is ₱'
-            . number_format(abs($difference), 2) . ($difference > 0 ? ' over.' : ' short.');
     }
 
     // ---------------------------------------------------------------- decide
@@ -331,11 +306,16 @@ class LibApprovalService
         $grant = round((float) $project->funding_agency_amount, 2);
         $count = (int) $project->libCategories()->count();
         $isEditor = $viewer ? $viewer->hasRoleOn($project, ['project-leader']) : false;
+        // Draft / Returned: what still needs fixing (worked out live, never stored).
+        $issues = $project->libEditable() ? $this->issues->check($project) : ['issue_count' => 0, 'lib' => []];
+        $libCodes = array_column($issues['lib'], 'message', 'code');
         $blocker = null;
         if ($count === 0) {
             $blocker = 'Add at least one line item before submitting the LIB.';
-        } elseif ($mismatch = $this->budgetMismatch($project)) {
-            $blocker = $mismatch;
+        } elseif ($issues['issue_count'] > 0) {
+            $blocker = LibIssueService::countText($issues['issue_count']) . '. Fix the rows marked red, then submit.';
+        } elseif (isset($libCodes[LibIssueService::BUDGET_MISMATCH])) {
+            $blocker = $libCodes[LibIssueService::BUDGET_MISMATCH];
         } elseif ($grant <= 0) {
             $blocker = 'The MOA grant amount is not entered yet. Ask the Program Leader to enter it in the project details.';
         } elseif (abs($totals['funder'] - $grant) >= 0.005) {
@@ -365,6 +345,8 @@ class LibApprovalService
             'can_edit' => $isEditor && $project->libEditable(),
             'can_submit' => $isEditor && $project->libEditable() && $blocker === null,
             'submit_blocker' => $blocker,
+            // Line items that need fixing (Draft / Returned; 0 otherwise).
+            'issue_count' => $issues['issue_count'],
         ];
     }
 

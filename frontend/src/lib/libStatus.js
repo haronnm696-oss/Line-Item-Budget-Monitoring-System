@@ -147,6 +147,8 @@ export function libSummary(lib, funder, formatPeso) {
 function submitText(lib, funder, grant, budget, formatPeso) {
   if (lib.can_submit) return { ready: true, text: 'Ready to send to the Program Leader.' };
   if (!(Number(lib.line_items) > 0)) return { ready: false, text: 'Add at least one line item.' };
+  // Rows marked red come first: the server refuses the submit while any is left.
+  if (Number(lib.issue_count) > 0) return { ready: false, text: lib.submit_blocker || 'Fix the line items marked red first.' };
   const fixes = [
     { row: budget, add: 'more in line items', remove: 'from line items', name: 'allocated total' },
     { row: grant, add: `more to the ${funder} share`, remove: `from the ${funder} share`, name: `${funder} share` },

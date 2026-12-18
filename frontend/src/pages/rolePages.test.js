@@ -206,9 +206,9 @@ test('the Researcher Budget reuses the Form B table read-only, with Remaining', 
   assert.match(page, /<FormBTable formB=\{formB\} remaining \/>/);
   assert.doesNotMatch(page, /setup=|RowMenu/);
   // The Program Leader's project page is read-only too: the Project Leader prepares the LIB.
-  assert.match(source('pages/program/ProgramProjectDetail.jsx'), /<FormBTable formB=\{formB\} \/>/);
+  assert.match(source('pages/program/ProgramProjectDetail.jsx'), /<FormBTable formB=\{formB\} issues \/>/);
   // Duplicate in the row menus only while Draft or Returned (lib/libStatus canAddLineItems).
-  assert.match(source('components/projects/LibSection.jsx'), /<FormBTable formB=\{formB\} setup=\{canEdit \? setup : null\} onOpen=\{openDialog\} duplicate=\{canAdd\} \/>/);
+  assert.match(source('components/projects/LibSection.jsx'), /<FormBTable formB=\{formB\} setup=\{canEdit \? setup : null\} onOpen=\{openDialog\} duplicate=\{canAdd\} issues \/>/);
 });
 
 test('the approved Line-item budget page reuses the same Form B table, with Spent / Pending / Available', () => {
@@ -223,7 +223,7 @@ test('the approved Line-item budget page reuses the same Form B table, with Spen
 
   // The shared table: Pending and Available instead of Remaining when it gets balances.
   const table = source('components/projects/FormBTable.jsx');
-  assert.match(table, /export default function FormBTable\(\{ formB, setup = null, onOpen, remaining = false, duplicate = false, balances = null \}\)/);
+  assert.match(table, /export default function FormBTable\(\{ formB, setup = null, onOpen, remaining = false, duplicate = false, balances = null, issues = false \}\)/);
   assert.match(table, /<th scope="col" className="num">Pending<\/th>/);
   assert.match(table, /<Tip text="Available = allocated − spent − pending">Available<\/Tip>/);
   assert.match(table, /const span = 5 \+ \(opts\.balances \? 2 : opts\.remaining \? 1 : 0\) \+ \(opts\.setup \? 1 : 0\);/);

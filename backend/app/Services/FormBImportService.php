@@ -2,8 +2,14 @@
 
 namespace App\Services;
 
+use App\Models\ApprovalRequest;
+use App\Models\Expense;
 use App\Models\LibCategory;
+use App\Models\Payroll;
 use App\Models\Project;
+use App\Models\ProjectPersonnel;
+use App\Models\PurchaseRequest;
+use App\Models\PurchaseRequestItem;
 use App\Models\User;
 use App\Rules\PlainText;
 use App\Support\Csv;
@@ -19,22 +25,66 @@ use Illuminate\Validation\ValidationException;
  * Form B line items from a CSV file (Excel: Save As › CSV UTF-8). The
  * project's Project Leader previews the file (a dry run: nothing is saved
  * and the file is not stored), then imports the same file again: it is
- * read and checked again here, and only the ready rows are ADDED to the
- * line items in one transaction with one audit entry.
+ * read and checked again here, and the rows that can be saved are ADDED to
+ * the draft, or REPLACE its line items, in one transaction with one audit
+ * entry.
  *
- * Every row goes through exactly what the single "Add line item" request
- * does: App\Support\LineItemRules (validation) and
- * ProjectSetupService::newLineItem (classification, one name per place,
- * the server-computed funder share, rate ₱0 only with a counterpart, the
- * total budget), with the earlier ready rows of the file counted too. This
- * class only turns the CSV columns into the dialog's fields: the "Paid"
- * words, "Other: <name>" groups, peso text, and refuses formula cells.
+ * Every row goes through the single "Add line item" rules
+ * (App\Support\LineItemRules and ProjectSetupService), split in two:
+ *  - error (hard, not imported): a required field left blank, a number
+ *    that cannot be read or saved as typed (not a whole number, more than
+ *    two decimals, negative, too large to store), an unknown class, cost
+ *    type, group, sub-group or "Paid" word, text too long, a formula cell;
+ *  - fix (soft, imported and shown red in the LIB until fixed): what can
+ *    be saved but is still wrong, the live checks of LibIssueService: the
+ *    same name as another line item in the group, no amount, quantity /
+ *    rate / periods outside the dialog's limits.
+ * The total budget and the MOA grant are LIB checks (submit), shown in the
+ * preview's totals and never refuse a row. This class only turns the CSV
+ * columns into the dialog's fields: the "Paid" words, "Other: <name>"
+ * groups, peso text, and refuses formula cells.
  */
 class FormBImportService
 {
     public const MAX_BYTES = 1048576;
     public const MAX_ROWS = 300;
     public const TEMPLATE_NAME = 'lib-form-b-template.csv';
+
+    public const MODE_ADD = 'add';
+    public const MODE_REPLACE = 'replace';
+    public const MODES = [self::MODE_ADD, self::MODE_REPLACE];
+
+    /** Row status: saved as it is / saved and shown red / not imported. */
+    public const STATUS_OK = 'ok';
+    public const STATUS_FIX = 'fix';
+    public const STATUS_ERROR = 'error';
+
+    /** The largest whole number an unsigned INT column holds (quantity, periods). */
+    private const STORABLE_COUNT = 4294967295;
+
+    /** The largest amount a decimal(15,2) column holds. */
+    private const STORABLE_AMOUNT = 9999999999999.99;
+
+    /**
+     * Validation failures that still leave a value that can be saved: a
+     * whole number outside the dialog's limits (quantity 0 or 10,000,
+     * periods 121) or a rate above ₱99,999,999.99. LibIssueService shows
+     * them red after the import. Rule names as Validator::failed() gives them.
+     */
+    private const SOFT_RULES = [
+        'quantity' => ['Min', 'Max'],
+        'periods' => ['Min', 'Max'],
+        'rate' => ['Max'],
+    ];
+
+    /** LibIssueService field => CSV column (for the preview's messages). */
+    private const ISSUE_COLUMNS = [
+        'line_item_name' => 'item',
+        'quantity' => 'quantity',
+        'rate' => 'rate',
+        'rate_period' => 'paid',
+        'periods' => 'periods',
+    ];
 
     /** The template's columns, in order. */
     public const COLUMNS = ['category', 'cost_type', 'expense_group', 'sub_group', 'item', 'quantity', 'rate', 'paid', 'periods', 'msu_counterpart'];
@@ -84,8 +134,12 @@ class FormBImportService
 
     public const FORMULA_MESSAGE = 'Starts with = + - or @, which spreadsheets run as a formula. Remove that first character.';
 
-    public function __construct(private ProjectSetupService $setup, private LibApprovalService $lib, private ProjectFinancialService $financials)
-    {
+    public function __construct(
+        private ProjectSetupService $setup,
+        private LibApprovalService $lib,
+        private ProjectFinancialService $financials,
+        private LibIssueService $issues,
+    ) {
     }
 
     /** The template: the column names and two example rows. */
@@ -106,55 +160,129 @@ class FormBImportService
     }
 
     /**
-     * The dry run: every row with its status, messages, normalized values
-     * and server-computed amounts (rows that need fixing first is the
-     * screen's choice), and the totals of the current line items plus the
-     * ready rows against the MOA grant and the total budget. Saves nothing.
+     * The dry run: every row with its status (ok / fix / error), messages,
+     * normalized values and server-computed amounts, the totals of the draft
+     * after the import against the MOA grant and the total budget, and
+     * whether "Replace the current draft" is possible. Saves nothing.
      */
-    public function preview(Project $project, UploadedFile $file, User $actor): array
+    public function preview(Project $project, UploadedFile $file, User $actor, string $mode = self::MODE_ADD): array
     {
         $this->authorize($project, $actor);
         $records = $this->read($file);
-        [$result] = $this->check($project, $records);
+        $blocker = $this->replaceBlocker($project);
+        $replace = $mode === self::MODE_REPLACE && $blocker === null;
+        [$result] = $this->check($project, $records, $replace);
 
-        return ['file' => ['name' => self::fileName($file), 'rows' => count($records)]] + $result;
+        return ['file' => ['name' => self::fileName($file), 'rows' => count($records)]] + $result + [
+            'mode' => $replace ? self::MODE_REPLACE : self::MODE_ADD,
+            'replace' => [
+                'allowed' => $blocker === null,
+                'reason' => $blocker,
+                'existing' => (int) $project->libCategories()->count(),
+            ],
+        ];
     }
 
     /**
      * Read and check the file again (never rows sent back by the browser),
-     * then add the ready rows in one transaction with one audit entry.
+     * then save every row that can be saved (ok and fix) in one transaction
+     * with one audit entry. Replace first removes the draft's line items;
+     * it is refused (422 on `mode`) once any of them is in use.
      *
-     * @return array{imported: int, skipped: int}
+     * @return array{imported: int, need_fixing: int, skipped: int, replaced: int, mode: string}
      */
-    public function import(Project $project, UploadedFile $file, User $actor): array
+    public function import(Project $project, UploadedFile $file, User $actor, string $mode = self::MODE_ADD): array
     {
         $this->lib->requireEditor($project, $actor);
         $records = $this->read($file);
         $name = self::fileName($file);
 
-        return AuditLogger::transaction(function () use ($project, $records, $name, $actor) {
+        return AuditLogger::transaction(function () use ($project, $records, $name, $actor, $mode) {
             $locked = Project::whereKey($project->id)->lockForUpdate()->firstOrFail();
             $this->lib->requireEditable($locked);
-            [$result, $ready] = $this->check($locked, $records);
+            $replace = $mode === self::MODE_REPLACE;
+            if ($replace && ($blocker = $this->replaceBlocker($locked))) {
+                throw ValidationException::withMessages(['mode' => [$blocker]]);
+            }
+            [$result, $ready] = $this->check($locked, $records, $replace);
             if ($ready === []) {
-                throw ValidationException::withMessages(['file' => ['No rows are ready to import. Fix the rows that need fixing, then choose the file again.']]);
+                throw ValidationException::withMessages(['file' => ['No rows can be imported. Fix the rows that cannot be imported, then choose the file again.']]);
             }
 
+            $removed = [];
+            if ($replace) {
+                $old = $locked->libCategories()->orderBy('id')->lockForUpdate()->get();
+                $removed = $old->map(fn (LibCategory $item) => [
+                    'id' => $item->id,
+                    'category_type' => $item->category_type,
+                    'expense_group' => $item->expense_group,
+                    'line_item_name' => $item->line_item_name,
+                    'allocated_amount' => round((float) $item->allocated_amount, 2),
+                ])->all();
+                LibCategory::query()->whereIn('id', $old->pluck('id'))->delete();
+            }
             foreach ($ready as $attributes) {
                 LibCategory::create($attributes);
             }
+
             $count = count($ready);
-            AuditLogger::write('imported', $locked, [], [
+            $fix = $result['counts']['fix'];
+            $rows = $count === 1 ? 'row' : 'rows';
+            $reason = $replace
+                ? "Form B imported (replace): {$count} {$rows} from {$name} replaced " . count($removed) . ' line ' . (count($removed) === 1 ? 'item' : 'items')
+                : "Form B imported (add): {$count} {$rows} from {$name}";
+            AuditLogger::write('imported', $locked, $replace ? ['line_items' => $removed] : [], [
                 'file' => $name,
+                'mode' => $replace ? self::MODE_REPLACE : self::MODE_ADD,
                 'rows_imported' => $count,
+                'rows_need_fixing' => $fix,
                 'rows_skipped' => $result['counts']['errors'],
+                'line_items_replaced' => count($removed),
                 'funder_amount' => $result['totals']['ready']['funder'],
                 'implementing_agency_amount' => $result['totals']['ready']['counterpart'],
                 'allocated_amount' => $result['totals']['ready']['allocated'],
-            ], $actor, "Form B imported: {$count} " . ($count === 1 ? 'row' : 'rows') . " from {$name}");
+            ], $actor, $reason . ($fix > 0 ? " ({$fix} need fixing)" : ''));
 
-            return ['imported' => $count, 'skipped' => $result['counts']['errors']];
+            return [
+                'imported' => $count,
+                'need_fixing' => $fix,
+                'skipped' => $result['counts']['errors'],
+                'replaced' => count($removed),
+                'mode' => $replace ? self::MODE_REPLACE : self::MODE_ADD,
+            ];
         });
+    }
+
+    /**
+     * Why "Replace the current draft" is not possible, or null when it is:
+     * the LIB is not Draft / Returned, or something already points at the
+     * draft's line items (expenses, payroll, purchase requests, personnel)
+     * or at the project's money (a fund release or other request, a
+     * released tranche). Removing the line items would orphan or delete it.
+     */
+    public function replaceBlocker(Project $project): ?string
+    {
+        if (! $project->libEditable()) {
+            return 'The LIB is approved or waiting for approval, so its line items cannot be replaced.';
+        }
+        $ids = $project->libCategories()->pluck('id');
+        if ($ids->isNotEmpty() && (
+            Expense::withTrashed()->whereIn('lib_category_id', $ids)->exists()
+            || Payroll::query()->whereIn('lib_category_id', $ids)->exists()
+            || PurchaseRequest::query()->whereIn('lib_category_id', $ids)->exists()
+            || PurchaseRequestItem::query()->whereIn('lib_category_id', $ids)->exists()
+        )) {
+            return 'Some line items already have expenses, payroll or purchase requests, so the draft cannot be replaced. Add to it instead.';
+        }
+        if ($ids->isNotEmpty() && ProjectPersonnel::query()->whereIn('lib_category_id', $ids)->exists()) {
+            return 'Personnel are linked to some line items, so the draft cannot be replaced. Add to it instead.';
+        }
+        $requests = ApprovalRequest::query()->where('project_id', $project->id)->where('type', '!=', LibApprovalService::TYPE)->exists();
+        if ($requests || $project->tranches()->get()->contains(fn ($tranche) => $tranche->isReleased())) {
+            return 'This project already has fund releases or requests, so the draft cannot be replaced. Add to it instead.';
+        }
+
+        return null;
     }
 
     // ---------------------------------------------------------------- reading
@@ -267,45 +395,94 @@ class FormBImportService
     // ---------------------------------------------------------------- checking
 
     /**
-     * Each row through the single add's rules, the earlier ready rows
-     * counted as pending line items. Returns the public result and the
-     * attributes of the ready rows (to save).
+     * Each row through the single add's rules, split into what cannot be
+     * saved (error) and what is saved but still needs fixing (fix: the live
+     * checks of LibIssueService, the draft's line items and the earlier rows
+     * of the file counted for duplicate names; with $replace the draft's
+     * line items are left out, as they will be removed). Returns the public
+     * result and the attributes of the rows to save (ok and fix).
      *
      * @return array{0: array, 1: array<int, array>}
      */
-    private function check(Project $project, array $records): array
+    private function check(Project $project, array $records, bool $replace = false): array
     {
+        $project->loadMissing('fundingAgency');
+        $agency = ProjectFinancialService::sourceLabels($project)['implementing_agency'];
+        $saved = [];
+        if (! $replace) {
+            foreach ($project->libCategories()->get() as $item) {
+                $saved[LibIssueService::duplicateKey($item->only(['category_type', 'cost_type', 'expense_group', 'expense_subgroup', 'line_item_name']))] = true;
+            }
+        }
+
         $rows = [];
         $ready = [];
+        $inFile = [];
+        $fix = 0;
+        $duplicateSaved = 0;
         foreach ($records as [$number, $cells]) {
             [$data, $errors, $suggestions] = $this->fields($cells);
 
             $validator = Validator::make($data, LineItemRules::rules(true), array_merge(LineItemRules::messages(), self::MESSAGES));
-            foreach ($validator->errors()->messages() as $field => $messages) {
-                $errors[self::FIELD_COLUMNS[$field] ?? $field] ??= $messages[0];
+            $invalid = $validator->errors()->messages(); // runs the rules; failed() is empty before
+            $failed = $validator->failed();
+            foreach ($invalid as $field => $messages) {
+                if (! $this->isSoft($field, $data[$field] ?? null, array_keys($failed[$field] ?? []))) {
+                    $errors[self::FIELD_COLUMNS[$field] ?? $field] ??= $messages[0];
+                }
             }
 
             $attributes = null;
+            $issues = [];
             if ($errors === []) {
-                try {
-                    $attributes = $this->setup->newLineItem($project, $validator->validated(), $ready);
-                } catch (ValidationException $failure) {
-                    foreach ($failure->errors() as $field => $messages) {
-                        $errors[self::FIELD_COLUMNS[$field] ?? $field] ??= $messages[0];
-                    }
+                $attributes = $this->setup->importedLineItem($project, $data);
+                if (max($attributes['funder_amount'], $attributes['implementing_agency_amount'], $attributes['funder_amount'] + $attributes['implementing_agency_amount']) > self::STORABLE_AMOUNT) {
+                    $errors['rate'] = 'The amount is too large to save. Check the quantity, rate and periods.';
+                    $attributes = null;
                 }
             }
             if ($attributes !== null) {
+                $issues = LibIssueService::rowIssues($attributes, $agency);
+                $key = LibIssueService::duplicateKey($attributes);
+                if (isset($saved[$key]) || isset($inFile[$key])) {
+                    array_unshift($issues, LibIssueService::duplicateIssue($attributes['category_type']));
+                    $duplicateSaved += isset($saved[$key]) ? 1 : 0;
+                }
+                $inFile[$key] = true;
                 $ready[] = $attributes;
+                $fix += $issues !== [] ? 1 : 0;
             }
-            $rows[] = $this->rowResult($number, $data, $attributes, $errors, $suggestions);
+            $rows[] = $this->rowResult($number, $data, $attributes, $errors, $suggestions, $issues);
         }
 
         return [['rows' => $rows, 'counts' => [
             'rows' => count($rows),
+            // Imported (ok and fix), of which `fix` are shown red in the LIB.
             'ready' => count($ready),
+            'fix' => $fix,
+            // Not imported.
             'errors' => count($rows) - count($ready),
-        ], 'totals' => $this->totals($project, $ready)], $ready];
+            // Rows with the name of a line item already in the draft (Add).
+            'duplicates_saved' => $duplicateSaved,
+        ], 'totals' => $this->totals($project, $ready, $replace)], $ready];
+    }
+
+    /**
+     * A validation failure that still leaves a value that can be saved
+     * (SOFT_RULES): a whole number from 0 up to what the column holds, or
+     * a readable rate. Every other failure is hard.
+     */
+    private function isSoft(string $field, $value, array $rules): bool
+    {
+        $soft = self::SOFT_RULES[$field] ?? [];
+        if ($rules === [] || array_diff($rules, $soft) !== []) {
+            return false;
+        }
+        if ($field === 'rate') {
+            return is_numeric($value) && (float) $value <= self::STORABLE_AMOUNT;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_INT) !== false && (int) $value >= 0 && (int) $value <= self::STORABLE_COUNT;
     }
 
     /**
@@ -451,16 +628,28 @@ class FormBImportService
         return $best;
     }
 
-    /** One row of the preview: values as they will be saved when ready, else as read. */
-    private function rowResult(int $number, array $data, ?array $saved, array $errors, array $suggestions): array
+    /**
+     * One row of the preview: values as they will be saved when imported,
+     * else as read. `errors` are why an error row is not imported, or the
+     * issues of a fix row ({column, message, code}: the message as the LIB
+     * shows it after the import).
+     */
+    private function rowResult(int $number, array $data, ?array $saved, array $errors, array $suggestions, array $issues = []): array
     {
         $source = $saved ?? $data;
         $period = $source['rate_period'] ?? null;
+        $status = $saved === null ? self::STATUS_ERROR : ($issues !== [] ? self::STATUS_FIX : self::STATUS_OK);
 
         return [
             'row' => $number,
-            'status' => $saved !== null ? 'ok' : 'error',
-            'errors' => array_map(fn ($column, $message) => ['column' => $column, 'message' => $message], array_keys($errors), $errors),
+            'status' => $status,
+            'errors' => $saved === null
+                ? array_map(fn ($column, $message) => ['column' => $column, 'message' => $message], array_keys($errors), $errors)
+                : array_map(fn (array $issue) => [
+                    'column' => self::ISSUE_COLUMNS[$issue['field']] ?? $issue['field'],
+                    'message' => $issue['message'],
+                    'code' => $issue['code'],
+                ], $issues),
             'suggestions' => (object) $suggestions,
             'values' => [
                 'category' => $source['category_type'],
@@ -482,11 +671,17 @@ class FormBImportService
         ];
     }
 
-    /** The current line items, the ready rows and both together, against the MOA grant and the total budget. */
-    private function totals(Project $project, array $ready): array
+    /**
+     * The current line items, the rows to import and both together, against
+     * the MOA grant and the total budget. With $replace the current line
+     * items count as none (they will be removed).
+     */
+    private function totals(Project $project, array $ready, bool $replace = false): array
     {
         $current = $this->financials->fundingTotals($project);
-        $existing = ['funder' => $current['funder'], 'counterpart' => $current['implementing_agency'], 'allocated' => $current['total'], 'count' => $project->libCategories()->count()];
+        $existing = $replace
+            ? ['funder' => 0.0, 'counterpart' => 0.0, 'allocated' => 0.0, 'count' => 0]
+            : ['funder' => $current['funder'], 'counterpart' => $current['implementing_agency'], 'allocated' => $current['total'], 'count' => $project->libCategories()->count()];
         $funder = round(array_sum(array_column($ready, 'funder_amount')), 2);
         $counterpart = round(array_sum(array_column($ready, 'implementing_agency_amount')), 2);
         $new = ['funder' => $funder, 'counterpart' => $counterpart, 'allocated' => round($funder + $counterpart, 2), 'count' => count($ready)];

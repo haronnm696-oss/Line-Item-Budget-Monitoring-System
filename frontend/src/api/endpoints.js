@@ -332,11 +332,16 @@ export const ENDPOINTS = {
   lineItem: (id) => `/api/line-items/${id}`,
   // Form B from a CSV file (Project Leader, Draft / Returned; rate-limited per user):
   //   GET  projects/:id/line-items/import-template -> lib-form-b-template.csv
-  //   POST projects/:id/line-items/import multipart { file } -> preview, nothing saved:
-  //        { file: { name, rows }, rows: [{ row, status: ok|error, errors: [{ column, message }],
+  //   POST projects/:id/line-items/import multipart { file, mode?: add|replace } -> preview, nothing saved:
+  //        { file: { name, rows }, rows: [{ row, status: ok|fix|error, errors: [{ column, message, code? }],
   //          suggestions, values, funder_amount, implementing_agency_amount, allocated, computation }],
-  //          counts: { rows, ready, errors }, totals: { existing, ready, after, grant, total_budget, … } }
-  //   POST the same with confirm=1 -> 201 { imported, skipped, message } (the file is checked again)
+  //          counts: { rows, ready (ok + fix, imported), fix, errors (not imported), duplicates_saved },
+  //          totals: { existing, ready, after, grant, total_budget, … },
+  //          mode, replace: { allowed, reason, existing } }
+  //   POST the same with confirm=1 -> 201 { imported, need_fixing, skipped, replaced, mode, message }
+  //        (the file is checked again; replace is 422 on `mode` once a line item is in use)
+  // Form B (GET projects/:id/lib form_b, Draft / Returned only): each line item has
+  //   issues: [{ code, field, message }], plus form_b.issue_count and form_b.lib_issues: [{ code, message }].
   lineItemsImport: (projectId) => `/api/projects/${projectId}/line-items/import`,
   lineItemsImportTemplate: (projectId) => `/api/projects/${projectId}/line-items/import-template`,
   programTranches: (projectId) => `/api/program/projects/${projectId}/tranches`,

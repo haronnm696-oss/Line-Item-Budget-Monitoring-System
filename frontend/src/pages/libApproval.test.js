@@ -94,7 +94,7 @@ test('the Project Leader dashboard shows the LIB card with Prepare LIB / Submit 
 });
 
 test('the Program Leader sees Form B read-only, with Approve / Return in the shared review panel', () => {
-  assert.match(programPage, /<FormBTable formB=\{formB\} \/>/);
+  assert.match(programPage, /<FormBTable formB=\{formB\} issues \/>/);
   assert.doesNotMatch(programPage, /Add line item/);
   assert.doesNotMatch(programPage, /LineItemDialog/);
   assert.match(programPage, /Review LIB \(Approve \/ Return\)/);

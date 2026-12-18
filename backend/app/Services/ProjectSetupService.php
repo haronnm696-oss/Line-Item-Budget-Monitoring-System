@@ -258,6 +258,41 @@ class ProjectSetupService
     }
 
     /**
+     * The attributes of a line item from a Form B import row
+     * (FormBImportService) that is saved even though it still needs fixing:
+     * the same classification and the same funder share (quantity x rate x
+     * periods) as newLineItem, but a duplicate name, no amount or a
+     * computation outside the dialog's limits is NOT refused here. Those are
+     * the live checks of LibIssueService, which show the row red until it is
+     * fixed and keep the LIB from being submitted. The total budget is a LIB
+     * check too. `$data` passed LineItemRules except for those limits, so
+     * every value can be stored. Nothing is written.
+     */
+    public function importedLineItem(Project $project, array $data): array
+    {
+        $name = trim((string) $data['line_item_name']);
+        $filled = fn ($value) => $value !== null && $value !== '';
+        $period = $filled($data['rate_period'] ?? null) ? $data['rate_period'] : null;
+        $periods = $filled($data['periods'] ?? null) ? (int) $data['periods'] : null;
+        $computation = [
+            'quantity' => (int) $data['quantity'],
+            'rate' => round((float) $data['rate'], 2),
+            'rate_period' => $period,
+            // One time is stored without periods, as checked() saves it; any
+            // other count stays so the live check can show it.
+            'periods' => $period === null && $periods === 1 ? null : $periods,
+        ];
+
+        return array_merge($this->classification($data), $computation, [
+            'project_id' => $project->id,
+            'line_item_name' => $name,
+            'unit_description' => $name,
+            'implementing_agency_amount' => round((float) ($data['implementing_agency_amount'] ?? 0), 2),
+            'funder_amount' => (float) LineItemComputation::amount($computation),
+        ]);
+    }
+
+    /**
      * Category, cost type and groups, with their defaults. Text is trimmed;
      * a standard group or sub-group typed in another case gets the list's
      * spelling (App\Support\ExpenseGroups). A group that is not in the list
