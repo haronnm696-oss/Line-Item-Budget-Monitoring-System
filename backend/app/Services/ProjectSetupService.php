@@ -12,6 +12,7 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\ExpenseGroups;
 use App\Support\LineItemComputation;
+use App\Support\ManilaClock;
 use App\Support\ReleaseWording;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -458,7 +459,7 @@ class ProjectSetupService
                 throw ValidationException::withMessages(['tranche' => ["Set the project's total budget first (Edit details)."]]);
             }
 
-            $start = $locked->start_date?->copy() ?? now()->startOfDay();
+            $start = $locked->start_date?->copy() ?? ManilaClock::today();
             $end = $locked->end_date && $locked->end_date->gt($start) ? $locked->end_date : null;
             $dates = [$start, $end ? $start->copy()->addDays(intdiv($start->diffInDays($end), 2)) : $start->copy()->addMonths(6)];
 

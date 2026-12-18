@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\ManilaClock;
 use App\Support\Percent;
 use App\Models\ApprovalRequest;
 use App\Models\Project;
@@ -322,11 +323,11 @@ class DashboardService
 
         $start = $project->start_date
             ? $project->start_date->copy()->startOfDay()
-            : now()->startOfDay();
+            : ManilaClock::today();
         $end = $project->end_date
             ? $project->end_date->copy()->startOfDay()
             : $start->copy()->addYear();
-        $today = now()->startOfDay();
+        $today = ManilaClock::today();
 
         $totalDays = max(1, (int) $start->diffInDays($end));
         $elapsedDays = 0;
@@ -433,7 +434,8 @@ class DashboardService
         float $variance,
         bool $awaitingRelease = false
     ): array {
-        if ($start->isFuture()) {
+        // Starts after today in Manila (not "after this UTC moment").
+        if ($start->greaterThan(ManilaClock::today())) {
             return [
                 'not_started',
                 'Not Started',

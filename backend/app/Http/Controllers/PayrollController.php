@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ManilaClock;
 use App\Support\MoneyInput;
 use App\Rules\DateInRange;
 use App\Models\LibCategory;
@@ -42,7 +43,7 @@ class PayrollController extends Controller
             'month' => array_merge(['nullable'], self::MONTH, [new DateInRange()]),
             'to' => array_merge(['nullable'], self::MONTH, [new DateInRange()]),
         ], $this->monthMessage());
-        $from = $this->first($data['month'] ?? now('Asia/Manila')->format('Y-m'));
+        $from = $this->first($data['month'] ?? ManilaClock::now()->format('Y-m'));
         $to = isset($data['to']) ? $this->first($data['to']) : $from;
 
         return response()->json($this->run($project, $from, $to->lt($from) ? $from : $to));

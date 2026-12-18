@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Contracts\HasDocuments;
 use App\Services\FormBReportService;
 use App\Services\ProjectFinancialService;
+use App\Support\ManilaClock;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -81,7 +82,7 @@ class Project extends Model implements HasDocuments
         if ($this->isClosed()) {
             return (string) $this->status;
         }
-        $today = ($today ?? now())->copy()->startOfDay();
+        $today = ($today ?? ManilaClock::today())->copy()->startOfDay();
 
         if ($this->start_date && $this->start_date->greaterThan($today)) {
             return self::STATUS_PLANNING;

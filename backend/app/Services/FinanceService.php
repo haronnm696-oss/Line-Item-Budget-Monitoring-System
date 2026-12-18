@@ -9,7 +9,7 @@ use App\Models\Project;
 use App\Models\User;
 use App\Notifications\WorkflowNotification;
 use App\Services\Concerns\RunsWorkflow;
-use Illuminate\Support\Carbon;
+use App\Support\ManilaClock;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -63,7 +63,7 @@ class FinanceService
                 'verified_this_month' => $spentThisMonth['amount'],
                 'verified_this_month_expenses' => $spentThisMonth['expenses'],
                 'verified_this_month_payroll' => $spentThisMonth['payroll_batches'],
-                'month_label' => Carbon::now('Asia/Manila')->format('F Y'),
+                'month_label' => ManilaClock::now()->format('F Y'),
                 'missing_receipts' => $compliance['missing_receipt'],
                 'receipt_compliance_pct' => $compliance['compliance_pct'],
                 'verified_with_receipt' => $compliance['verified_with_receipt'],
@@ -216,7 +216,7 @@ class FinanceService
     /** First and last moment of the current month in Manila, as stored (app timezone). */
     private function thisMonth(): array
     {
-        $now = Carbon::now('Asia/Manila');
+        $now = ManilaClock::now();
 
         return [
             $now->copy()->startOfMonth()->setTimezone(config('app.timezone')),

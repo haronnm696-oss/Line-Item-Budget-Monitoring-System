@@ -4,8 +4,8 @@ namespace App\Services;
 
 use App\Models\LibCategory;
 use App\Models\Project;
+use App\Support\ManilaClock;
 use App\Support\Percent;
-use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -31,7 +31,7 @@ use Illuminate\Support\Collection;
  */
 class QuarterlyReportService
 {
-    public const TIMEZONE = 'Asia/Manila';
+    public const TIMEZONE = ManilaClock::TIMEZONE;
 
     public const QUARTERS = [
         1 => ['label' => 'Q1', 'months' => 'Jan–Mar'],
@@ -43,7 +43,7 @@ class QuarterlyReportService
     /** @return array<string, mixed> */
     public function build(Project $project, ?int $year = null, ?CarbonImmutable $today = null): array
     {
-        $today ??= Carbon::now(self::TIMEZONE)->toImmutable();
+        $today ??= ManilaClock::now()->toImmutable();
         $entries = self::entries($project);
         $default = $this->defaultPeriod($project, $today);
         $year ??= $default['year'];

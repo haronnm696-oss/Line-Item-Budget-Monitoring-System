@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Payroll;
 use App\Models\PayrollBatch;
 use App\Models\Project;
+use App\Support\ManilaClock;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 
@@ -30,7 +31,7 @@ class PayrollRegisterService
     /** @return array<string, mixed> */
     public function build(Project $project, string $period = 'all', ?string $month = null, ?CarbonImmutable $today = null): array
     {
-        $today ??= CarbonImmutable::now('Asia/Manila');
+        $today ??= ManilaClock::now()->toImmutable();
         [$from, $to] = $this->window($period, $month, $today);
 
         $batches = PayrollBatch::query()
