@@ -196,8 +196,8 @@ test('every Overview page: the project header with the greeting, then the H2 "Ov
   assert.match(source('pages/dashboards/ProgramLeaderDashboard.jsx'), /<h1 className="program-h1">Overview<\/h1>\s*<p className="program-sub">All projects<\/p>/);
   for (const page of ['ProjectLeaderDashboard', 'ResearchAssistantDashboard', 'FinanceDashboard', 'ResearcherDashboard']) {
     const text = source(`pages/dashboards/${page}.jsx`);
-    assert.match(text, /<ProjectHeader project=\{picker\.project\} page="Overview"[^>]*funder=\{data\?\.project\?\.funder\} greeting/, page);
-    assert.match(text, /<\/ProjectHeader>\s*<div className="pl-head">\s*<div>\s*<h2 className="page-h2">Overview<\/h2>|greeting \/>\s*<div className="pl-head">\s*<div>\s*<h2 className="page-h2">Overview<\/h2>/, page);
+    assert.match(text, /<ProjectHeader project=\{picker\.project\} page="Overview"[^>]*funder=\{data\?\.project\?\.funder\} greeting summary=\{false\}/, page);
+    assert.match(text, /<\/ProjectHeader>\s*<div className="pl-head">\s*<div>\s*<h2 className="page-h2">Overview<\/h2>|greeting summary=\{false\} \/>\s*<div className="pl-head">\s*<div>\s*<h2 className="page-h2">Overview<\/h2>/, page);
     assert.doesNotMatch(text, /program-h1/, page);
   }
 });
@@ -206,7 +206,7 @@ test('muted second line under the subtitle: same style as the Project Leader\'s 
   // Research Assistant: the project's Project Leader, inside the project header.
   assert.match(
     source('pages/dashboards/ResearchAssistantDashboard.jsx'),
-    /greeting>\s*\{data\?\.project\?\.project_leader && <p className="program-sub pl-meta">Project Leader: \{data\.project\.project_leader\}<\/p>\}\s*<\/ProjectHeader>/,
+    /greeting summary=\{false\}>\s*\{data\?\.project\?\.project_leader && <p className="program-sub pl-meta">Project Leader: \{data\.project\.project_leader\}<\/p>\}\s*<\/ProjectHeader>/,
   );
   // Program Leader: "{n} projects" under "All projects".
   const program = source('pages/dashboards/ProgramLeaderDashboard.jsx');

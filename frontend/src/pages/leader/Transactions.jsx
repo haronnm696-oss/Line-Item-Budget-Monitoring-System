@@ -18,7 +18,7 @@ import DetailModal from '../../components/DetailModal';
 import ProgramPill from '../../components/program/ProgramPill';
 import { peso } from '../../components/money';
 import { formatDate } from '../../lib/datetime';
-import { detailFields, fundedBy, trailSteps, transactionEyebrow } from '../../lib/transactionDetails';
+import { detailFields, fundedBy, recordedByText, trailSteps, transactionEyebrow } from '../../lib/transactionDetails';
 
 const FILTERS = ['from', 'to', 'line_item', 'category', 'receipt'];
 
@@ -97,7 +97,7 @@ export default function Transactions() {
 
   return (
     <div className="ld-page">
-      {/* The project header loads the funder's releases (Released, Spent and pending, Left to spend) for every role. */}
+      {/* The project header loads the funder's releases (its summary bar) for every role. */}
       <ProjectHeader project={picker.project} page={transactionsTitle(roleCode)} />
       <div className="pl-head">
         <div>
@@ -181,7 +181,7 @@ export default function Transactions() {
                             </button>
                           </div>
                           <div className="project-code">
-                            {[row.payee, row.reference_no && `Ref. ${row.reference_no}`, row.verified_by && `Verified by ${row.verified_by}`].filter(Boolean).join(' · ')}
+                            {[row.payee, row.reference_no && `Ref. ${row.reference_no}`, recordedByText(row)].filter(Boolean).join(' · ')}
                           </div>
                         </td>
                         <td>{row.line_item}<div className="project-code">{row.category ?? ''}</div></td>
@@ -228,7 +228,7 @@ export default function Transactions() {
           title={docsFor.description}
           eyebrow={transactionEyebrow(docsFor)}
           icon={docsFor.kind === 'payroll' ? '₱' : '▤'}
-          chips={<ProgramPill value="Verified" />}
+          chips={<ProgramPill value="Paid" tone="healthy" icon="✓" />}
           amount={docsFor.amount}
           amountCaption={fundedBy(docsFor, labels) ? `Amount from ${fundedBy(docsFor, labels)}` : 'Total gross pay'}
           onClose={() => setDocsFor(null)}

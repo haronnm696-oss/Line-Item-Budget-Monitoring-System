@@ -7,6 +7,8 @@ import { researcherOverviewLinks } from '../../lib/researcherOverviewLinks';
 import { formatDate } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
 import ProjectHeader from '../../components/ProjectHeader';
+import ReleasesKpi from '../../components/ReleasesKpi';
+import { useReleases } from '../../lib/releasedFunds';
 import AnimatedNumber from '../../components/program/AnimatedNumber';
 import MonthlyExpenseTrend from '../../components/program/MonthlyExpenseTrend';
 import PsMooeCard from '../../components/program/PsMooeCard';
@@ -24,13 +26,16 @@ import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
 export default function ResearcherDashboard() {
   const picker = useAssignedProject({ role: 'researcher' });
   const summary = useApiData(picker.projectId ? ENDPOINTS.budgetSummary(picker.projectId) : null);
+  // Funder money released so far and what is still available from it (the releases KPI card).
+  const funds = useReleases(picker.projectId);
   const data = summary.data;
   const q = picker.projectId ? `?project=${picker.projectId}` : '';
   const links = researcherOverviewLinks(picker.projectId);
 
   return (
     <div className="ld-page">
-      <ProjectHeader project={picker.project} page="Overview" funder={data?.project?.funder} greeting />
+      {/* The releases are a KPI card below (ReleasesKpi), so the header has no summary bar here. */}
+      <ProjectHeader project={picker.project} page="Overview" funder={data?.project?.funder} greeting summary={false} />
       <div className="pl-head">
         <div>
           <h2 className="page-h2">Overview</h2>
@@ -41,7 +46,7 @@ export default function ResearcherDashboard() {
         <LoadState state={summary} loadingText="Loading the budget…">
           {data && (
             <>
-              <div className="pl-kpi-grid">
+              <div className="pl-kpi-grid kpi-grid-5">
                 <KpiCard
                   featured
                   icon={KPI_ICONS.budget}
@@ -67,6 +72,7 @@ export default function ResearcherDashboard() {
                   sub={`${formatPct(data.kpis.total_budget > 0 ? (data.kpis.remaining / data.kpis.total_budget) * 100 : 0)} still available`}
                   to={links.remaining}
                 />
+                <ReleasesKpi releases={funds.releases} funder={data.project?.funder} />
                 <KpiCard
                   icon={KPI_ICONS.verified}
                   label="Recorded transactions"

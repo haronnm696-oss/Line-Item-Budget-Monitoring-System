@@ -8,6 +8,7 @@ import { useUrlQuery } from '../../lib/useUrlQuery';
 import { parseOpen } from '../../lib/assistantStatus';
 import LoadState from '../../components/LoadState';
 import ProjectHeader from '../../components/ProjectHeader';
+import ReleasesKpi from '../../components/ReleasesKpi';
 import AnimatedNumber from '../../components/program/AnimatedNumber';
 import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
@@ -46,7 +47,8 @@ export default function ResearchAssistantDashboard() {
 
   return (
     <div className="ld-page">
-      <ProjectHeader project={picker.project} page="Overview" releases={funds.releases} funder={data?.project?.funder} greeting>
+      {/* The releases are a KPI card below (ReleasesKpi), so the header has no summary bar here. */}
+      <ProjectHeader project={picker.project} page="Overview" funder={data?.project?.funder} greeting summary={false}>
         {data?.project?.project_leader && <p className="program-sub pl-meta">Project Leader: {data.project.project_leader}</p>}
       </ProjectHeader>
       <div className="pl-head">
@@ -67,6 +69,7 @@ export default function ResearchAssistantDashboard() {
                 <TrackingKpi value={data.kpis.waiting} to={`/tracking${q}`} />
                 <Kpi to={`/purchase-requests${q}`} label="Drafts not yet routed" value={data.kpis.drafts} icon={KPI_ICONS.waiting} />
                 <Kpi to={`/expenses${q}`} label="Missing receipts" value={data.kpis.missing_receipts} icon={KPI_ICONS.receipt} />
+                <ReleasesKpi releases={funds.releases} funder={data.project?.funder ?? picker.project?.agency} />
               </div>
 
               <section className="program-card">

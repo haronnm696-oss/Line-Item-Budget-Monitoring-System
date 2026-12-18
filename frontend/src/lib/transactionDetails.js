@@ -1,7 +1,7 @@
 /**
  * What the Transactions detail dialog shows: where the money went (what
- * for, to whom, when, from which source) and who recorded, approved and
- * verified it, with earlier returns and their reason. The rows come from
+ * for, to whom, when, from which source) and who recorded it, approved it
+ * and entered its check, with earlier returns and their reason. The rows come from
  * GET /projects/{id}/transactions (`trail`, see ProjectLeaderService).
  * Payroll shows the period and head count only, never pay per person.
  */
@@ -63,12 +63,24 @@ export function detailFields(row, labels) {
   ];
 }
 
+// Nobody verifies a record by hand any more: the step the server still calls
+// `verified` is the check being entered, so it reads "Check recorded by"
+// (label only; the data and older audit log entries are unchanged).
 const STEP = {
   returned: { icon: '↩', label: 'Returned by' },
   submitted: { icon: '✎', label: 'Recorded and submitted by' },
   approved: { icon: '✓', label: 'Approved by' },
-  verified: { icon: '✔', label: 'Verified by' },
+  verified: { icon: '✔', label: 'Check recorded by' },
 };
+
+/**
+ * "Recorded by Ana Cruz" under a Transactions row: who encoded it, else who
+ * entered its check (the server's `verified_by`); null when neither is known.
+ */
+export function recordedByText(row) {
+  const name = String(row?.recorded_by ?? '').trim() || String(row?.verified_by ?? '').trim();
+  return name ? `Recorded by ${name}` : null;
+}
 
 /** "Ana Cruz (Research Assistant)", or null. */
 export function personText(person) {

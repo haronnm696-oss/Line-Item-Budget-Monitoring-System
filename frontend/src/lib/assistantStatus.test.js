@@ -16,6 +16,12 @@ test('every stage has a text label and an icon (never colour alone)', () => {
   assert.equal(stagePill('endorsed').label, 'Approved');
 });
 
+test('a record with its check entered (server status `verified`) reads "Paid", never "Verified"', () => {
+  assert.deepEqual(stagePill('verified'), { label: 'Paid', tone: 'healthy', icon: '✓' });
+  assert.equal(stagePill('verified', 'expense').label, 'Paid');
+  assert.equal(stagePill('verified', 'purchase_request').label, 'Paid');
+});
+
 test('a draft an office sent back shows the remarks', () => {
   assert.equal(sentBackLine({ workflow_status: 'draft', routing: { return_reason: 'Missing signature.' } }), 'An office sent it back: “Missing signature.”');
   assert.equal(sentBackLine({ workflow_status: 'draft', routing: { return_reason: null } }), null);

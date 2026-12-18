@@ -7,7 +7,8 @@ const STAGE = {
   submitted: ['Submitted', 'watch', '◷'],
   endorsed: ['Approved', 'healthy', '✓'],
   returned: ['Returned', 'risk', '✕'],
-  verified: ['Verified', 'healthy', '✓'],
+  // A record with its check entered (the server still says `verified`): label only.
+  verified: ['Paid', 'healthy', '✓'],
   fulfilled: ['Fulfilled', 'healthy', '✓'],
   cancelled: ['Cancelled', 'neutral', '⊘'],
   // Document routing of purchase requests and payroll.

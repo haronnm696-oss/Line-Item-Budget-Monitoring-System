@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  DASH, detailFields, fundedBy, purchaseRequestText, trailSteps, transactionEyebrow,
+  DASH, detailFields, fundedBy, purchaseRequestText, recordedByText, trailSteps, transactionEyebrow,
 } from './transactionDetails.js';
 import {
   DESCRIPTION_HINT, DESCRIPTION_MIN, DESCRIPTION_PLACEHOLDER, REFERENCE_HINT, descriptionError, payeeError,
@@ -58,9 +58,9 @@ test('the details grid lists line item, payee, OR / voucher no., date, source an
   assert.equal(purchaseRequestText({ id: 9, pr_no: null, purpose: 'Glassware' }), 'PR-9 · Glassware');
 });
 
-test('the trail lists returns, recorded and submitted, approved and verified with name, role, date and time', () => {
+test('the trail lists returns, recorded and submitted, approved and the check with name, role, date and time (never "Verified by")', () => {
   const steps = trailSteps(expense);
-  assert.deepEqual(steps.map((s) => s.label), ['Returned by', 'Recorded and submitted by', 'Approved by', 'Verified by']);
+  assert.deepEqual(steps.map((s) => s.label), ['Returned by', 'Recorded and submitted by', 'Approved by', 'Check recorded by']);
   assert.equal(steps[0].who, 'Leo Santos (Project Leader)');
   assert.equal(steps[0].reason, 'Attach the OR.');
   assert.equal(steps[1].who, 'Ana Cruz (Research Assistant)');
@@ -83,7 +83,7 @@ test("a Project Leader's own expense says it went straight to Finance; a step no
   assert.equal(steps[2].who, DASH);
 });
 
-test('payroll shows period, personnel count, line item and the prepared / approved / verified trail', () => {
+test('payroll shows period, personnel count, line item and the prepared / approved / check trail', () => {
   const payroll = {
     kind: 'payroll', id: 'payroll-3-5', period: 'October 2026', people: 2, line_item: 'Honoraria', category: 'PS', reference_no: 'PAY-2026-10',
     trail: [
@@ -95,12 +95,21 @@ test('payroll shows period, personnel count, line item and the prepared / approv
   assert.deepEqual(detailFields(payroll, labels), [
     ['Period', 'October 2026'], ['Personnel', '2 people'], ['Line item', 'PS · Honoraria'], ['Reference', 'PAY-2026-10'],
   ]);
-  assert.deepEqual(trailSteps(payroll).map((s) => s.label), ['Prepared and submitted by', 'Approved by', 'Verified by']);
+  assert.deepEqual(trailSteps(payroll).map((s) => s.label), ['Prepared and submitted by', 'Approved by', 'Check recorded by']);
+});
+
+test('a Transactions row says "Recorded by <name>": who encoded it, else who entered the check; never "Verified by"', () => {
+  assert.equal(recordedByText({ recorded_by: 'Ana Cruz', verified_by: 'Fe Reyes' }), 'Recorded by Ana Cruz');
+  assert.equal(recordedByText({ recorded_by: null, verified_by: 'Fe Reyes' }), 'Recorded by Fe Reyes');
+  assert.equal(recordedByText({ recorded_by: '  ', verified_by: null }), null);
+  assert.match(page, /recordedByText\(row\)/);
+  assert.doesNotMatch(page, /Verified by/);
+  assert.doesNotMatch(readFileSync(new URL('./transactionDetails.js', import.meta.url), 'utf8'), /'Verified by'/);
 });
 
 test('the Transactions dialog shows the details grid, the approval trail and the documents', () => {
   assert.match(page, /eyebrow=\{transactionEyebrow\(docsFor\)\}/);
-  assert.match(page, /chips=\{<ProgramPill value="Verified" \/>\}/);
+  assert.match(page, /chips=\{<ProgramPill value="Paid" tone="healthy" icon="✓" \/>\}/);
   assert.match(page, /amountCaption=\{fundedBy\(docsFor, labels\)/);
   assert.match(page, /detailFields\(docsFor, labels\)\.map/);
   assert.match(page, />Approval trail<\/h3>/);

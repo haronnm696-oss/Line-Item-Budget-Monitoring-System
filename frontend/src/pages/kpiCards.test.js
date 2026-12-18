@@ -54,9 +54,11 @@ test('Project Leader Overview: all four cards are links that keep the current pr
   const page = source('pages/dashboards/ProjectLeaderDashboard.jsx');
   assert.match(page, /const links = leaderOverviewLinks\(picker\.projectId\);/);
   assert.match(page, /links=\{links\}/);
-  const grid = page.slice(page.indexOf('<div className="pl-kpi-grid">'), page.indexOf('function AlertRow'));
+  const grid = page.slice(page.indexOf('<div className="pl-kpi-grid kpi-grid-5">'), page.indexOf('function AlertRow'));
   const cards = grid.split('<KpiCard').slice(1);
   assert.equal(cards.length, 4);
+  // The funder's releases sit right after Remaining (the header shows no summary bar here).
+  assert.match(cards[2], /<ReleasesKpi releases=\{releases\} funder=\{funder\} \/>/);
   // The fourth card is "In routing" (nothing waits for the leader's review any more).
   [['budget', 'budget'], ['spent', 'spent'], ['remaining', 'remaining'], ['time', 'routing']].forEach(([icon, link], index) => {
     assert.ok(cards[index].includes(`icon={KPI_ICONS.${icon}}`), icon);
@@ -68,14 +70,31 @@ test('Project Leader Overview: all four cards are links that keep the current pr
 test('Researcher Overview: all four cards are links that keep the current project', () => {
   const page = source('pages/dashboards/ResearcherDashboard.jsx');
   assert.match(page, /const links = researcherOverviewLinks\(picker\.projectId\);/);
-  const grid = page.slice(page.indexOf('<div className="pl-kpi-grid">'), page.indexOf('<div className="pl-row pl-row-trend">'));
+  const grid = page.slice(page.indexOf('<div className="pl-kpi-grid kpi-grid-5">'), page.indexOf('<div className="pl-row pl-row-trend">'));
   const cards = grid.split('<KpiCard').slice(1);
   assert.equal(cards.length, 4);
+  assert.match(cards[2], /<ReleasesKpi releases=\{funds\.releases\} funder=\{data\.project\?\.funder\} \/>/);
   ['budget', 'spent', 'remaining', 'verified'].forEach((key, index) => {
     assert.ok(cards[index].includes(`icon={KPI_ICONS.${key}}`), key);
     assert.ok(cards[index].includes(`to={links.${key}}`), key);
     assert.equal(/^\s*split$/m.test(cards[index]), cards[index].includes('<Tip>'), key);
   });
+});
+
+test('the releases KPI card: "Available from releases" with the tip, "Released by <funder>" under it', () => {
+  const card = source('components/ReleasesKpi.jsx');
+  assert.match(card, /icon=\{KPI_ICONS\.released\}/);
+  assert.match(card, /label=\{<Tip text=\{RELEASES_TIP\}>\{kpi\.label\}<\/Tip>\}/);
+  // A Tip is a button: the card is not a link.
+  assert.doesNotMatch(card, /\bto=/);
+  // Every Overview and the Program Leader's project page show it; RA and Finance too.
+  for (const page of OVERVIEWS.filter((path) => !path.includes('ProgramLeaderDashboard'))) {
+    assert.match(source(page), /<ReleasesKpi releases=\{funds\.releases\}|<ReleasesKpi releases=\{releases\}/, page);
+  }
+  // Five cards in a row on a wide screen, then 3, 2, 1.
+  const css = source('styles/global.css');
+  assert.match(css, /\.pl-kpi-grid\.kpi-grid-5,\.ld-page \.pl-kpi-grid\.kpi-grid-5\{grid-template-columns:repeat\(5,minmax\(0,1fr\)\);gap:14px\}/);
+  assert.match(css, /\.ld-page \.pl-kpi-grid\.ra-kpi-grid\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)\}/);
 });
 
 test('linked KPI cards show a focus outline', () => {
@@ -86,10 +105,11 @@ test('linked KPI cards show a focus outline', () => {
 
 test('project page: Total budget is the featured card; labels and subtexts as on the Overview', () => {
   const page = source('pages/program/ProgramProjectDetail.jsx');
-  const grid = page.slice(page.indexOf('<div className="pl-kpi-grid">'), page.indexOf('<ProjectDocumentsSection'));
+  const grid = page.slice(page.indexOf('<div className="pl-kpi-grid kpi-grid-5">'), page.indexOf('<ProjectDocumentsSection'));
   const cards = grid.split('<KpiCard').slice(1);
   assert.equal(cards.length, 4);
   const [budget, spent, remaining, time] = cards;
+  assert.match(remaining, /<ReleasesKpi releases=\{funds\.releases\} funder=\{project\.funder\} \/>/);
 
   assert.match(budget, /^\s*featured\b/);
   assert.match(budget, /icon=\{KPI_ICONS\.budget\}\s*label="Total budget"\s*value=\{peso\(project\.budget\)\}/);

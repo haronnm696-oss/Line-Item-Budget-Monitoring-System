@@ -1,7 +1,8 @@
 // The one project header (components/ProjectHeader.jsx) on every page of a
 // project: breadcrumb "Projects › <code> › <page>", the project title as the
 // page's H1 with its status badge, "<code> · Funded by <funder> · <start> –
-// <end>", and three small cards from the funder's releases. Every number
+// <end>", and (except on the Overviews, which show them as a KPI card) a thin
+// summary bar of the funder's releases. Every number
 // comes from GET /projects/:id/balancing -> releases (the same data as the
 // "From the funder: released…" line); nothing is computed here.
 //
@@ -18,14 +19,32 @@ export function funderName(project) {
   return String(name).trim();
 }
 
-/** "RP-2026-101 · Funded by DOST · Jan 1, 2026 – Dec 31, 2026" (missing parts are left out). */
-export function projectMetaLine(project, { funder = null, format = formatDate } = {}) {
+/**
+ * "RP-2026-101 · Funded by DOST · Jan 1, 2026 – Dec 31, 2026" (missing parts
+ * are left out). With `leader` (the Program Leader's project page), the
+ * Project Leader joins the same line: "… · Project Leader: Dr. Cruz".
+ */
+export function projectMetaLine(project, { funder = null, leader, format = formatDate } = {}) {
   if (!project) return '';
   const name = String(funder ?? '').trim() || funderName(project);
   const period = project.start_date || project.end_date
     ? `${format(project.start_date)} – ${format(project.end_date)}`
     : null;
-  return [project.code, name ? `Funded by ${name}` : null, period].filter(Boolean).join(' · ');
+  const lead = leader === undefined ? null : `Project Leader: ${String(leader ?? '').trim() || '—'}`;
+  return [project.code, name ? `Funded by ${name}` : null, period, lead].filter(Boolean).join(' · ');
+}
+
+/**
+ * The releases' numbers count only what the funder has released so far, so
+ * they differ from Total budget / Spent / Remaining (the whole budget). This
+ * says so wherever they are shown (summary bar, Overview KPI card).
+ */
+export const RELEASES_TIP = 'Based on the funds the funder has released so far, not the whole budget.';
+
+/** "Released by DOST"; "Released by the funder" without a name. */
+export function releasedByLabel(funder) {
+  const name = String(funder ?? '').trim();
+  return `Released by ${name || 'the funder'}`;
 }
 
 /**
@@ -38,14 +57,27 @@ export function projectBadge(project) {
   return { value: project.status, ...statusPill(project) };
 }
 
-/** The three summary cards; "—" until the releases are loaded. */
-export function releaseCards(releases) {
+/** The three numbers of the header's summary bar (pages other than the Overview); "—" until loaded. */
+export function releaseCards(releases, funder = null) {
   const amount = (value) => (releases ? peso(value) : '—');
   return [
-    { key: 'released', label: 'Released', value: amount(releases?.released) },
-    { key: 'spent_pending', label: 'Spent and pending', value: amount(releases?.spent_pending) },
-    { key: 'left', label: 'Left to spend', value: amount(releases?.left) },
+    { key: 'released', label: releasedByLabel(funder), value: amount(releases?.released) },
+    { key: 'spent_pending', label: 'Used from releases (spent + pending)', value: amount(releases?.spent_pending) },
+    { key: 'left', label: 'Available from releases', value: amount(releases?.left) },
   ];
+}
+
+/**
+ * The Overviews' releases KPI card (beside Total budget / Spent / Remaining):
+ * "Available from releases" with "Released by <funder>: ₱…" under it.
+ */
+export function releaseKpi(releases, funder = null) {
+  const amount = (value) => (releases ? peso(value) : '—');
+  return {
+    label: 'Available from releases',
+    value: amount(releases?.left),
+    sub: `${releasedByLabel(funder)}: ${amount(releases?.released)}`,
+  };
 }
 
 /** Breadcrumb items: Projects › <code> › <page>; the last one is the current page. */

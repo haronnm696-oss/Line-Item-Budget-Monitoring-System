@@ -39,6 +39,13 @@ export const KPI_ICONS = {
       <path d="M4 7.5 15 4.5v3M16 13.5h.01" />
     </svg>
   ),
+  // Funds received from the funder (an arrow into a tray).
+  released: (
+    <svg viewBox="0 0 24 24" {...stroke} aria-hidden="true">
+      <path d="M12 4v10M8 10l4 4 4-4" />
+      <path d="M4 14v3.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V14" />
+    </svg>
+  ),
   approvals: clock,
   time: clock,
   waiting: clock,

@@ -6,6 +6,7 @@ import { notAssignedText } from '../../lib/myProjects';
 import { pageUrl } from '../../lib/leaderOverviewLinks';
 import LoadState from '../../components/LoadState';
 import ProjectHeader from '../../components/ProjectHeader';
+import ReleasesKpi from '../../components/ReleasesKpi';
 import LateReceipts from '../../components/finance/LateReceipts';
 import RecentDisbursements from '../../components/disbursements/RecentDisbursements';
 import DetailModal from '../../components/DetailModal';
@@ -39,7 +40,8 @@ export default function FinanceDashboard() {
 
   return (
     <div className="ld-page">
-      <ProjectHeader project={picker.project} page="Overview" releases={funds.releases} funder={data?.project?.funder} greeting />
+      {/* The releases are a KPI card below (ReleasesKpi), so the header has no summary bar here. */}
+      <ProjectHeader project={picker.project} page="Overview" funder={data?.project?.funder} greeting summary={false} />
       <div className="pl-head">
         <div>
           <h2 className="page-h2">Overview</h2>
@@ -50,7 +52,7 @@ export default function FinanceDashboard() {
         <LoadState state={overview} loadingText="Loading project data…">
           {data && (
             <>
-              <div className="pl-kpi-grid fin-kpi-grid">
+              <div className="pl-kpi-grid fin-kpi-grid kpi-grid-5">
                 <Kpi hero to={pageUrl('/disbursements', { tab: 'routing' }, picker.projectId)} label="In routing" icon={KPI_ICONS.time} value={inRouting}
                   sub={inRouting > 0 ? `${peso(kpis.in_routing_amount)} moving through the offices` : 'Nothing moving through the offices'} />
                 <Kpi to={pageUrl('/disbursements', {}, picker.projectId)} label={`Spent in ${kpis.month_label ?? 'this month'}`} icon={KPI_ICONS.verified} value={kpis.verified_this_month} format={peso}
@@ -61,6 +63,7 @@ export default function FinanceDashboard() {
                     : 'No verified expenses yet'} />
                 <Kpi to={`/transactions${q}`} label="Total spent" icon={KPI_ICONS.spent} tip={SPENT_RULE} value={kpis.total_spent} format={peso}
                   sub={`${formatPct(kpis.utilization_pct)} of ${peso(kpis.total_budget)}`} />
+                <ReleasesKpi releases={funds.releases} funder={data.project?.funder ?? picker.project?.agency} />
               </div>
 
               <RecentDisbursements rows={data.disbursements} listHref={pageUrl('/disbursements', {}, picker.projectId)} />

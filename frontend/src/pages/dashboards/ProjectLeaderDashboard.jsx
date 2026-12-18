@@ -6,6 +6,7 @@ import { notAssignedText } from '../../lib/myProjects';
 import { formatDate, formatDateTime } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
 import ProjectHeader from '../../components/ProjectHeader';
+import ReleasesKpi from '../../components/ReleasesKpi';
 import AnimatedNumber from '../../components/program/AnimatedNumber';
 import ProgramPill from '../../components/program/ProgramPill';
 import MonthlyExpenseTrend from '../../components/program/MonthlyExpenseTrend';
@@ -47,7 +48,8 @@ export default function ProjectLeaderDashboard() {
 
   return (
     <div className="ld-page">
-      <ProjectHeader project={picker.project} page="Overview" releases={funds.releases} funder={data?.project?.funder} greeting />
+      {/* The releases are a KPI card below (ReleasesKpi), so the header has no summary bar here. */}
+      <ProjectHeader project={picker.project} page="Overview" funder={data?.project?.funder} greeting summary={false} />
       <div className="pl-head">
         <div>
           <h2 className="page-h2">Overview</h2>
@@ -75,7 +77,7 @@ export default function ProjectLeaderDashboard() {
         <LoadState state={overview} loadingText="Loading project data…">
           {data && (
             <>
-              <Kpis kpis={data.kpis} funder={data.project?.funder} agency={data.project?.implementing_agency} links={links} />
+              <Kpis kpis={data.kpis} funder={data.project?.funder} agency={data.project?.implementing_agency} links={links} releases={funds.releases} />
 
               <div className="pl-row pl-row-main">
                 <RecentDisbursements rows={data.disbursements} listHref={links.disbursements} />
@@ -130,14 +132,14 @@ function PastProjects({ projects }) {
   );
 }
 
-function Kpis({ kpis, funder, agency, links }) {
+function Kpis({ kpis, funder, agency, links, releases }) {
   const utilization = Number(kpis.utilization_pct) || 0;
   const budget = Number(kpis.total_budget) || 0;
   const remaining = Number(kpis.remaining) || 0;
   const inRouting = Number(kpis?.in_routing) || 0;
 
   return (
-    <div className="pl-kpi-grid">
+    <div className="pl-kpi-grid kpi-grid-5">
       <KpiCard
         featured
         icon={KPI_ICONS.budget}
@@ -163,6 +165,7 @@ function Kpis({ kpis, funder, agency, links }) {
         sub={`${formatPct(budget > 0 ? (remaining / budget) * 100 : 0)} still available`}
         to={links.remaining}
       />
+      <ReleasesKpi releases={releases} funder={funder} />
       <KpiCard
         icon={KPI_ICONS.time}
         label="In routing"

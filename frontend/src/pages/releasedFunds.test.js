@@ -84,24 +84,32 @@ test('a funder draft cannot be submitted before a release or over what is left; 
 
 // ------------------------------------------------------------ pages
 
-test('the releases come from the balancing endpoint; the header cards show them (no separate released line)', () => {
+test('the releases come from the balancing endpoint; the header summary bar shows them (no separate released line)', () => {
   assert.match(hook, /useApiData\(projectId \? ENDPOINTS\.balancing\(projectId\) : null\)/);
   assert.match(hook, /state\.data\?\.releases/);
   assert.match(hook, /recordBlocked: recordBlocked\(releases, lineItems\)/);
   assert.doesNotMatch(component, /ReleasedLine|released-line/);
   assert.match(component, /<p className="program-help no-release-hint">\{NO_RELEASE_HINT\}<\/p>/);
-  // The project header loads them itself unless the page passes its own.
+  // The project header loads them itself unless the page passes its own (or shows no summary bar).
   const header = source('../components/ProjectHeader.jsx');
-  assert.match(header, /const own = useReleases\(releases === undefined \? project\?\.id \?\? null : null\);/);
-  assert.match(header, /releaseCards\(shown\)/);
+  assert.match(header, /const own = useReleases\(summary && releases === undefined \? project\?\.id \?\? null : null\);/);
+  assert.match(header, /releaseCards\(releases, funder\)/);
 });
 
-test('every overview and spending page shows the releases in the project header', () => {
+test('every spending page shows the releases in the project header; the Overviews in a KPI card', () => {
   for (const [name, page] of Object.entries(pages)) {
     assert.doesNotMatch(page, /<ReleasedLine/, name);
     if (name === 'plTransactions') {
       // Every role's Transactions: the header loads the releases.
       assert.match(page, /<ProjectHeader project=\{picker\.project\} page=\{transactionsTitle\(roleCode\)\} \/>/, name);
+      continue;
+    }
+    if (name.endsWith('Overview')) {
+      // No summary bar: the same numbers as the KPI card would show twice.
+      assert.match(page, /<ProjectHeader project=\{picker\.project\} page="Overview"[^>]*summary=\{false\}/, name);
+      // (The Project Leader's goes through its Kpis component: releases={funds.releases}.)
+      assert.match(page, /<ReleasesKpi releases=\{funds\.releases\}|releases=\{funds\.releases\} \/>[\s\S]*<ReleasesKpi releases=\{releases\}/, name);
+      assert.match(page, /const funds = useReleases\(/, name);
       continue;
     }
     assert.match(page, /<ProjectHeader project=\{picker\.project\} page="[^"]+" releases=\{funds\.releases\}/, name);

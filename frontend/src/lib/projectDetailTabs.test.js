@@ -109,15 +109,15 @@ test('the page reads the tab from the URL and writes it back (refresh, Back, sha
   assert.match(page, /const \{ tab, sub \} = readDetailTab\(searchParams, location\.hash\);/);
   assert.match(page, /setSearchParams\(detailTabSearch\(searchParams, nextTab, nextSub\), \{ state: location\.state, preventScrollReset: true \}\)/);
   assert.match(page, /<DetailTabs label="Project sections" idPrefix="pd" tabs=\{DETAIL_TABS\} current=\{tab\} counts=\{counts\}/);
-  // Saving a dialog reloads the data but keeps the URL, so the same tab stays open.
-  assert.match(page, /function saved\(message\) \{\s*setDialog\(null\);\s*setNotice\(message\);\s*setReloadKey\(\(value\) => value \+ 1\);\s*\}/);
+  // Saving a dialog reloads the data (and the releases KPI) but keeps the URL, so the same tab stays open.
+  assert.match(page, /function saved\(message\) \{\s*setDialog\(null\);\s*setNotice\(message\);\s*setReloadKey\(\(value\) => value \+ 1\);\s*refreshFunds\(\);\s*\}/);
 });
 
 test('header stays above the tabs: KPI cards, then the tab row', () => {
-  const kpis = page.indexOf('<div className="pl-kpi-grid">');
+  const kpis = page.indexOf('<div className="pl-kpi-grid kpi-grid-5">');
   const tabRow = page.indexOf('<DetailTabs label="Project sections"');
-  const head = page.indexOf('<div className="program-page-head">');
-  assert.ok(head < kpis && kpis < tabRow);
+  const head = page.indexOf('<ProjectHeader');
+  assert.ok(head > 0 && head < kpis && kpis < tabRow);
   assert.match(page, /\{headline && <span className="pd-runs">\{headline\}<\/span>\}/);
 });
 

@@ -20,6 +20,8 @@ import QuarterlyReportCard from '../../components/reports/QuarterlyReportCard';
 import { useAuth } from '../../context/AuthContext';
 import { lifecycleHeadline } from '../../lib/projectStatus';
 import ProjectHeader from '../../components/ProjectHeader';
+import ReleasesKpi from '../../components/ReleasesKpi';
+import { useReleases } from '../../lib/releasedFunds';
 import { archivedNote, isArchived } from '../../lib/projectArchive';
 import { DETAIL_SUB_TABS, DETAIL_TABS, detailTabCounts, detailTabSearch, readDetailTab } from '../../lib/projectDetailTabs';
 import PurchaseRequestsSection from '../../components/projects/PurchaseRequestsSection';
@@ -69,10 +71,15 @@ export default function ProgramProjectDetail() {
     setSearchParams(detailTabSearch(searchParams, nextTab, nextSub), { state: location.state, preventScrollReset: true });
   };
 
+  // The funder's releases for the releases KPI card (released so far, available from them).
+  const funds = useReleases(id);
+  const refreshFunds = funds.refresh;
+
   function saved(message) {
     setDialog(null);
     setNotice(message);
     setReloadKey((value) => value + 1);
+    refreshFunds();
   }
 
   useEffect(() => {
@@ -124,6 +131,11 @@ export default function ProgramProjectDetail() {
   const headline = lifecycleHeadline(data.lifecycle, project, formatDate);
   const archived = isArchived(data.lifecycle) || isArchived(project);
   const archivedText = archivedNote(data.lifecycle, formatDate);
+  // "More details" under the meta line: Funder ref., then the MOA lines (MOA no., R&D committee, fund source, Duration).
+  const moreDetails = [
+    project.funder_reference ? `Funder ref. ${project.funder_reference}` : null,
+    ...agreementLines(project.agreement, formatDate),
+  ].filter(Boolean);
   const counts = detailTabCounts({
     releases: tranches.length,
     members: team.length,
@@ -183,10 +195,19 @@ export default function ProgramProjectDetail() {
   return (
     <>
       {/* The same project header as every role's project pages: breadcrumb, title with its status
-          (Archived when archived), "<code> · Funded by <funder> · <start> – <end>", the three release cards. */}
+          (Archived when archived) and one line "<code> · Funded by <funder> · <start> – <end> · Project Leader: …".
+          Funder ref. and the MOA lines (with Duration) are behind "More details". The releases are a KPI
+          card below (ReleasesKpi), so the header has no summary bar here. */}
       <ProjectHeader
         project={{ ...project, archived }}
         projectsTo="/program-projects"
+        summary={false}
+        leader={project.project_leader}
+        details={moreDetails.length > 0 && (
+          <ul className="pd-agreement" aria-label="Project details">
+            {moreDetails.map((line) => <li key={line}>{line}</li>)}
+          </ul>
+        )}
         actions={(
           <>
             {setup && (
@@ -208,15 +229,6 @@ export default function ProgramProjectDetail() {
         )}
       >
         <div className="pd-head">
-          <p className="program-sub">
-            {project.funder_reference ? `Funder ref. ${project.funder_reference} · ` : ''}
-            Project Leader: {project.project_leader || '—'}
-          </p>
-          {agreementLines(project.agreement, formatDate).length > 0 && (
-            <ul className="pd-agreement" aria-label="Memorandum of Agreement">
-              {agreementLines(project.agreement, formatDate).map((line) => <li key={line}>{line}</li>)}
-            </ul>
-          )}
           {/* Older projects may have no grant: noted here only, nothing else is blocked. */}
           {setup && !setup.funder_grant && (
             <p className="pu-hint pd-grant-missing" role="note"><span aria-hidden="true">⚠ </span>{GRANT_NOT_ENTERED}</p>
@@ -239,8 +251,8 @@ export default function ProgramProjectDetail() {
         {notice && <div className="program-banner ok">{notice}</div>}
       </div>
 
-      {/* The Overview's KPI cards (KpiCard), with this project's numbers. */}
-      <div className="pl-kpi-grid">
+      {/* The Overview's KPI cards (KpiCard), with this project's numbers; the funder's releases beside them. */}
+      <div className="pl-kpi-grid kpi-grid-5">
         <KpiCard
           featured
           icon={KPI_ICONS.budget}
@@ -262,6 +274,7 @@ export default function ProgramProjectDetail() {
           value={peso(project.remaining)}
           sub={`${formatPct(remainingPct(project))} still available`}
         />
+        <ReleasesKpi releases={funds.releases} funder={project.funder} />
         <KpiCard
           icon={KPI_ICONS.time}
           label="Time elapsed"
