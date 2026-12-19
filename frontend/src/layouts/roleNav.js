@@ -56,7 +56,6 @@ export const ROLE_NAV = {
     {
       label: 'Encode',
       items: [
-        { to: '/expenses', label: 'Expenses and receipts', icon: 'receipt' },
         { to: '/purchase-requests', label: 'Purchase requests', icon: 'cart' },
         { to: '/payroll', label: 'Payroll', icon: 'payroll' },
         { to: '/documents', label: 'Documents', icon: 'documents' },
@@ -68,6 +67,8 @@ export const ROLE_NAV = {
         { to: '/tracking', label: 'Tracking', icon: 'tracking', badge: 'tracking' },
         // Read only: what was paid (with payroll names), after Tracking (what is still moving).
         { to: '/disbursements', label: 'List of disbursements', icon: 'disbursements' },
+        // Made by the checks (nothing is encoded here): receipts are attached to them.
+        { to: '/expenses', label: 'Expenses and receipts', icon: 'receipt' },
         { to: '/balancing-query', label: 'Balancing query', icon: 'balance' },
       ],
     },

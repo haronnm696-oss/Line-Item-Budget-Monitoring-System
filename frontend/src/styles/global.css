@@ -3885,11 +3885,13 @@ button.pp-menu-item{
 @media (min-width: 1440px){
   .project-header .project-kpis > .pl-kpi-grid.has-more{grid-template-columns:repeat(6,minmax(0,1fr))}
 }
-/* Second row: compact cards. Icon and label left, the value right on the same line; a line or bar below. */
-.project-header .project-kpi-extra .pl-kpi{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:10px;row-gap:4px}
-.project-header .project-kpi-extra .pl-kpi-head{flex:1 1 auto}
-.project-header .project-kpi-extra .pl-kpi-value{margin-left:auto;font-size:20px}
-.project-header .project-kpi-extra .pl-kpi-sub,.project-header .project-kpi-extra .pl-track{flex:1 0 100%}
+/* Second row: compact cards, the value in one place on every card: a grid of icon + label (left column,
+   may wrap) and the value (right column, never wraps), on one line and vertically centered on the label;
+   a line or bar below spans the card, so it never moves the value. */
+.project-header .project-kpi-extra .pl-kpi{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px;row-gap:4px}
+.project-header .project-kpi-extra .pl-kpi-head{grid-column:1;grid-row:1}
+.project-header .project-kpi-extra .pl-kpi-value{grid-column:2;grid-row:1;align-self:center;justify-self:end;margin:0;font-size:20px}
+.project-header .project-kpi-extra .pl-kpi-sub,.project-header .project-kpi-extra .pl-track{grid-column:1 / -1}
 @media (max-width: 1279px){
   .project-header .project-kpis > .pl-kpi-grid,
   .project-header .project-kpis > .pl-kpi-grid.has-more{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -3905,6 +3907,7 @@ button.pp-menu-item{
   .project-header .project-kpis > .pl-kpi-grid.has-more{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .project-header .project-kpi-row > .kpi-budget{grid-column:1 / -1}
   .project-header .project-kpis .pl-kpi{padding:12px;gap:5px}
+  .project-header .project-kpi-extra .pl-kpi{column-gap:10px}
   .project-header .project-kpis .pl-kpi-value{font-size:20px}
   .project-header .project-kpis .pl-kpi-label{font-size:12px}
   /* Bars only on Total budget and Total spent. */

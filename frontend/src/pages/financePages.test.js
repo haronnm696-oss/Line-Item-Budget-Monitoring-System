@@ -38,7 +38,7 @@ test('the Finance "Expenses and receipts" page is gone; the Research Assistant k
   assert.deepEqual(ROUTE_ROLES['/expenses'], ['RA']);
   assert.doesNotMatch(source('App.jsx'), /FinanceExpenses/);
   assert.match(source('App.jsx'), /\['\/expenses', <AssistantExpenses \/>\]/);
-  assert.equal(ROLE_NAV.RA[1].items[0].label, 'Expenses and receipts');
+  assert.equal(ROLE_NAV.RA.find((group) => group.label === 'Project records').items.find((item) => item.to === '/expenses').label, 'Expenses and receipts');
 });
 
 test('the Finance Overview has no Record expense and no Missing receipts card; its KPI opens Transactions', () => {

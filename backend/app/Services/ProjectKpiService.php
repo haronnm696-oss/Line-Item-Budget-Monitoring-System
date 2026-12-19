@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Expense;
 use App\Models\Project;
 
 /**
@@ -38,6 +39,12 @@ class ProjectKpiService
             // Purchase requests and payroll moving through the offices.
             'in_routing' => count($routing),
             'in_routing_amount' => round((float) collect($routing)->sum('amount'), 2),
+            // Older expenses submitted or approved before routing, waiting for
+            // their check (with in_routing: the Research Assistant's Tracking count).
+            'awaiting_check' => Expense::query()
+                ->where('project_id', $project->id)
+                ->whereIn('workflow_status', ExpenseWorkflowService::AWAITING_CHECK)
+                ->count(),
             // Who the two shares belong to (the Total budget line).
             'funder' => ProjectFinancialService::sourceLabels($project)['funder'],
             'implementing_agency' => ProjectFinancialService::implementingAgencyName($project),

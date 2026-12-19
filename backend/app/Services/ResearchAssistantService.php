@@ -130,8 +130,10 @@ class ResearchAssistantService
             $counts[$name] = $this->count($project, $user, $name, $type);
         }
 
+        // A list of every type (Tracking) shows a paid purchase request or
+        // payroll once: its own row, not also the expenses its check made.
         $items = collect($types)
-            ->flatMap(fn ($t) => $this->query($project, $t, $tab)->get()->map(fn ($record) => $this->item($t, $record, $user)))
+            ->flatMap(fn ($t) => $this->query($project, $t, $tab, $type === null)->get()->map(fn ($record) => $this->item($t, $record, $user)))
             ->sortByDesc(fn ($item) => [$item['updated_at'] ?? '', $item['key']])
             ->values()
             ->all();
@@ -153,8 +155,10 @@ class ResearchAssistantService
         $compliance = $this->financials->compliance($project);
         $leaders = $project->usersWithRole('project-leader')->orderBy('name')->pluck('name');
 
+        // One row per payment: a check of a purchase request or payroll shows
+        // as that record ("Paid (check issued)"), not also as its expenses.
         $latest = collect(self::TYPES)
-            ->flatMap(fn ($t) => $this->records($project, $t)->orderByDesc('updated_at')->orderByDesc('id')->limit(8)->get()
+            ->flatMap(fn ($t) => $this->records($project, $t, true)->orderByDesc('updated_at')->orderByDesc('id')->limit(8)->get()
                 ->map(fn ($record) => $this->item($t, $record, $user)))
             ->sortByDesc(fn ($item) => [$item['updated_at'] ?? '', $item['key']])
             ->take(8)
@@ -331,15 +335,27 @@ class ResearchAssistantService
         ][$type];
     }
 
-    /** Every record of the type on the project, whoever prepared it. */
-    private function records(Project $project, string $type): Builder
+    /**
+     * Every record of the type on the project, whoever prepared it.
+     * $oncePerPayment leaves out the expenses made by the check of a
+     * purchase request or payroll (that record is listed instead); older
+     * expenses without one stay.
+     */
+    private function records(Project $project, string $type, bool $oncePerPayment = false): Builder
     {
-        return $this->model($type)::query()->where('project_id', $project->id);
+        $query = $this->model($type)::query()->where('project_id', $project->id);
+        if ($oncePerPayment && $type === 'expense') {
+            // `source` is set only by the check (DisbursementRoutingService);
+            // an older expense linked to a purchase request by hand is manual.
+            $query->whereNotIn('source', [Expense::SOURCE_PURCHASE_REQUEST, Expense::SOURCE_PAYROLL]);
+        }
+
+        return $query;
     }
 
-    private function query(Project $project, string $type, string $tab): Builder
+    private function query(Project $project, string $type, string $tab, bool $oncePerPayment = false): Builder
     {
-        $query = $this->records($project, $type);
+        $query = $this->records($project, $type, $oncePerPayment);
 
         // 'all': every stage (the Expenses and Purchase requests pages).
         return $tab === 'all' ? $query : $query->whereIn('workflow_status', self::STAGES[$tab][$type]);

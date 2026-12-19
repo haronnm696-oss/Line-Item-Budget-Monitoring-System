@@ -850,4 +850,27 @@ class DisbursementRoutingService
     {
         return 'document';
     }
+
+    /** "purchase request" or "payroll", by the record. */
+    protected function nounFor(Model $record): string
+    {
+        return match (true) {
+            $record instanceof PurchaseRequest => 'purchase request',
+            $record instanceof PayrollBatch => 'payroll',
+            default => $this->noun(),
+        };
+    }
+
+    /** What to do next, where the general message would not say it. */
+    protected function stageMessage(string $stage, string $verb, string $noun): ?string
+    {
+        if ($stage === 'draft' && $verb === 'paid') {
+            return "This {$noun} is still a draft. Record the first office before entering the check.";
+        }
+        if ($stage === 'draft' && $verb === 'sent back to draft') {
+            return "This {$noun} is already a draft.";
+        }
+
+        return null;
+    }
 }

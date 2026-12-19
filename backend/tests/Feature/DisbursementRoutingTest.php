@@ -280,6 +280,95 @@ class DisbursementRoutingTest extends TestCase
         $this->assertCount(3, $response->json('routing.history'));
     }
 
+    public function test_a_refused_step_says_plainly_why_and_names_the_record(): void
+    {
+        $request = $this->draftRequest();
+        $batch = $this->draftBatch();
+        $error = fn ($response) => $response->assertStatus(422)->json('errors.workflow_status.0');
+
+        // A draft: record the first office before the check.
+        $this->assertSame('This purchase request is still a draft. Record the first office before entering the check.',
+            $error($this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-1', 'date_issued' => $this->day(0)])));
+        $this->assertSame('This payroll is still a draft. Record the first office before entering the check.',
+            $error($this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-2', 'date_issued' => $this->day(0)])));
+        $this->assertSame('This purchase request is already a draft.',
+            $error($this->postJson("/api/purchase-requests/{$request->id}/back-to-draft", ['remarks' => 'Again'])));
+
+        // Paid: nothing else can happen to it.
+        $this->routeTo($request, 'CASHIER');
+        $this->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-1', 'date_issued' => $this->day(0)])->assertOk();
+        foreach ([
+            ['issue-check', ['check_no' => 'CHK-3', 'date_issued' => $this->day(0)]],
+            ['routing-steps', $this->step('OP')],
+            ['back-to-draft', ['remarks' => 'Again']],
+            ['cancel', ['reason' => 'No longer needed']],
+        ] as [$action, $body]) {
+            $this->assertSame('This purchase request has already been paid.', $error($this->postJson("/api/purchase-requests/{$request->id}/{$action}", $body)), $action);
+        }
+        $this->routeTo($batch, 'CASHIER');
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-2', 'date_issued' => $this->day(0)])->assertOk();
+        $this->assertSame('This payroll has already been paid.',
+            $error($this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-4', 'date_issued' => $this->day(0)])));
+
+        // Cancelled.
+        $other = $this->draftRequest();
+        $this->postJson("/api/purchase-requests/{$other->id}/cancel", ['reason' => 'No longer needed'])->assertOk();
+        $this->assertSame('This purchase request has been cancelled.', $error($this->postJson("/api/purchase-requests/{$other->id}/routing-steps", $this->step('OP'))));
+
+        // No message is left in the old "cannot be X while it is Y" form.
+        $this->assertStringNotContainsString('while it is', (string) file_get_contents(app_path('Services/Concerns/RunsWorkflow.php')));
+    }
+
+    public function test_a_paid_record_is_one_row_on_the_overview_and_tracking_and_its_expenses_stay_on_the_expenses_page(): void
+    {
+        $older = $this->expenseIn('verified', null, true, ['description' => 'Older expense without routing']);
+        $waiting = $this->expenseIn('submitted', null, true, ['description' => 'Older expense waiting for its check']);
+        $request = $this->draftRequest();
+        $this->routeTo($request, 'CASHIER');
+        $this->actingAs($this->assistant)->postJson("/api/purchase-requests/{$request->id}/issue-check", ['check_no' => 'CHK-9', 'date_issued' => $this->day(0)])->assertOk();
+        $batch = $this->draftBatch();
+        $this->routeTo($batch, 'CASHIER');
+        $this->postJson("/api/payroll-batches/{$batch->id}/issue-check", ['check_no' => 'CHK-10', 'date_issued' => $this->day(0)])->assertOk();
+        $made = Expense::whereIn('source', [Expense::SOURCE_PURCHASE_REQUEST, Expense::SOURCE_PAYROLL])->pluck('id')->map(fn ($id) => 'expense-' . $id)->all();
+        $this->assertCount(2, $made);
+
+        $keys = fn (array $items) => array_column($items, 'key');
+        $latest = $this->getJson("/api/projects/{$this->project->id}/assistant-overview")->assertOk()->json('submissions');
+        $this->assertSame([], array_values(array_intersect($made, $keys($latest))));
+        $this->assertContains('expense-' . $older->id, $keys($latest));
+        $this->assertContains('expense-' . $waiting->id, $keys($latest));
+        $paid = collect($latest)->firstWhere('key', 'purchase_request-' . $request->id);
+        $this->assertSame('paid', $paid['workflow_status']);
+        $this->assertNotNull(collect($latest)->firstWhere('key', 'payroll-' . $batch->id));
+
+        // Every type at once (Tracking, any tab): no check-made expense.
+        foreach (['waiting', 'completed', 'all'] as $tab) {
+            $items = $this->getJson("/api/projects/{$this->project->id}/my-submissions?tab={$tab}")->assertOk()->json('items');
+            $this->assertSame([], array_values(array_intersect($made, $keys($items))), $tab);
+        }
+        $this->assertSame(['expense-' . $waiting->id], $keys($this->getJson("/api/projects/{$this->project->id}/my-submissions?tab=waiting")->json('items')));
+
+        // The Expenses and receipts page still lists every expense.
+        $expenses = $keys($this->getJson("/api/projects/{$this->project->id}/my-submissions?tab=all&type=expense")->json('items'));
+        foreach ([...$made, 'expense-' . $older->id, 'expense-' . $waiting->id] as $key) {
+            $this->assertContains($key, $expenses);
+        }
+    }
+
+    public function test_the_in_routing_kpi_counts_older_expenses_waiting_for_their_check_apart(): void
+    {
+        $this->expenseIn('submitted');
+        $this->expenseIn('endorsed');
+        $this->expenseIn('verified');
+        $request = $this->draftRequest();
+        $this->routeTo($request, 'BUDGET');
+
+        $kpis = $this->actingAs($this->assistant)->getJson("/api/projects/{$this->project->id}/balancing")->assertOk()->json('kpis');
+        $this->assertSame([1, 2], [$kpis['in_routing'], $kpis['awaiting_check']]);
+        // Together they are the Research Assistant's Tracking count.
+        $this->assertSame(3, $this->getJson("/api/projects/{$this->project->id}/assistant-overview")->json('kpis.waiting'));
+    }
+
     public function test_after_the_check_the_timeline_keeps_every_office_with_its_date(): void
     {
         $request = $this->draftRequest();

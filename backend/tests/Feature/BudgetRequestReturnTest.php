@@ -108,9 +108,9 @@ class BudgetRequestReturnTest extends TestCase
         $pending = $this->realignment();
         $this->actingAs($this->projectLeader)->postJson("/api/budget-requests/{$pending}/resubmit", [
             'from_lib_category_id' => $this->lineItem->id, 'to_lib_category_id' => $this->equipment->id, 'amount' => 10, 'justification' => 'x',
-        ])->assertStatus(422)->assertJsonPath('errors.status.0', 'This budget request cannot be resubmitted while it is pending.');
+        ])->assertStatus(422)->assertJsonPath('errors.status.0', 'This budget request is pending, so it cannot be resubmitted.');
         $this->actingAs($this->projectLeader)->postJson("/api/budget-requests/{$pending}/withdraw")
-            ->assertStatus(422)->assertJsonPath('errors.status.0', 'This budget request cannot be withdrawn while it is pending.');
+            ->assertStatus(422)->assertJsonPath('errors.status.0', 'This budget request is pending, so it cannot be withdrawn.');
     }
 
     public function test_resubmit_sends_it_back_once_with_one_audit_entry_and_one_notification(): void
@@ -208,7 +208,7 @@ class BudgetRequestReturnTest extends TestCase
 
         $this->actingAs($this->projectLeader)
             ->postJson("/api/budget-requests/{$id}/resubmit", ['project_tranche_id' => $this->tranche->id, 'justification' => 'x'])
-            ->assertStatus(422)->assertJsonPath('errors.status.0', 'This budget request cannot be resubmitted while it is withdrawn.');
+            ->assertStatus(422)->assertJsonPath('errors.status.0', 'This budget request has been withdrawn, so it cannot be resubmitted.');
         $this->actingAs($this->projectLeader)->postJson("/api/budget-requests/{$id}/withdraw")->assertStatus(422);
 
         // The tranche is free: a new fund release request is accepted.
