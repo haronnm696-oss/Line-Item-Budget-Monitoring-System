@@ -50,7 +50,6 @@ export default function ResearchAssistantDashboard() {
         project={picker.project}
         page="Overview"
         funder={data?.project?.funder}
-        greeting
         funds={funds}
         kpiExtra={data && (
           <>

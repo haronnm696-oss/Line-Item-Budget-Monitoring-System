@@ -4,8 +4,8 @@ import { greetingText, msUntilNextGreeting } from './greeting';
 /**
  * The greeting for the signed-in user in Manila time. It re-renders at the
  * next 12:00 / 18:00 / 00:00 boundary, and when the tab becomes visible
- * again (timers can stall while a laptop sleeps). Used by the top bar
- * (Program Leader) and above the project header on each Overview.
+ * again (timers can stall while a laptop sleeps). Used once, by the top
+ * bar (RoleShell), for every role on every page.
  */
 export function useGreeting(name) {
   const [now, setNow] = useState(() => new Date());

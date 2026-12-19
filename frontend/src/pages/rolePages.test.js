@@ -18,15 +18,23 @@ function sourceFiles(dir = SRC) {
 
 const rel = (path) => path.slice(SRC.length).replace(/\\/g, '/');
 
-test('the top bar has the project switcher where the greeting was (greeting kept for the Program Leader), and no project <select>', () => {
+test('the top bar greets every role on every page; the project switcher sits right of the greeting, and no project <select>', () => {
   const shell = source('layouts/RoleShell.jsx');
   const header = shell.slice(shell.indexOf('<header className="program-topbar">'), shell.indexOf('</header>'));
   assert.ok(header.length > 0);
   assert.doesNotMatch(header, /<select|topBarExtra/);
-  // A role with projects: the switcher, at the left (before the spacer); no workspaces: the greeting.
-  assert.match(header, /\{hasWorkspaces \? \(\s*<WorkspaceSwitcher \/>\s*\) : \(\s*<span ref=\{greetingRef\}/);
-  assert.ok(header.indexOf('<WorkspaceSwitcher />') < header.indexOf('<span className="spacer" />'), 'switcher left of the spacer');
+  // One RoleShell for every role (Program Leader and the project roles), so one greeting for all.
+  assert.match(source('layouts/ProgramLayout.jsx'), /<RoleShell/);
+  assert.match(source('layouts/RoleLayout.jsx'), /<RoleShell/);
+  assert.match(shell, /const greeting = useGreeting\(user\?\.name\);/);
+  // The greeting always; the switcher beside it (never instead of it) with workspaces.
+  assert.match(header, /<span className="program-topbar-title">\{greeting\}<\/span>\s*\{hasWorkspaces && <WorkspaceSwitcher \/>\}\s*<span className="spacer" \/>/);
+  assert.doesNotMatch(header, /hasWorkspaces \?/, 'not one or the other');
+  // Right of Back and its divider.
+  assert.ok(header.indexOf('program-back-divider') < header.indexOf('program-topbar-title'), 'greeting right of Back');
   assert.equal(header.match(/<WorkspaceSwitcher \/>/g).length, 1);
+  // No title repeating the greeting text.
+  assert.doesNotMatch(header, /title=\{greeting\}/);
   assert.match(shell, /const hasWorkspaces = Boolean\(workspaces\?\.length\);/);
   const layout = source('layouts/RoleLayout.jsx');
   assert.doesNotMatch(layout, /TopBarProjectPicker|topBarExtra/);
@@ -79,14 +87,19 @@ test('the project switcher: a code-only button (title and role in its label) wit
   assert.doesNotMatch(switcher, /Add project|Change role|api\/program|assignToProject|updateProgramUserRole/);
   const css = source('styles/global.css');
   assert.match(css, /\.ws-option-text\{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap\}/);
-  // The switcher gives way: it shrinks and cuts the code with "…"; on phones it is icon-size.
+  // A code longer than 240px ends in "…"; on phones the switcher is icon-size.
   assert.match(css, /\.ws-switch-code\{[^}]*overflow:hidden;text-overflow:ellipsis\}/);
   assert.match(css, /\.ws-switch-btn\{[^}]*min-width:0;max-width:min\(240px, 100%\);/);
   assert.match(css, /\.ws-switch-btn\{justify-content:center;width:44px;min-width:44px;height:44px;padding:0\}/);
   assert.doesNotMatch(css, /ws-switch-(static|eyebrow|name|text)\b/);
-  // The Program Leader's greeting is still shown whole or not at all.
-  assert.match(css, /\.program-topbar-title\.is-clipped\{visibility:hidden\}/);
-  assert.match(source('layouts/RoleShell.jsx'), /className=\{`program-topbar-title\$\{greetingFits \? '' : ' is-clipped'\}`\}/);
+  // The greeting (15px, medium) is what gives way on a narrow bar: cut with "…", before the
+  // switcher and everything at its right (they keep their size).
+  assert.match(css, /\.program-topbar-title\{\s*flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;\s*font-size:15px;font-weight:500;/);
+  assert.match(css, /\.program-shell \.program-topbar > :not\(\.program-topbar-title\):not\(\.spacer\)\{flex-shrink:0\}/);
+  assert.match(css, /\.program-shell \.program-topbar > \.pu-menu-wrap:has\(\.ws-switch-btn\)\{display:flex;flex:0 0 auto;min-width:0\}/);
+  // No longer hidden when it does not fit whole.
+  assert.doesNotMatch(css, /program-topbar-title\.is-clipped/);
+  assert.doesNotMatch(source('layouts/RoleShell.jsx'), /useFitsWhole|is-clipped|greetingFits/);
   const menu = source('components/ActionMenu.jsx');
   assert.match(menu, /aria-label=\{buttonLabel\}/);
   assert.match(menu, /role=\{radio \? 'menuitemradio' : 'menuitem'\}/);

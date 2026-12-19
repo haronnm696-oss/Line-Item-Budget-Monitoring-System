@@ -36,7 +36,6 @@ export default function ResearcherDashboard() {
         project={picker.project}
         page="Overview"
         funder={data?.project?.funder}
-        greeting
         funds={funds}
         kpiLinks={links}
         kpiExtra={data && (

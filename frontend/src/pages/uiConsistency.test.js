@@ -192,11 +192,11 @@ test('sidebar: the records group is "Records" for every role; work groups keep t
   assert.deepEqual(labels('RES'), [null, 'View', 'Records']);
 });
 
-test('every Overview page: the project header with the greeting, then the H2 "Overview" (Program Leader: All projects)', () => {
+test('every Overview page: the project header (the greeting is in the top bar), then the H2 "Overview" (Program Leader: All projects)', () => {
   assert.match(source('pages/dashboards/ProgramLeaderDashboard.jsx'), /<h1 className="program-h1">Overview<\/h1>\s*<p className="program-sub">All projects<\/p>/);
   for (const page of ['ProjectLeaderDashboard', 'ResearchAssistantDashboard', 'FinanceDashboard', 'ResearcherDashboard']) {
     const text = source(`pages/dashboards/${page}.jsx`);
-    assert.match(text, /<ProjectHeader\s+project=\{picker\.project\}\s+page="Overview"\s+funder=\{data\?\.project\?\.funder\}\s+greeting\s+funds=\{funds\}/, page);
+    assert.match(text, /<ProjectHeader\s+project=\{picker\.project\}\s+page="Overview"\s+funder=\{data\?\.project\?\.funder\}\s+funds=\{funds\}/, page);
     assert.match(text, /(<\/ProjectHeader>|\/>)\s*<div className="pl-head">\s*<div>\s*<h2 className="page-h2">Overview<\/h2>/, page);
     assert.doesNotMatch(text, /program-h1/, page);
   }

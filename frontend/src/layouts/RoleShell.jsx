@@ -210,26 +210,6 @@ function currentNavItem(navGroups, pathname) {
     .sort((a, b) => b.to.length - a.to.length)[0] ?? null;
 }
 
-/**
- * False while the element's text does not fit on one line (it would be cut
- * with "…"). The element keeps its box (visibility only), so it is measured
- * again whenever the bar is resized.
- */
-function useFitsWhole(ref, text) {
-  const [fits, setFits] = useState(true);
-
-  useEffect(() => {
-    const element = ref.current;
-    if (!element || typeof ResizeObserver === 'undefined') return undefined;
-    const measure = () => setFits(element.clientWidth > 0 && element.scrollWidth <= element.clientWidth + 1);
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref, text]);
-
-  return fits;
-}
-
 function todayLabel() {
   return formatInManila(new Date(), { weekday: 'long', day: 'numeric', month: 'long' });
 }
@@ -237,8 +217,9 @@ function todayLabel() {
 /**
  * The shared shell for every role: sidebar (270px, section labels, active
  * state, gold badge counts, Collapse with saved state, 76px
- * rail), header (project switcher, or the greeting for the Program Leader;
- * Philippine date, bell, user chip and menu) and
+ * rail), header (the greeting for every role, then the project switcher
+ * when there are several projects or roles; Philippine date, bell, user
+ * chip and menu) and
  * a per-page error boundary. The browser tab title is the current page name.
  *
  * @param {object} props
@@ -259,8 +240,6 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const profileRef = useRef(null);
   const greeting = useGreeting(user?.name);
-  const greetingRef = useRef(null);
-  const greetingFits = useFitsWhole(greetingRef, greeting);
   const pageName = currentNavItem(navGroups, location.pathname)?.label ?? PAGE_NAMES[location.pathname] ?? null;
   // Header Back (lib/backNav.js): the history entry the shell opened on is where in-app history starts.
   const [entryIndex] = useState(() => historyIndex(window.history.state));
@@ -416,15 +395,11 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
             </>
           )}
 
-          {/* A role with projects: the project switcher where the greeting was (a code-only button with
-              several projects, nothing with one: the H1 names the project); the greeting moves above
-              the project header on the Overview.
-              The Program Leader (no workspaces) keeps the greeting, shown whole or not at all. */}
-          {hasWorkspaces ? (
-            <WorkspaceSwitcher />
-          ) : (
-            <span ref={greetingRef} className={`program-topbar-title${greetingFits ? '' : ' is-clipped'}`} title={greeting}>{greeting}</span>
-          )}
+          {/* Every role, every page: the greeting (Manila time), cut with "…" when the bar is narrow,
+              before anything at its right gives way. With several projects or roles, the code-only
+              project switcher follows it (the switcher renders nothing with one). */}
+          <span className="program-topbar-title">{greeting}</span>
+          {hasWorkspaces && <WorkspaceSwitcher />}
           <span className="spacer" />
 
           <span className="program-topbar-date">

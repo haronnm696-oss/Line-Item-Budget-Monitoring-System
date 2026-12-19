@@ -4,17 +4,9 @@ import { normalizeRole } from '../lib/roles';
 import { homeFor } from '../routes/access';
 import { withProject } from '../lib/projectChoice';
 import { useReleases } from '../lib/releasedFunds';
-import { useGreeting } from '../lib/useGreeting';
 import { breadcrumbItems, projectBadge, projectMetaLine } from '../lib/projectHeader';
 import ProgramPill from './program/ProgramPill';
 import ProjectKpiRow from './ProjectKpiRow';
-
-/** "Good morning, Aminah!": small text above the header, on the Overview only. */
-function OverviewGreeting() {
-  const { user } = useAuth();
-  const greeting = useGreeting(user?.name);
-  return <p className="ph-greeting">{greeting}</p>;
-}
 
 /**
  * The one header on every page of a project, for every role (the panel:
@@ -36,7 +28,6 @@ function OverviewGreeting() {
  * @param {React.ReactNode} [props.kpiMore]  one more card in the KPI row's own grid (Program Leader: Time elapsed)
  * @param {React.ReactNode} [props.kpiExtra] the Overview's own KPI cards: a second row of compact cards
  * @param {string} [props.funder]       a fuller funder name than the project row's
- * @param {boolean} [props.greeting]    the Overview's greeting above the header
  * @param {string} [props.leader]       the Project Leader, joined to the meta line (Program Leader project page)
  * @param {React.ReactNode} [props.details] lines behind "More details" (Funder ref., MOA, Duration…)
  * @param {string} [props.projectsTo]   "Projects" link (the Program Leader's project list)
@@ -51,7 +42,6 @@ export default function ProjectHeader({
   kpiMore = null,
   kpiExtra = null,
   funder = null,
-  greeting = false,
   leader,
   details = null,
   projectsTo = null,
@@ -63,7 +53,8 @@ export default function ProjectHeader({
   const own = useReleases(funds === undefined ? project?.id ?? null : null);
   const shown = funds ?? own;
 
-  if (!project) return greeting ? <OverviewGreeting /> : null;
+  // The greeting is in the top bar (RoleShell), once, for every role.
+  if (!project) return null;
 
   const role = normalizeRole(user);
   // The code leads to this role's Overview of the project (not for the Program Leader: their page has no page name).
@@ -73,8 +64,6 @@ export default function ProjectHeader({
 
   return (
     <div className="project-header">
-      {greeting && <OverviewGreeting />}
-
       <nav className="ph-crumbs" aria-label="Breadcrumb">
         <ol>
           {crumbs.map((item) => (
