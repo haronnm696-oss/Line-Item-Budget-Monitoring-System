@@ -94,7 +94,7 @@ test('the releases and the KPI row come from the balancing endpoint (no separate
   // The project header loads them itself unless the page passes its own useReleases() result.
   const header = source('../components/ProjectHeader.jsx');
   assert.match(header, /const own = useReleases\(funds === undefined \? project\?\.id \?\? null : null\);/);
-  assert.match(header, /<ProjectKpiRow kpis=\{shown\.kpis\} releases=\{shown\.releases\} links=\{kpiLinks\} more=\{kpiMore\} extra=\{kpiExtra\} \/>/);
+  assert.match(header, /<ProjectKpiRow kpis=\{shown\.kpis\} releases=\{shown\.releases\} loading=\{Boolean\(shown\.loading\)\} links=\{kpiLinks\} more=\{kpiMore\} extra=\{kpiExtra\} \/>/);
 });
 
 test('every spending page shows the releases in the header\'s KPI row; pages that load them pass them (one request)', () => {

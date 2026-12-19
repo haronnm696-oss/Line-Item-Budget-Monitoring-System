@@ -1,50 +1,28 @@
+import { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './routes/ProtectedRoute';
 import RoleRoute from './routes/RoleRoute';
-import RoleLayout from './layouts/RoleLayout';
-import ComingSoon from './pages/ComingSoon';
 import { COMING_SOON_PATHS } from './layouts/roleNav';
-import ProgramLayout from './layouts/ProgramLayout';
-import Login from './pages/Login';
-import ForgotPassword from './pages/ForgotPassword';
-import Register from './pages/Register';
-import Policy from './pages/Policy';
-import Dashboard from './pages/Dashboard';
-import ProgramLeaderDashboard from './pages/dashboards/ProgramLeaderDashboard';
-import ProjectLeaderDashboard from './pages/dashboards/ProjectLeaderDashboard';
-import ResearcherDashboard from './pages/dashboards/ResearcherDashboard';
-import ResearchAssistantDashboard from './pages/dashboards/ResearchAssistantDashboard';
-import FinanceDashboard from './pages/dashboards/FinanceDashboard';
-import Projects from './pages/Projects';
-import ProjectDetail from './pages/ProjectDetail';
-import Reports from './pages/Reports';
-import AuditTrail from './pages/AuditTrail';
-import LineItemBudget from './pages/leader/LineItemBudget';
-import Transactions from './pages/leader/Transactions';
-import Disbursements from './pages/leader/Disbursements';
-import MyRequests from './pages/leader/MyRequests';
-import ProgramApprovals from './pages/program/ProgramApprovals';
-import ProgramProjects from './pages/program/ProgramProjects';
-import ProgramProjectDetail from './pages/program/ProgramProjectDetail';
-import ProgramReports from './pages/program/ProgramReports';
-import ProgramExecutiveReport from './pages/program/ProgramExecutiveReport';
-import ProgramAudit from './pages/program/ProgramAudit';
-import ProgramDisbursements from './pages/program/ProgramDisbursements';
-import ProgramUsers from './pages/program/ProgramUsers';
-import AssistantExpenses from './pages/assistant/AssistantExpenses';
-import AssistantPayroll from './pages/assistant/AssistantPayroll';
-import PurchaseRequests from './pages/assistant/PurchaseRequests';
-import Tracking from './pages/assistant/Tracking';
-import Documents from './pages/assistant/Documents';
-import BalancingQuery from './pages/assistant/BalancingQuery';
-import FinancePurchaseRequests from './pages/finance/FinancePurchaseRequests';
-import FinancePayroll from './pages/finance/FinancePayroll';
-import ResearcherBudget from './pages/researcher/ResearcherBudget';
+// Every page and both shells load on demand (React.lazy), grouped by role:
+// routes/pages.js. BrowserRouter navigates in a transition, so the page on
+// screen stays until the next one has loaded (the top bar shows progress).
+import {
+  Login, Register, ForgotPassword, Policy, NotFound,
+  ProgramLayout, RoleLayout,
+  Dashboard, ComingSoon, Projects, ProjectDetail, Reports, AuditTrail, Profile, Transactions, Disbursements,
+  ProgramLeaderDashboard, ProgramApprovals, ProgramProjects, ProgramProjectDetail, ProgramReports,
+  ProgramExecutiveReport, ProgramAudit, ProgramDisbursements, ProgramUsers,
+  ProjectLeaderDashboard, LineItemBudget, MyRequests,
+  ResearchAssistantDashboard, AssistantExpenses, AssistantPayroll, PurchaseRequests, Tracking, Documents, BalancingQuery,
+  FinanceDashboard, FinancePurchaseRequests, FinancePayroll,
+  ResearcherDashboard, ResearcherBudget,
+} from './routes/pages';
 import ByRole from './routes/ByRole';
 import HomeRoute from './routes/HomeRoute';
-import NotFound from './pages/NotFound';
-import Profile from './pages/Profile';
+import AppLoading from './components/AppLoading';
+import TopProgress from './components/TopProgress';
+import PageErrorBoundary from './components/program/PageErrorBoundary';
 import { useAuth } from './context/AuthContext';
 import { normalizeRole } from './lib/roles';
 
@@ -104,6 +82,11 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <TopProgress />
+        {/* First load only (the sign-in page or a shell's chunk): the logo. Later
+            navigations keep the current page on screen (see the imports above). */}
+        <PageErrorBoundary>
+        <Suspense fallback={<AppLoading serverStages={false} />}>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
@@ -155,6 +138,8 @@ export default function App() {
           <Route path="/" element={<HomeRoute />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
+        </PageErrorBoundary>
       </AuthProvider>
     </BrowserRouter>
   );

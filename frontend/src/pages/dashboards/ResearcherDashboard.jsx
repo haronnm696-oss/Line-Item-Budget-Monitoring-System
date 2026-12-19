@@ -55,7 +55,7 @@ export default function ResearcherDashboard() {
       </div>
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
-        <LoadState state={summary} loadingText="Loading the budget…">
+        <LoadState state={summary} loadingText="Loading the budget…" skeleton="cards">
           {data && (
             <>
               <div className="pl-row pl-row-trend">

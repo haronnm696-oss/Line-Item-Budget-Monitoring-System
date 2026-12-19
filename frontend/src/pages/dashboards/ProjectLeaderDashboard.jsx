@@ -70,7 +70,7 @@ export default function ProjectLeaderDashboard() {
         isEmpty={picker.state.status === 'ready' && !picker.project}
       >
         {libPending && lib.data?.lib && <LibStatusCard lib={lib.data.lib} projectId={picker.projectId} />}
-        <LoadState state={overview} loadingText="Loading project data…">
+        <LoadState state={overview} loadingText="Loading project data…" skeleton="cards">
           {data && (
             <>
               <div className="pl-row pl-row-main">

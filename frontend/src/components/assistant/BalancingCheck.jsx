@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ENDPOINTS } from '../../api/endpoints';
+import { SkeletonRows } from '../Skeleton';
 import { useApiData } from '../../lib/useApiData';
 import { peso } from '../money';
 import Tip from '../Tip';
@@ -30,7 +31,7 @@ export default function BalancingCheck({ projectId }) {
           Could not load the line items. <button type="button" className="program-btn sm" onClick={state.retry}>Try again</button>
         </div>
       )}
-      {state.status === 'loading' && <p className="ld-muted" aria-busy="true">Loading line items…</p>}
+      {state.status === 'loading' && <SkeletonRows rows={2} label="Loading line items…" />}
       {state.status === 'ready' && items.length === 0 && <p className="ld-empty">This project has no line items yet.</p>}
       {row && (
         <div className="ra-balance-row">

@@ -1,4 +1,5 @@
 import client from './client';
+import { apiCache } from './cache';
 import { ENDPOINTS } from './endpoints';
 import { ROLE_MAP, normalizeRole } from '../lib/roles';
 import { displayName } from '../lib/displayName';
@@ -305,8 +306,9 @@ export async function logout() {
 export async function fetchCurrentUser() {
   if (USE_MOCK) return null;
   try {
-    const res = await client.get(ENDPOINTS.me);
-    const user = res.data.user;
+    // Through the GET cache (api/cache.js): callers at the same moment share one request.
+    const data = await apiCache.get(ENDPOINTS.me, () => client.get(ENDPOINTS.me).then((res) => res.data));
+    const user = data.user;
     const code = normalizeRole(user);
     if (!code) return null;
     return { ...user, role: code };

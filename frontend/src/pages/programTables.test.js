@@ -80,7 +80,7 @@ test('Edit details from the list: the same ProjectFormDialog in edit mode, with 
   const edit = page.slice(page.indexOf('function EditDetailsDialog'), page.indexOf('function RowActions'));
   assert.match(edit, /fetchProgramProject\(project\.id\)/);
   assert.match(edit, /<ProjectFormDialog\s+mode="edit"\s+projectId=\{project\.id\}\s+project=\{project\}\s+setup=\{state\.setup\}\s+footerLink=\{\{ to: `\/program-projects\/\$\{project\.id\}`/);
-  assert.match(edit, />Loading…</);
+  assert.match(edit, /<SkeletonRows rows=\{4\} label="Loading…" \/>/);
   assert.match(edit, />Try again</);
   // After a save: notice, list reload (same URL params), focus back on the row's ⋯ button.
   assert.match(page, /setNotice\(PROJECT_DETAILS_SAVED\)/);

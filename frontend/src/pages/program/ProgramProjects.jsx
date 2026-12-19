@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import LeaderConflicts from '../../components/program/LeaderConflicts';
+import { SkeletonRows } from '../../components/Skeleton';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { downloadProgramProjectsCsv, fetchProgramProject, fetchProgramProjects } from '../../api/program';
 import ProgramPill from '../../components/program/ProgramPill';
@@ -168,7 +169,7 @@ function EditDetailsDialog({ project, detailState, onClose, onSaved }) {
   return (
     <Dialog title="Edit project details" subtitle={projectSubtitle(project)} labelId="pp-edit-title" onClose={onClose}>
       {state.status === 'loading' ? (
-        <div className="program-empty" role="status">Loading…</div>
+        <SkeletonRows rows={4} label="Loading…" />
       ) : (
         <>
           <div className="program-banner error" role="alert">{state.error}</div>
@@ -711,7 +712,7 @@ export default function ProgramProjects() {
 
       <section className="program-card" ref={listTop}>
         {loading && !data ? (
-          <div className="program-empty">Loading projects…</div>
+          <SkeletonRows rows={6} label="Loading projects…" />
         ) : rows.length === 0 ? (
           <div className="program-empty pp-empty">
             {archivedOnly && !FILTER_KEYS.some((key) => key !== 'archived' && params.get(key))

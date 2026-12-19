@@ -65,7 +65,7 @@ export default function FinanceDashboard() {
       </div>
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
-        <LoadState state={overview} loadingText="Loading project data…">
+        <LoadState state={overview} loadingText="Loading project data…" skeleton="cards">
           {data && (
             <>
               <RecentDisbursements rows={data.disbursements} listHref={pageUrl('/disbursements', {}, picker.projectId)} />

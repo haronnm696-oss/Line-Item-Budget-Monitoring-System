@@ -21,7 +21,7 @@ export default function ProjectDetail() {
   // 403 for a project the user is not assigned to; shown as an error.
   const state = useApiData(ENDPOINTS.project(id));
   return (
-    <LoadState state={state} loadingText="Loading project…">
+    <LoadState state={state} loadingText="Loading project…" skeleton="page">
       {state.data && <ProjectView data={state.data} />}
     </LoadState>
   );

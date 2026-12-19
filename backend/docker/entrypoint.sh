@@ -77,6 +77,19 @@ chmod -R ug+rwx storage bootstrap/cache || true
 
 php artisan package:discover --ansi
 php artisan config:cache
+# Route and view caches: faster boot of every request. The closure routes
+# (web.php "/" and "/up") are serialized by Laravel (SerializableClosure), so
+# they do not block route:cache. Like config:cache, a route or view change
+# needs a redeploy, which rebuilds both. A failure is reported and the app
+# starts uncached (slower, same behavior) instead of not starting at all.
+if ! php artisan route:cache; then
+    echo "[route-cache] FAILED; serving routes uncached."
+    php artisan route:clear || true
+fi
+if ! php artisan view:cache; then
+    echo "[view-cache] FAILED; views compile on first use."
+    php artisan view:clear || true
+fi
 
 # Run migrations on boot. Aiven Free can idle out, so retry briefly; if the DB
 # is still unreachable after the last attempt, fail loudly instead of crashing

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { ROLE_MAP, normalizeRole } from '../lib/roles';
+import { preloadPage } from '../routes/pages';
+import { SkeletonPage } from '../components/Skeleton';
 import { formatInManila } from '../lib/datetime';
 import { useGreeting } from '../lib/useGreeting';
 import { backTarget, historyIndex, overviewPath, showBackButton } from '../lib/backNav';
-import { ROLE_MAP } from '../lib/roles';
 import { PAGE_NAMES } from './roleNav';
 import PageErrorBoundary from '../components/program/PageErrorBoundary';
 import NotificationBell from '../components/NotificationBell';
@@ -233,6 +235,7 @@ function todayLabel() {
 export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel, fallbackName, navTo }) {
   const { user, roleInfo, signOut, workspaces } = useAuth();
   const hasWorkspaces = Boolean(workspaces?.length);
+  const roleCode = normalizeRole(user);
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -340,6 +343,9 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
                   <NavLink
                     key={item.to}
                     to={navTo ? navTo(item.to) : item.to}
+                    // Start loading the page's code on hover or focus, before the click.
+                    onMouseEnter={() => preloadPage(item.to, roleCode)}
+                    onFocus={() => preloadPage(item.to, roleCode)}
                     className={({ isActive }) => (isActive ? 'active' : '')}
                     title={collapsed ? item.label : undefined}
                     aria-label={collapsed ? item.label : undefined}
@@ -455,9 +461,14 @@ export default function RoleShell({ navGroups, navLabel, badges = {}, badgeLabel
         </header>
 
         <main className="program-content">
-          <PageErrorBoundary key={location.pathname}>
-            <Outlet />
-          </PageErrorBoundary>
+          {/* Suspense sits outside the keyed boundary, so it is already on screen when
+              the next page's code loads: the router's transition keeps the current
+              page visible until then. Only a first visit shows the page skeleton. */}
+          <Suspense fallback={<SkeletonPage />}>
+            <PageErrorBoundary key={location.pathname}>
+              <Outlet />
+            </PageErrorBoundary>
+          </Suspense>
         </main>
       </div>
     </div>

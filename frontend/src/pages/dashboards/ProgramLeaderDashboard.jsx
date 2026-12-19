@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { SkeletonCards, SkeletonKpis } from '../../components/Skeleton';
 import { useProgramRefresh } from '../../layouts/ProgramLayout';
 import { fetchProgramOverview } from '../../api/program';
 import AnimatedNumber from '../../components/program/AnimatedNumber';
@@ -167,10 +168,10 @@ export default function ProgramLeaderDashboard() {
       )}
 
       {loading && !data && (
-        <div className="program-card pl-loading">
-          <span className="pd-loading-dot" aria-hidden="true" />
-          Loading program data…
-        </div>
+        <>
+          <SkeletonKpis label="Loading program data…" />
+          <SkeletonCards count={2} label="Loading program data…" />
+        </>
       )}
 
       {isEmpty && !loading && (

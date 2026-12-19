@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
+import { SkeletonRows } from '../../components/Skeleton';
 import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import { useUrlQuery } from '../../lib/useUrlQuery';
@@ -98,7 +99,7 @@ export default function AssistantExpenses() {
               {list.error?.message} <button type="button" className="program-btn sm" onClick={list.retry}>Try again</button>
             </div>
           )}
-          {(list.status === 'loading' || list.status === 'idle') && <p className="ld-muted" aria-busy="true">Loading expenses…</p>}
+          {(list.status === 'loading' || list.status === 'idle') && <SkeletonRows rows={5} label="Loading expenses…" />}
           {list.status === 'ready' && all.length === 0 && <p className="ld-empty">No expense on this project yet.</p>}
           {all.length > 0 && (
             <>
