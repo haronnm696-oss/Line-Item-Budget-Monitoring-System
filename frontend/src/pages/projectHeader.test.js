@@ -148,14 +148,16 @@ test('the header: breadcrumb nav, H1 with the title (whole on hover), status bad
   assert.doesNotMatch(source('lib/projectHeader.js'), /apiGet|useApiData|ENDPOINTS|\.reduce\(|[^=!]==?[^=]\s*\w+\s*[-+*/]\s*\w+/);
 });
 
-test('the greeting is only on the Overview pages, above the project header', () => {
-  for (const [path, name] of PROJECT_PAGES) {
-    const page = source(path);
-    if (name === 'Overview') assert.match(page, /<ProjectHeader\s[^>]*\bgreeting\b/, path);
-    else assert.doesNotMatch(page, /<ProjectHeader\s[^>]*\bgreeting\b/, path);
+test('one greeting, in the top bar: none above the project header (Overviews included)', () => {
+  for (const [path] of PROJECT_PAGES) {
+    assert.doesNotMatch(source(path), /<ProjectHeader\s[^>]*\bgreeting\b/, path);
   }
   const header = source('components/ProjectHeader.jsx');
-  assert.ok(header.indexOf('{greeting && <OverviewGreeting />}') < header.indexOf('<nav className="ph-crumbs"'), 'greeting above the breadcrumb');
+  assert.doesNotMatch(header, /OverviewGreeting|useGreeting|ph-greeting|greeting =/);
+  assert.match(header, /if \(!project\) return null;/);
+  assert.doesNotMatch(source('styles/global.css'), /\.ph-greeting/);
+  // The only user of the greeting is the shared top bar.
+  assert.match(source('layouts/RoleShell.jsx'), /<span className="program-topbar-title">\{greeting\}<\/span>/);
 });
 
 test('Program Leader: only the project page uses the header; their other pages keep their own title', () => {

@@ -42,7 +42,6 @@ export default function FinanceDashboard() {
         project={picker.project}
         page="Overview"
         funder={data?.project?.funder}
-        greeting
         funds={funds}
         kpiLinks={{
           spent: `/transactions${q}`,

@@ -45,7 +45,7 @@ export default function ProjectLeaderDashboard() {
   return (
     <div className="ld-page">
       {/* The header's KPI row (ProjectKpiRow) is this Overview's KPI cards; each opens its page. */}
-      <ProjectHeader project={picker.project} page="Overview" funder={data?.project?.funder} greeting funds={funds} kpiLinks={links} />
+      <ProjectHeader project={picker.project} page="Overview" funder={data?.project?.funder} funds={funds} kpiLinks={links} />
       <div className="pl-head">
         <div>
           <h2 className="page-h2">Overview</h2>

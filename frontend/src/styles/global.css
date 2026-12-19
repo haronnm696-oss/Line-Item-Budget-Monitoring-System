@@ -1849,11 +1849,14 @@ select.signin-input:disabled{
   padding:12px 30px;gap:10px;min-height:68px;
   box-shadow:0 1px 0 rgba(34,29,26,.02);
 }
+/* The greeting (every role): 15px medium. When the bar is narrow it is the
+   one item that gives way, cut with "…"; the switcher and everything at its
+   right keep their size. */
 .program-topbar-title{
   flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  font-size:15px;font-weight:600;color:var(--pg2-ink);
+  font-size:15px;font-weight:500;color:var(--pg2-ink);
 }
-.program-shell .program-topbar > :not(.program-topbar-title):not(.spacer):not(:has(.ws-switch-btn)){flex-shrink:0}
+.program-shell .program-topbar > :not(.program-topbar-title):not(.spacer){flex-shrink:0}
 .program-topbar-date{
   display:inline-flex;align-items:center;gap:8px;white-space:nowrap;
   font-size:12.5px;color:var(--pg2-muted);padding:0 8px 0 4px;
@@ -3807,7 +3810,7 @@ button.pp-menu-item{
 .pu-menu-check{flex:0 0 14px;color:#6F1D2A;font-weight:700}
 /* Group headings inside an ActionMenu ({ heading }): "Your projects", "Past projects". */
 .pu-menu-heading{padding:8px 12px 4px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#6B6060}
-/* Project switcher at the left of the top bar (components/WorkspaceSwitcher.jsx), only with several projects:
+/* Project switcher right of the greeting (components/WorkspaceSwitcher.jsx), only with several projects or roles:
    a small button with the code alone ("RP-2026-101 ▾"); the H1 names the project, the menu has the whole titles. */
 .ws-switch-btn{
   display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 10px 4px 12px;
@@ -3815,15 +3818,13 @@ button.pp-menu-item{
   font:inherit;font-size:13px;color:#2B2023;white-space:nowrap;text-align:left;
   min-width:0;max-width:min(240px, 100%);
 }
-/* The switcher is the one item of the bar that gives way (it shrinks and cuts the code with "…"). */
-.program-shell .program-topbar > .pu-menu-wrap:has(.ws-switch-btn){display:flex;flex:0 1 auto;min-width:0}
+/* The greeting gives way first; the switcher keeps its size (a code longer than 240px still ends in "…"). */
+.program-shell .program-topbar > .pu-menu-wrap:has(.ws-switch-btn){display:flex;flex:0 0 auto;min-width:0}
 .ws-switch-btn:hover{background:#FAF7F2;border-color:#DCD3C4}
 .ws-switch-btn:focus-visible{outline:3px solid rgba(111,29,42,.4);outline-offset:2px}
 .ws-switch-code{font-size:13.5px;font-weight:650;color:#2B2023;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ws-switch-icon{display:none;flex:0 0 22px;width:22px;height:22px}
 .ws-switch-caret{flex:0 0 16px;width:16px;height:16px}
-/* The greeting is shown whole or not at all (RoleShell useFitsWhole). */
-.program-topbar-title.is-clipped{visibility:hidden}
 .ws-switch-menu{width:min(380px, calc(100vw - 16px))}
 .ws-option{display:flex;align-items:center;gap:10px;min-width:0}
 .ws-option-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3851,7 +3852,6 @@ button.pp-menu-item{
    Overviews) one thin summary bar of the funder's releases. Kept short so the page's first
    row of content shows on the first screen (1366×860). */
 .project-header{display:flex;flex-direction:column;gap:8px;min-width:0}
-.ph-greeting{margin:0;font-size:13px;color:var(--pg2-muted,#6B6060);font-weight:450}
 .ph-crumbs ol{display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;margin:0;padding:0;list-style:none;font-size:12.5px;color:var(--pg2-muted,#6B6060)}
 .ph-crumbs li{display:inline-flex;align-items:center;min-width:0}
 .ph-crumbs li + li::before{content:"›";padding:0 8px;color:#9A8F8F}

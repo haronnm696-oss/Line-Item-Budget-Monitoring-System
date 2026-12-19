@@ -30,7 +30,7 @@ function WorkspaceOption({ workspace }) {
 }
 
 /**
- * The project switcher at the left of the top bar (lib/workspaces.js: one
+ * The project switcher right of the greeting in the top bar (lib/workspaces.js: one
  * account, many projects, a role per project). The project header's H1
  * already names the project, so the bar does not repeat it:
  *  - one project (one role) and working in it: nothing;
@@ -40,8 +40,9 @@ function WorkspaceOption({ workspace }) {
  * The account role stays under the user's name at the right. Choosing a
  * workspace opens its role's home with ?project= and remembers it. Only
  * projects already assigned are listed: nothing here adds a project or
- * changes a role (the Program Leader does that in Users and roles). The
- * Program Leader (program-wide) has no workspaces and keeps the greeting.
+ * changes a role (the Program Leader does that in Users and roles). It
+ * sits beside the greeting, never in its place; the Program Leader
+ * (program-wide) has no workspaces, so only the greeting.
  */
 export default function WorkspaceSwitcher() {
   const { workspaces, workspace, roleInfo, switchWorkspace } = useAuth();
