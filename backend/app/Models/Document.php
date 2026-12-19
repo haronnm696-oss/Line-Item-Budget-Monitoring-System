@@ -22,16 +22,44 @@ class Document extends Model
      */
     public const SHARED_TYPES = ['receipt', 'invoice', 'quotation', 'report', 'letter', 'supporting'];
 
+    /**
+     * The Project Leader's review of a file a Research Assistant uploaded
+     * (DocumentReviewService). It never holds up routing or the check.
+     * NULL (every document before the review existed) counts as reviewed.
+     */
+    public const REVIEW_NEW = 'new';
+    public const REVIEW_REVIEWED = 'reviewed';
+    public const REVIEW_RETURNED = 'returned';
+
+    public const REVIEW_LABELS = [
+        self::REVIEW_NEW => 'New',
+        self::REVIEW_REVIEWED => 'Reviewed',
+        self::REVIEW_RETURNED => 'Returned',
+    ];
+
     protected $fillable = [
         'documentable_type', 'documentable_id', 'uploaded_by', 'document_type',
         'file_name', 'file_path', 'disk', 'size', 'mime', 'uploaded_at', 'file_missing_at',
+        'review_status', 'reviewed_by', 'reviewed_at', 'review_note',
     ];
 
     protected $casts = [
         'size' => 'integer',
         'uploaded_at' => 'datetime',
         'file_missing_at' => 'datetime',
+        'reviewed_at' => 'datetime',
     ];
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    /** new, reviewed or returned; a document from before the review counts as reviewed. */
+    public function reviewStatus(): string
+    {
+        return $this->review_status ?: self::REVIEW_REVIEWED;
+    }
 
     public function documentable(): MorphTo
     {

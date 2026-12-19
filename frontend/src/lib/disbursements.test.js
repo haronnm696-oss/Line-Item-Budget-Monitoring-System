@@ -88,7 +88,9 @@ test('the view: two tabs, the plan columns, the footer total, 10 rows a page, re
     assert.match(view, new RegExp(`>${column.replace('.', '\\.')}<`), column);
   }
   // The footer total is the server's total of the filtered list (ProjectFinancialService figures).
-  assert.match(view, /<tfoot>[\s\S]*?Total \(\{filterLabel\(filters\)\}\)[\s\S]*?peso\(meta\?\.amount \?\? 0\)/);
+  // `scope`: the dates (filterLabel), with the project on the Program Leader's list.
+  assert.match(view, /<tfoot>[\s\S]*?Total \(\{scope\}\)[\s\S]*?peso\(meta\?\.amount \?\? 0\)/);
+  assert.match(view, /: filterLabel\(filters\);/);
   assert.match(view, /<Pagination\b/);
   assert.match(view, /ENDPOINTS\.disbursements\(/);
   assert.match(view, /ENDPOINTS\.projectRouting\(/);

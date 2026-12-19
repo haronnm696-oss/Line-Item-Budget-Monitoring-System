@@ -12,6 +12,7 @@ use App\Models\ProjectPersonnel;
 use App\Models\PurchaseRequest;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\DocumentReviewService;
 use App\Services\DocumentStorage;
 use App\Services\ExpenseWorkflowService;
 use App\Services\PersonnelService;
@@ -73,8 +74,44 @@ class DocumentController extends Controller
 
     private function index(HasDocuments $record)
     {
+        /** @var Model&HasDocuments $record */
+        $projectId = AuditLogger::projectIdOf($record);
+        $project = $projectId ? Project::find($projectId) : null;
+        $assistants = $projectId ? DocumentReviewService::assistantIds($projectId) : [];
+        $viewer = request()->user();
+
         return response()->json([
-            'documents' => $record->documents()->with('uploader')->orderBy('id')->get()->map(fn (Document $d) => self::row($d))->values(),
+            'documents' => $record->documents()->with(['uploader', 'reviewer'])->orderBy('id')->get()
+                ->map(fn (Document $d) => self::row($d) + DocumentReviewService::payload($d, $assistants, $viewer, $project))
+                ->values(),
+        ]);
+    }
+
+    /**
+     * POST /api/documents/{id}/review { status: reviewed|returned, note } —
+     * the Project Leader's review of a Research Assistant's file
+     * (DocumentReviewService). A note is required to return it. It never
+     * changes the routing or the check.
+     */
+    public function review(Request $request, Document $document, DocumentReviewService $reviews)
+    {
+        $data = $request->validate([
+            'status' => ['required', Rule::in([Document::REVIEW_REVIEWED, Document::REVIEW_RETURNED])],
+            'note' => ['nullable', 'string', 'max:2000'],
+        ], [
+            'status.required' => 'Choose Mark reviewed or Return with note.',
+            'status.in' => 'Choose Mark reviewed or Return with note.',
+        ]);
+
+        $document = $reviews->review($document, $data['status'], $data['note'] ?? null, $request->user());
+        $projectId = $document->projectId();
+        $project = $projectId ? Project::find($projectId) : null;
+
+        return response()->json([
+            'message' => $data['status'] === Document::REVIEW_RETURNED
+                ? "Returned {$document->file_name} to the Research Assistant with your note."
+                : "Marked {$document->file_name} reviewed.",
+            'document' => self::row($document) + DocumentReviewService::payload($document, $projectId ? DocumentReviewService::assistantIds($projectId) : [], $request->user(), $project),
         ]);
     }
 
@@ -255,6 +292,8 @@ class DocumentController extends Controller
                 'size' => $file->getSize(),
                 'mime' => $file->getMimeType(),
                 'uploaded_at' => now(),
+                // A Research Assistant's file waits for the Project Leader's review ("New"); never for routing.
+                'review_status' => DocumentReviewService::initialStatus($record, $type, $actor),
             ]);
             $storage->put($document, $contents);
 

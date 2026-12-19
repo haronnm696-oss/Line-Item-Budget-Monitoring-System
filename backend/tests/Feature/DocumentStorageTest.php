@@ -143,7 +143,8 @@ class DocumentStorageTest extends TestCase
             $this->assertStringNotContainsString('"content"', $body);
         }
         $listed = $this->actingAs($this->assistant)->getJson("/api/expenses/{$expense->id}/documents")->json('documents.0');
-        $this->assertSame(['id', 'document_type', 'file_name', 'size', 'mime', 'uploaded_at', 'uploaded_by', 'download_url', 'available'], array_keys($listed));
+        // review / can_review: the Project Leader's review of a Research Assistant's file (no bytes).
+        $this->assertSame(['id', 'document_type', 'file_name', 'size', 'mime', 'uploaded_at', 'uploaded_by', 'download_url', 'available', 'review', 'can_review'], array_keys($listed));
 
         // The documents table itself has no bytes; a plain model query never loads them.
         $this->assertArrayNotHasKey('content', Document::findOrFail($id)->getAttributes());

@@ -4207,7 +4207,10 @@ button.pp-menu-item{
 .ld-doc-main{display:flex;flex-direction:column;min-width:0}
 .ld-doc-main b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ld-doc-main span{font-size:12px;color:var(--pg-muted)}
-.ld-doc-actions{display:flex;gap:6px;flex-shrink:0}
+.ld-doc-actions{display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
+/* The Project Leader's review of a Research Assistant's file (components/documents/DocumentReview.jsx). */
+.doc-review{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin-top:5px}
+.doc-review-note{font-size:12.5px;line-height:1.45;color:var(--pg2-ink);background:#FBF6F2;border-left:3px solid #8E1B1B;border-radius:4px;padding:4px 8px;white-space:pre-wrap;overflow-wrap:anywhere}
 .ld-doc-actions .program-btn{min-height:44px;display:inline-flex;align-items:center}
 .ld-preview{margin-top:10px;border:1px solid var(--pg-card-border);border-radius:10px;overflow:hidden;background:var(--pg-page)}
 .ld-preview img{display:block;max-width:100%;height:auto;margin:0 auto}
@@ -4345,7 +4348,7 @@ button.pp-menu-item{
 .ra-docs-layout{align-items:start}
 /* The table needs the room: a 340px preview keeps all six columns inside the list card. */
 @media (min-width:901px){.ra-docs-layout{grid-template-columns:minmax(0,1fr) 340px}}
-.ra-table-scroll .ra-doc-table{min-width:760px}
+.ra-table-scroll .ra-doc-table{min-width:900px}
 .ra-preview-card{position:sticky;top:16px}
 .ra-preview-card .ld-preview iframe{height:50vh}
 .ra-preview-card .ld-preview img{max-height:50vh}
@@ -4355,7 +4358,10 @@ button.pp-menu-item{
 .ra-doc-table th.ra-doc-type-head{width:88px}
 .ra-doc-table th.ra-doc-by-head{width:150px}
 .ra-doc-table th.ra-doc-date-head{width:112px}
-/* Preview, Download and (own uploads) Delete. */
+/* The Project Leader's review (New / Reviewed / Returned, with the note). */
+.ra-doc-table th.ra-doc-review-head{width:150px}
+.ra-doc-table .ra-doc-review-cell{white-space:normal}
+/* Preview, Download, (own uploads) Delete, and the Project Leader's Mark reviewed / Return with note. */
 .ra-doc-table th.ra-doc-actions-head{width:250px;text-align:right}
 .ra-doc-table .ld-doc-main span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ra-doc-record{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

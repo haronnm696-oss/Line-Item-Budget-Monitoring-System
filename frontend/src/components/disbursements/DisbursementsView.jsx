@@ -6,8 +6,11 @@ import { formatDate } from '../../lib/datetime';
 import { pageSlice } from '../../lib/pagination';
 import {
   DISBURSEMENTS_PER_PAGE, DISBURSEMENT_TABS, MONTHS, QUARTERS,
-  batchLink, daysSince, disbursementQuery, filterLabel, hasPeople, payeeText, readFilters, routingKind, routingWhere,
+  batchLink, daysSince, disbursementCsvHeaders, disbursementCsvRows, disbursementQuery, filterLabel, hasPeople,
+  payeeText, programDisbursementQuery, projectLabel, readFilters, routingKind, routingWhere,
 } from '../../lib/disbursements';
+import { csvRows } from '../../lib/csv';
+import { saveBlob } from '../../lib/download';
 import LoadState from '../LoadState';
 import Pagination from '../common/Pagination';
 import { peso } from '../money';
@@ -27,16 +30,21 @@ import { peso } from '../money';
  * Controlled: `query` ({ tab, year, month, quarter, page }) and
  * `onQuery(changes)` let a page keep them in the URL (List of
  * disbursements) or in its own state (Program Leader project tab).
+ *
+ * `allProjects` (Program Leader's List of disbursements): every project in
+ * one list (GET /program/disbursements), with a Project column and filter
+ * (query.project), no "In routing" tab. Every list has the total below
+ * and "Export CSV" (the filtered rows).
  */
-export default function DisbursementsView({ projectId, role, query, onQuery, showRouting = true, idPrefix = 'disb' }) {
-  const tab = showRouting && query.tab === 'routing' ? 'routing' : 'list';
+export default function DisbursementsView({ projectId, role, query, onQuery, showRouting = true, idPrefix = 'disb', allProjects = false }) {
+  const tab = showRouting && !allProjects && query.tab === 'routing' ? 'routing' : 'list';
   const filters = readFilters(query);
   const page = Math.max(1, Number(query.page) || 1);
   const top = useRef(null);
 
   return (
     <div className="disb" ref={top}>
-      {showRouting && (
+      {showRouting && !allProjects && (
         <div className="program-filter-row ld-controls">
           <div className="program-tabs" role="tablist" aria-label="List of disbursements">
             {DISBURSEMENT_TABS.map(([value, label]) => (
@@ -57,20 +65,32 @@ export default function DisbursementsView({ projectId, role, query, onQuery, sho
 
       {tab === 'routing'
         ? <RoutingList projectId={projectId} page={page} onPage={(next) => onQuery({ page: next > 1 ? String(next) : '' })} top={top} />
-        : <DisbursementList projectId={projectId} role={role} filters={filters} page={page} onQuery={onQuery} top={top} idPrefix={idPrefix} />}
+        : <DisbursementList projectId={projectId} role={role} filters={filters} page={page} onQuery={onQuery} top={top} idPrefix={idPrefix} allProjects={allProjects} projectFilter={allProjects ? String(query.project ?? '') : ''} />}
     </div>
   );
 }
 
-function DisbursementList({ projectId, role, filters, page, onQuery, top, idPrefix }) {
-  const url = projectId ? `${ENDPOINTS.disbursements(projectId)}${disbursementQuery(filters)}` : null;
+function DisbursementList({ projectId, role, filters, page, onQuery, top, idPrefix, allProjects, projectFilter }) {
+  const url = allProjects
+    ? `${ENDPOINTS.programDisbursements}${programDisbursementQuery({ ...filters, project: projectFilter })}`
+    : projectId ? `${ENDPOINTS.disbursements(projectId)}${disbursementQuery(filters)}` : null;
   const state = useApiData(url);
   const [open, setOpen] = useState(() => new Set());
   const rows = Array.isArray(state.data?.disbursements) ? state.data.disbursements : [];
   const meta = state.data?.meta;
+  const projects = Array.isArray(state.data?.projects) ? state.data.projects : [];
+  const chosenProject = projectFilter ? projects.find((project) => String(project.id) === projectFilter) ?? null : null;
   const thisYear = new Date().getFullYear();
   const years = [...new Set([...(meta?.years ?? []), filters.year, thisYear].filter(Boolean))].sort((a, b) => b - a);
-  const filtered = Boolean(filters.year || filters.month || filters.quarter);
+  const filtered = Boolean(filters.year || filters.month || filters.quarter || projectFilter);
+  // "PRJ-001 · March 2026", or the dates alone.
+  const scope = chosenProject ? `${chosenProject.code ?? projectLabel(chosenProject)} · ${filterLabel(filters)}` : filterLabel(filters);
+  const columns = allProjects ? 8 : 7;
+  function exportCsv() {
+    const content = csvRows(disbursementCsvRows(rows, { withProject: allProjects }), disbursementCsvHeaders({ withProject: allProjects }));
+    const stamp = new Date().toISOString().slice(0, 10);
+    saveBlob(new Blob([content], { type: 'text/csv;charset=utf-8;' }), `list_of_disbursements_${stamp}.csv`);
+  }
   const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / DISBURSEMENTS_PER_PAGE)));
   const shown = pageSlice(rows, currentPage, DISBURSEMENTS_PER_PAGE);
   const set = (changes) => onQuery({ ...changes, page: '' });
@@ -83,6 +103,15 @@ function DisbursementList({ projectId, role, filters, page, onQuery, top, idPref
   return (
     <>
       <div className="program-filter-row ld-controls">
+        {allProjects && (
+          <div className="program-field">
+            <label htmlFor={`${idPrefix}-project`}>Project</label>
+            <select id={`${idPrefix}-project`} className="program-select" value={projectFilter} onChange={(e) => set({ project: e.target.value })}>
+              <option value="">All projects</option>
+              {projects.map((project) => <option key={project.id} value={String(project.id)}>{projectLabel(project)}</option>)}
+            </select>
+          </div>
+        )}
         <div className="program-field">
           <label htmlFor={`${idPrefix}-year`}>Year</label>
           <select id={`${idPrefix}-year`} className="program-select" value={filters.year ?? ''} onChange={(e) => set({ year: e.target.value })}>
@@ -105,28 +134,33 @@ function DisbursementList({ projectId, role, filters, page, onQuery, top, idPref
           </select>
         </div>
         {filtered && (
-          <button type="button" className="program-btn" onClick={() => set({ year: '', month: '', quarter: '' })}>Clear filters</button>
+          <button type="button" className="program-btn" onClick={() => set({ year: '', month: '', quarter: '', ...(allProjects ? { project: '' } : {}) })}>Clear filters</button>
         )}
       </div>
+      {allProjects && !projectFilter && !filters.year && (
+        <p className="ld-hint">Archived projects are left out. Choose a year (or the project) to include them.</p>
+      )}
 
       <LoadState
         state={state}
         loadingText="Loading disbursements…"
-        emptyText={filtered ? `No disbursement in ${filterLabel(filters)}.` : 'No disbursement yet. A check issued for a purchase request or payroll is listed here.'}
+        emptyText={filtered ? `No disbursement in ${scope}.` : 'No disbursement yet. A check issued for a purchase request or payroll is listed here.'}
         isEmpty={rows.length === 0}
       >
         <section className="program-card ld-list-card">
           <div className="program-card-head">
             <div>
               <div className="program-card-title">{meta?.count ?? rows.length} disbursement{(meta?.count ?? rows.length) === 1 ? '' : 's'}</div>
-              <div className="program-card-sub">{filterLabel(filters)}</div>
+              <div className="program-card-sub">{scope}</div>
             </div>
+            <button type="button" className="program-btn" onClick={exportCsv}>Export CSV</button>
           </div>
           <div className="program-scroll">
             <table className="program-table ld-table disb-table">
-              <caption className="pa-sr-only">List of disbursements, {filterLabel(filters)}</caption>
+              <caption className="pa-sr-only">List of disbursements, {scope}</caption>
               <thead>
                 <tr>
+                  {allProjects && <th scope="col">Project</th>}
                   <th scope="col">Date issued</th>
                   <th scope="col">Check no.</th>
                   <th scope="col">Payee</th>
@@ -144,6 +178,12 @@ function DisbursementList({ projectId, role, filters, page, onQuery, top, idPref
                   return (
                     <Fragment key={row.id}>
                       <tr>
+                        {allProjects && (
+                          <td data-label="Project">
+                            <div className="project-name">{row.project?.code ?? '—'}</div>
+                            {row.project?.title && <div className="project-code">{row.project.title}{row.project.archived ? ' (archived)' : ''}</div>}
+                          </td>
+                        )}
                         <td data-label="Date issued">{formatDate(row.date)}</td>
                         <td data-label="Check no.">{row.check_no || '—'}</td>
                         <td data-label="Payee">
@@ -167,7 +207,7 @@ function DisbursementList({ projectId, role, filters, page, onQuery, top, idPref
                       </tr>
                       {expandable && isOpen && (
                         <tr className="disb-people">
-                          <td colSpan={7}>
+                          <td colSpan={columns}>
                             <span className="pa-sr-only">People paid:</span>
                             <ul className="disb-people-list">
                               {row.people.map((name, index) => <li key={`${index}-${name}`}>{name}</li>)}
@@ -181,7 +221,7 @@ function DisbursementList({ projectId, role, filters, page, onQuery, top, idPref
               </tbody>
               <tfoot>
                 <tr className="ld-total">
-                  <th scope="row" colSpan={5}>Total ({filterLabel(filters)})</th>
+                  <th scope="row" colSpan={columns - 2}>Total ({scope})</th>
                   <td className="num">{peso(meta?.amount ?? 0)}</td>
                   <td />
                 </tr>

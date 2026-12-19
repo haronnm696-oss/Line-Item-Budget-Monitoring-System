@@ -270,7 +270,16 @@
  *       -> { disbursements: [{ date, check_no, payee, purpose, line_item, amount, prepared_by, kind, source,
  *            purchase_request_id, payroll_batch_id, reference, people? }], meta, line_items }
  *       (any project member; `people` only for those who may see personnel pay, not Researchers)
+ *   GET /api/program/disbursements?project=&year=&month=&quarter=  (Program Leader, read only)
+ *       -> { disbursements: [{ ...the same row, project: { id, code, title, archived } }], meta, projects }
+ *       Every project in one list; archived projects only when their year (or the project) is chosen.
  *   GET /api/projects/:id/balancing also returns in_routing and available_for_new per line item.
+ *
+ * Document review (Project Leader, never holds up routing): every document row of a
+ * Research Assistant's file has review { status: new|reviewed|returned, label, note,
+ * reviewed_by, reviewed_at } (null for other files) and can_review (the Project Leader).
+ *   POST /api/documents/:id/review { status: reviewed | returned, note (required to return) }
+ *   GET  /api/projects/:id/leader-badges -> { requests, documents } (documents: files still "New")
  *
  * All list endpoints accept `page` / `per_page` and return Laravel's default
  * paginator shape ({ data, meta, links }).
@@ -432,6 +441,10 @@ export const ENDPOINTS = {
   routingStep: (id) => `/api/routing-steps/${id}`,
   projectRouting: (projectId) => `/api/projects/${projectId}/routing`,
   disbursements: (projectId) => `/api/projects/${projectId}/disbursements`,
+  // Program Leader: every project's disbursements in one list (?project=&year=&month=&quarter=).
+  programDisbursements: '/api/program/disbursements',
+  // Project Leader: { status: reviewed | returned, note } on a Research Assistant's file.
+  documentReview: (id) => `/api/documents/${id}/review`,
   budgetRequests: (projectId) => `/api/projects/${projectId}/budget-requests`,
   resubmitBudgetRequest: (id) => `/api/budget-requests/${id}/resubmit`,
   withdrawBudgetRequest: (id) => `/api/budget-requests/${id}/withdraw`,

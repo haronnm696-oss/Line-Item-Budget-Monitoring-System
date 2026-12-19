@@ -56,6 +56,8 @@ class ProjectLeaderService
     {
         return [
             'requests' => $this->unseenDecisions($project, $user)->count(),
+            // The Research Assistants' files not reviewed yet ("New"); they never hold up routing.
+            'documents' => app(DocumentReviewService::class)->newCount($project),
         ];
     }
 

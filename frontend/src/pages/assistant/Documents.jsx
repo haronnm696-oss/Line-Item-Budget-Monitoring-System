@@ -19,6 +19,7 @@ import Pagination from '../../components/common/Pagination';
 import ProjectDocumentsSection from '../../components/projects/ProjectDocumentsSection';
 import AddDocumentDialog from '../../components/assistant/AddDocumentDialog';
 import ConfirmDialog from '../../components/assistant/ConfirmDialog';
+import ReviewActions, { ReviewStatus } from '../../components/documents/DocumentReview';
 
 const DOCUMENT_TYPES = [
   ['', 'All document types'],
@@ -52,6 +53,12 @@ function sizeLabel(bytes) {
  * filters in the URL, who uploaded each one (name and role) and when, an
  * inline preview (image / PDF) and download. Only the uploader deletes a
  * document (after a confirmation). ?doc= (from a notification) selects one.
+ *
+ * Review: each file a Research Assistant uploaded shows the Project
+ * Leader's review (New, Reviewed, or Returned with the note). The Project
+ * Leader marks it reviewed or returns it with a note (confirmed); the
+ * Research Assistant reads the note and uploads a corrected file (New
+ * again). It never holds up routing or the check.
  */
 export default function Documents() {
   const { user } = useAuth();
@@ -160,6 +167,7 @@ export default function Documents() {
                       <th scope="col" className="ra-doc-name-head">Document</th>
                       <th scope="col" className="ra-doc-type-head">Type</th>
                       <th scope="col" className="ra-doc-record-head">Record</th>
+                      <th scope="col" className="ra-doc-review-head">Review</th>
                       <th scope="col" className="ra-doc-by-head">Uploaded by</th>
                       <th scope="col" className="ra-doc-date-head num">Date uploaded</th>
                       <th scope="col" className="ra-doc-actions-head">Actions</th>
@@ -186,10 +194,18 @@ export default function Documents() {
                               </div>
                             ) : doc.shared ? <span>Project (shared)</span> : <span className="muted">—</span>}
                           </td>
+                          <td data-label="Review" className="ra-doc-review-cell">
+                            {doc.review ? <ReviewStatus review={doc.review} hint={!doc.can_review} /> : <span className="muted">—</span>}
+                          </td>
                           <td data-label="Uploaded by" className="ra-doc-by-cell"><div className="ra-doc-record" title={uploaderText(doc)}>{uploaderText(doc)}</div></td>
                           <td data-label="Date uploaded" className="num ra-doc-date-cell">{formatDate(doc.uploaded_at)}</td>
                           <td data-label="Actions" className="ra-doc-actions-cell">
                             <div className="ld-doc-actions">
+                              <ReviewActions
+                                doc={doc}
+                                onDone={(text) => { setNotice({ tone: 'ok', text }); list.retry(); }}
+                                onError={(text) => setNotice({ tone: 'error', text })}
+                              />
                               {canPreview && (
                                 <button type="button" className="program-btn sm" aria-pressed={showing} onClick={() => setPreview(showing ? null : doc)}>
                                   {showing ? 'Hide' : 'Preview'}

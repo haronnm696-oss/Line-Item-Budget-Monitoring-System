@@ -186,6 +186,8 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access', 'project.
     Route::get('/approvals/{approval}/documents', [DocumentController::class, 'indexForApproval']);
     Route::post('/approvals/{approval}/documents', [DocumentController::class, 'storeForApproval']);
     Route::get('/documents/{document}/download', [DocumentController::class, 'download']);
+    // The Project Leader's review of a Research Assistant's file (never holds up routing).
+    Route::post('/documents/{document}/review', [DocumentController::class, 'review']);
     Route::delete('/documents/{document}', [DocumentController::class, 'destroy']);
 
     // In-app notifications of the signed-in user.
@@ -248,6 +250,8 @@ Route::middleware(['auth:sanctum', 'active.account', 'project.access', 'project.
         Route::get('/program/approvals', [ProgramApprovalController::class, 'index']);
         // Read-only: entries are never edited or deleted through the API.
         Route::get('/program/audit', [ProgramAuditController::class, 'index']);
+        // Every project's List of disbursements in one list (read only).
+        Route::get('/program/disbursements', [DisbursementController::class, 'programIndex']);
         Route::post('/program/approvals/{approval}/decision', [ProgramDashboardController::class, 'decision']);
 
         // Account review and per-project role management.

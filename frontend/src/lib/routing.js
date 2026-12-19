@@ -4,6 +4,7 @@
 // can be tested; the server decides every rule again.
 
 import { dateRangeError, inDateRange } from './dateRange.js';
+import { formatDate } from './datetime.js';
 import { peso } from '../components/money.js';
 
 /** API base of each routable record type. */
@@ -116,4 +117,18 @@ export function forNewRequest(item, source) {
     return { available: Number(bucket.available_for_new) || 0, inRouting: Number(bucket.in_routing) || 0 };
   }
   return { available: Number(item?.available_for_new ?? item?.available ?? 0) || 0, inRouting: Number(item?.in_routing) || 0 };
+}
+
+/**
+ * The Cashier's check of a paid record (its routing summary): Check no.,
+ * Date issued and Recorded by (who entered it). Empty until a check is
+ * entered (an older payroll verified before routing has none).
+ */
+export function checkRows(routing) {
+  if (!routing?.check_no) return [];
+  return [
+    { label: 'Check no.', value: routing.check_no },
+    { label: 'Date issued', value: routing.date_issued ? formatDate(routing.date_issued) : '—' },
+    { label: 'Recorded by', value: routing.issued_by || '—' },
+  ];
 }
