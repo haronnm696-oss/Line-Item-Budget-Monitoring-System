@@ -442,6 +442,9 @@ class ResearchAssistantService
                 default => null,
             },
             'receipts_count' => $receipts,
+            // A paid expense without a receipt, by the same rule as receipt
+            // compliance (a purchase request's document counts; payroll is left out).
+            'receipt_missing' => ProjectFinancialService::missingReceipt(Expense::query()->whereKey($expense->id))->exists(),
             'submitted_by' => ['id' => $expense->recordedBy?->id, 'name' => $expense->recordedBy?->name],
             'fields' => [
                 ['label' => 'Line item', 'value' => $expense->libCategory?->line_item_name],

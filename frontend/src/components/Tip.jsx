@@ -14,10 +14,12 @@ export const SPENT_RULE = 'Spent = paid expenses and recorded payroll';
  * a tap outside, Esc or blur. Only one tip is open at a time, and scrolling
  * or resizing closes it. Rules: lib/tipController.js.
  *
+ * `plain`: no dotted underline (a status badge in a compact list).
+ *
  * `icon`: show "ⓘ" instead of the word (next to a sort button, which cannot
  * hold another button); `label` then names it for screen readers.
  */
-export default function Tip({ children, text = SPENT_RULE, icon = false, label, id: fixedId }) {
+export default function Tip({ children, text = SPENT_RULE, icon = false, label, id: fixedId, plain = false }) {
   const [state, setState] = useState(CLOSED);
   const autoId = useId();
   // A fixed id lets another control point at the text (aria-describedby).
@@ -77,7 +79,7 @@ export default function Tip({ children, text = SPENT_RULE, icon = false, label, 
       <button
         ref={btnRef}
         type="button"
-        className={`tip-btn${icon ? ' is-icon' : ''}`}
+        className={`tip-btn${icon ? ' is-icon' : ''}${plain ? ' is-plain' : ''}`}
         aria-describedby={id}
         aria-expanded={open}
         aria-label={icon ? (label ?? text) : undefined}

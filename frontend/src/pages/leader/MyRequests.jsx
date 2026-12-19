@@ -9,13 +9,14 @@ import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import LoadState from '../../components/LoadState';
 import ProjectHeader from '../../components/ProjectHeader';
-import ProgramPill from '../../components/program/ProgramPill';
+import HintBadge from '../../components/common/HintBadge';
+import StatusChips, { StatusNotes } from '../../components/common/StatusChips';
+import { REQUEST_NOTES, REQUEST_ORDER, chipValue, filterByChip, requestHint, requestLabel, statusChips, statusNotes } from '../../lib/statusChips';
 import BudgetRequestDialog from '../../components/leader/BudgetRequestDialog';
 import LibBanner from '../../components/LibBanner';
 import { libApproved } from '../../lib/libStatus';
 import { peso } from '../../components/money';
 import { formatDate } from '../../lib/datetime';
-import { statusLabel } from '../../lib/budgetRequestForm';
 import { withdrawConfirm } from '../../lib/confirmSummaries';
 import ConfirmDialog from '../../components/assistant/ConfirmDialog';
 import Pagination from '../../components/common/Pagination';
@@ -55,8 +56,13 @@ export default function MyRequests() {
   const rawNew = searchParams.get('new');
   const dialog = NEW_TYPES.includes(rawNew) ? { type: rawNew, trancheId: searchParams.get('tranche') } : null;
   const highlight = searchParams.get('request');
+  // Status chips with counts (?status=); a chip goes back to page 1.
+  const chips = statusChips(rows, requestLabel, REQUEST_ORDER);
+  const status = chipValue(searchParams.get('status'), chips);
+  const filtered = filterByChip(rows, status, requestLabel);
+  const notes = statusNotes(chips.filter((chip) => status === 'all' || chip.key === status), REQUEST_NOTES);
   // PAGE_SIZE requests a page; a highlighted request (?request=) opens on its own page.
-  const paged = usePagedRows(rows, { focus: highlight ? (row) => String(row.id) === highlight : null });
+  const paged = usePagedRows(filtered, { resetKey: status, focus: highlight ? (row) => String(row.id) === highlight : null });
   const listTop = useRef(null);
   const editRow = rows.find((row) => String(row.id) === searchParams.get('edit') && row.can_resubmit && row.edit) ?? null;
 
@@ -112,45 +118,36 @@ export default function MyRequests() {
           isEmpty={rows.length === 0}
         >
           <section className="program-card" ref={listTop}>
-            <div className="program-scroll">
-              <table className="program-table ld-table">
+            <StatusChips chips={chips} value={status} onChange={(key) => setParams({ status: key === 'all' ? '' : key })} />
+            <StatusNotes notes={notes} />
+            <div className="ra-table-wrap">
+              {/* Compact: the decision (who, when, remark) is the status badge's tooltip. */}
+              <table className="program-table ld-table ra-table is-compact rq-table">
+                <caption className="pa-sr-only">Project requests</caption>
                 <thead>
                   <tr>
                     <th scope="col">Request</th>
-                    <th scope="col">Status</th>
                     <th scope="col" className="num">Amount</th>
-                    <th scope="col">Decided by</th>
-                    <th scope="col">Decision date</th>
-                    <th scope="col">Remark</th>
+                    <th scope="col">Prepared by</th>
+                    <th scope="col">Status</th>
                     <th scope="col"><span className="pa-sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {paged.shown.map((row) => (
+                  {paged.shown.map((row) => {
+                    const sub = `${row.type_label} · sent ${formatDate(row.created_at)}${row.documents_count > 0 ? ` · ${row.documents_count} document${row.documents_count === 1 ? '' : 's'}` : ''}`;
+                    return (
                     <tr key={row.id} className={String(row.id) === highlight ? 'ld-highlight' : ''}>
-                      <td>
-                        <div className="project-name">{row.title}</div>
-                        <div className="project-code">
-                          <ProgramPill value={row.type_label} /> · sent {formatDate(row.created_at)}
-                          {row.documents_count > 0 ? ` · ${row.documents_count} document${row.documents_count === 1 ? '' : 's'}` : ''}
-                        </div>
+                      <td data-label="Request" className="ra-desc-cell">
+                        <div className="ra-desc" title={row.title}>{row.title}</div>
+                        <div className="ra-details" title={sub}>{sub}</div>
                       </td>
-                      <td>
-                        <ProgramPill value={statusLabel(row.status)} />
-                        {row.status === 'withdrawn' && row.withdrawn_at && <div className="project-code">on {formatDate(row.withdrawn_at)}</div>}
-                        {row.status === 'pending' && row.resubmitted_at && <div className="project-code">resubmitted {formatDate(row.resubmitted_at)}</div>}
+                      <td data-label="Amount" className="num ld-amount">{row.amount != null ? peso(row.amount) : ''}</td>
+                      <td data-label="Prepared by" className="ra-by" title={row.requested_by?.name ?? ''}>{row.requested_by?.name ?? '—'}</td>
+                      <td data-label="Status" className="ra-status">
+                        <HintBadge label={requestLabel(row)} hint={requestHint(row)} />
                       </td>
-                      <td className="num">{row.amount != null ? peso(row.amount) : ''}</td>
-                      <td>{row.status === 'pending' ? '' : row.reviewed_by}</td>
-                      <td>{row.status === 'pending' ? '' : formatDate(row.reviewed_at, '')}</td>
-                      <td className="ld-remark">
-                        {row.review_notes
-                          ? <>{row.status === 'returned' || row.status === 'withdrawn' ? <b>Reason: </b> : null}“{row.review_notes}”</>
-                          : row.status === 'pending' && row.last_return_reason
-                            ? <span className="muted">Returned earlier: “{row.last_return_reason}”</span>
-                            : null}
-                      </td>
-                      <td>
+                      <td data-label="Actions" className="rq-actions">
                         {row.can_resubmit && confirmWithdraw !== row.id && (
                           <div className="ld-doc-actions">
                             <button type="button" className="program-btn sm primary" onClick={() => { setFeedback(null); setParams({ edit: String(row.id), new: '', tranche: '' }); }}>
@@ -172,7 +169,8 @@ export default function MyRequests() {
                         )}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

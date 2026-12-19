@@ -4,7 +4,9 @@ import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import { useUrlQuery } from '../../lib/useUrlQuery';
-import { SUBMISSION_TABS, parseOpen } from '../../lib/assistantStatus';
+import { parseOpen } from '../../lib/assistantStatus';
+import { PURCHASE_REQUEST_NOTES, PURCHASE_REQUEST_ORDER, chipValue, filterByChip, purchaseRequestLabel, statusChips, statusNotes } from '../../lib/statusChips';
+import StatusChips, { StatusNotes } from '../../components/common/StatusChips';
 import LoadState from '../../components/LoadState';
 import ProjectHeader from '../../components/ProjectHeader';
 import LibBanner from '../../components/LibBanner';
@@ -23,12 +25,6 @@ import { useAuth } from '../../context/AuthContext';
 import { normalizeRole } from '../../lib/roles';
 import { canEncode } from '../../lib/sharedRecords';
 
-// The purchase request's own names for the shared tabs.
-const TAB_LABEL = { waiting: 'In routing', approved: 'Approved (before routing)', completed: 'Paid, fulfilled or cancelled' };
-const STATUS = [
-  ['all', 'All'],
-  ...SUBMISSION_TABS.map(([value, label]) => [value, TAB_LABEL[value] ?? label]),
-];
 const DEFAULTS = { status: 'all' };
 
 /**
@@ -52,7 +48,6 @@ export default function PurchaseRequests() {
   const picker = useAssignedProject();
   const { get, update } = useUrlQuery(DEFAULTS);
   const top = useRef(null);
-  const status = STATUS.some(([value]) => value === get('status')) ? get('status') : 'all';
   // Older notification links use ?request=ID.
   const open = parseOpen(get('open')) ?? (get('request') ? { type: 'purchase_request', id: Number(get('request')) } : null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -62,7 +57,8 @@ export default function PurchaseRequests() {
   const [roomPage, setRoomPage] = useState(1);
 
   const projectId = picker.projectId;
-  const list = useApiData(projectId ? `${ENDPOINTS.mySubmissions(projectId)}?tab=${status}&type=purchase_request` : null);
+  // Every request at once: the status chips count and filter them here.
+  const list = useApiData(projectId ? `${ENDPOINTS.mySubmissions(projectId)}?tab=all&type=purchase_request` : null);
   // What a new request can use: only for the one who makes requests.
   const balancing = useApiData(projectId && encode ? ENDPOINTS.balancing(projectId) : null);
   // Drafts can be saved before a release; routing waits for one (the server decides).
@@ -71,7 +67,11 @@ export default function PurchaseRequests() {
   // MOOE only: Personal Services go through Payroll.
   const lines = purchaseRequestLineItems(balancing.data?.line_items ?? []).filter((line) => Number(line.allocated) > 0);
   const actions = useRecordActions({ projectId, onChanged: reload });
-  const items = Array.isArray(list.data?.items) ? list.data.items : [];
+  const all = Array.isArray(list.data?.items) ? list.data.items : [];
+  const chips = statusChips(all, purchaseRequestLabel, PURCHASE_REQUEST_ORDER);
+  const status = chipValue(get('status'), chips);
+  const items = filterByChip(all, status, purchaseRequestLabel);
+  const notes = statusNotes(chips.filter((chip) => status === 'all' || chip.key === status), PURCHASE_REQUEST_NOTES);
   // The whole filtered list arrives at once (no server paging): page it here,
   // with the page in the URL like the Tracking list.
   const page = Math.max(1, Number(get('page')) || 1);
@@ -91,12 +91,6 @@ export default function PurchaseRequests() {
         </div>
         {projectId && (
           <div className="pl-head-actions">
-            <div className="program-field">
-              <label htmlFor="ra-pr-status">Status</label>
-              <select id="ra-pr-status" className="program-select" value={status} onChange={(event) => update({ status: event.target.value, page: '' })}>
-                {STATUS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </div>
             {encode && canRecordSpending(picker.project) && (
               <button type="button" className="program-btn primary" onClick={() => { actions.setFeedback(null); setCreating(true); }}>New purchase request</button>
             )}
@@ -158,10 +152,12 @@ export default function PurchaseRequests() {
         <LoadState
           state={list}
           loadingText="Loading purchase requests…"
-          emptyText={status === 'all' ? 'No purchase request on this project yet.' : 'No purchase request in this status.'}
-          isEmpty={items.length === 0}
+          emptyText="No purchase request on this project yet."
+          isEmpty={all.length === 0}
         >
           <section className="program-card ld-list-card pr-list-card">
+            <StatusChips chips={chips} value={status} onChange={(key) => update({ status: key, page: '' })} />
+            <StatusNotes notes={notes} />
             <SubmissionTable items={shown} pillType="purchase_request" caption="Project purchase requests" onOpen={(item) => update({ open: item.key, request: '' })} onResubmit={encode ? actions.resubmit : null} busyKey={actions.busyKey} />
             <Pagination page={currentPage} total={items.length} perPage={PAGE_SIZE} noun="purchase requests" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />
           </section>
