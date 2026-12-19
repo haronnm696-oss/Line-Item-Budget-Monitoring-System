@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
 import { useReportCount } from '../../lib/useReportCount';
@@ -8,6 +8,8 @@ import StagePill from '../assistant/StagePill';
 import PurchaseRequestItemsTable from '../PurchaseRequestItemsTable';
 import PurchaseRequestDownload from '../PurchaseRequestDownload';
 import { peso } from '../money';
+import Pagination from '../common/Pagination';
+import { usePagedRows } from '../../lib/usePagedRows';
 
 const NUMBERS = [['pr', 'PR'], ['sai', 'SAI'], ['alobs', 'ALOBS']];
 
@@ -23,6 +25,9 @@ export default function PurchaseRequestsSection({ projectId, onCount = null }) {
   const rows = (Array.isArray(list.data?.purchase_requests) ? list.data.purchase_requests : [])
     .filter((row) => row.workflow_status !== 'draft');
   useReportCount(onCount, list.status === 'ready' ? rows.length : null);
+  // Its own ?requestsPage= (the project page has several paged tabs). The items of one request stay whole.
+  const paged = usePagedRows(rows, { param: 'requestsPage' });
+  const listTop = useRef(null);
   const [open, setOpen] = useState(() => new Set());
   const toggle = (id) => setOpen((current) => {
     const next = new Set(current);
@@ -31,7 +36,7 @@ export default function PurchaseRequestsSection({ projectId, onCount = null }) {
   });
 
   return (
-    <section className="program-card">
+    <section className="program-card" ref={listTop}>
       <div className="program-card-head">
         <div>
           <div className="program-card-title">Purchase requests</div>
@@ -39,7 +44,7 @@ export default function PurchaseRequestsSection({ projectId, onCount = null }) {
       </div>
       <LoadState state={list} loadingText="Loading purchase requests…" emptyText="No purchase request has been submitted." isEmpty={rows.length === 0}>
         <ul className="pr-item-list">
-          {rows.map((row) => {
+          {paged.shown.map((row) => {
             const numbers = NUMBERS
               .filter(([key]) => row[`${key}_no`] || row[`${key}_date`])
               .map(([key, label]) => `${label} ${row[`${key}_no`] || '—'}${row[`${key}_date`] ? ` (${formatDate(row[`${key}_date`])})` : ''}`);
@@ -71,6 +76,7 @@ export default function PurchaseRequestsSection({ projectId, onCount = null }) {
             );
           })}
         </ul>
+        <Pagination {...paged.pager} scrollTarget={listTop} noun="purchase requests" />
       </LoadState>
     </section>
   );

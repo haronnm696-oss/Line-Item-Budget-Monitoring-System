@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
-  DISBURSEMENTS_PER_PAGE, DISBURSEMENT_TABS, QUARTERS, batchLink, daysSince, disbursementQuery, filterLabel, hasPeople,
+  DISBURSEMENT_TABS, QUARTERS, batchLink, daysSince, disbursementQuery, filterLabel, hasPeople,
   listTotal, payeeText, readFilters, routingKind, routingWhere,
 } from './disbursements.js';
+import { PAGE_SIZE } from './pagination.js';
 
 // No JSX renderer is set up for node:test, so the view is checked by source.
 const source = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -83,13 +84,15 @@ test('In routing: the current office and the day it received the record', () => 
 
 test('the view: two tabs, the plan columns, the footer total, 10 rows a page, read only', () => {
   assert.deepEqual(DISBURSEMENT_TABS.map(([, label]) => label), ['Disbursements', 'In routing']);
-  assert.equal(DISBURSEMENTS_PER_PAGE, 10);
+  assert.equal(PAGE_SIZE, 10);
+  assert.match(view, /pageSlice\(rows, currentPage, PAGE_SIZE\)/);
   for (const column of ['Date issued', 'Check no.', 'Payee', 'Purpose', 'Line item', 'Amount', 'Prepared by']) {
     assert.match(view, new RegExp(`>${column.replace('.', '\\.')}<`), column);
   }
   // The footer total is the server's total of the filtered list (ProjectFinancialService figures).
   // `scope`: the dates (filterLabel), with the project on the Program Leader's list.
-  assert.match(view, /<tfoot>[\s\S]*?Total \(\{scope\}\)[\s\S]*?peso\(meta\?\.amount \?\? 0\)/);
+  // "Total (all n · scope)": every filtered row, not only the page shown.
+  assert.match(view, /<tfoot>[\s\S]*?Total \(all \{rows\.length\} · \{scope\}\)[\s\S]*?peso\(meta\?\.amount \?\? 0\)/);
   assert.match(view, /: filterLabel\(filters\);/);
   assert.match(view, /<Pagination\b/);
   assert.match(view, /ENDPOINTS\.disbursements\(/);

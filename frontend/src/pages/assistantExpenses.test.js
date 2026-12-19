@@ -11,20 +11,20 @@ const css = source('styles/global.css');
 test('Expenses: client-side paging wired through the shared helpers', () => {
   assert.match(page, /import \{ useRef, useState \} from 'react';/);
   assert.match(page, /import Pagination from '\.\.\/\.\.\/components\/common\/Pagination';/);
-  assert.match(page, /import \{ pageSlice \} from '\.\.\/\.\.\/lib\/pagination';/);
-  assert.match(page, /const PER_PAGE = 8;/);
+  assert.match(page, /import \{ PAGE_SIZE, pageSlice \} from '\.\.\/\.\.\/lib\/pagination';/);
+  assert.doesNotMatch(page, /PER_PAGE/, 'the shared PAGE_SIZE (10), not a size of its own');
   assert.match(page, /const page = Math\.max\(1, Number\(get\('page'\)\) \|\| 1\);/);
   assert.match(page, /const top = useRef\(null\);/);
   assert.match(page, /<div className="ld-page" ref=\{top\}>/);
 });
 
 test('Expenses: the table receives one page and the footer sits in the card', () => {
-  assert.match(page, /const last = Math\.max\(1, Math\.ceil\(items\.length \/ PER_PAGE\)\);/);
+  assert.match(page, /const last = Math\.max\(1, Math\.ceil\(items\.length \/ PAGE_SIZE\)\);/);
   assert.match(page, /const currentPage = Math\.min\(page, last\);/);
-  assert.match(page, /const shown = pageSlice\(items, currentPage, PER_PAGE\);/);
+  assert.match(page, /const shown = pageSlice\(items, currentPage, PAGE_SIZE\);/);
   assert.match(page, /<section className="program-card ra-expenses-card">/);
   assert.match(page, /<SubmissionTable items=\{shown\} caption="Project expenses"/);
-  assert.match(page, /<Pagination page=\{currentPage\} total=\{items\.length\} perPage=\{PER_PAGE\} noun="expenses" scrollTarget=\{top\} onChange=\{\(next\) => update\(\{ page: next > 1 \? String\(next\) : '' \}\)\} \/>/);
+  assert.match(page, /<Pagination page=\{currentPage\} total=\{items\.length\} perPage=\{PAGE_SIZE\} noun="expenses" scrollTarget=\{top\} onChange=\{\(next\) => update\(\{ page: next > 1 \? String\(next\) : '' \}\)\} \/>/);
 });
 
 test('Expenses: the Status filter goes back to page 1; rows keep their behaviour', () => {

@@ -48,14 +48,15 @@ test('Documents columns: fixed widths so rows align; name/meta and record trunca
   assert.match(css, /\.ld-doc\{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var\(--pg2-line\)\}/);
 });
 
-test('Documents: client-side pagination, 8 a page, ?page= in the URL, filters back to page 1', () => {
-  assert.match(page, /const DOCUMENTS_PER_PAGE = 8;/);
+test('Documents: client-side pagination, PAGE_SIZE (10) a page, ?page= in the URL, filters back to page 1', () => {
+  assert.doesNotMatch(page, /DOCUMENTS_PER_PAGE/);
   // Without ?page=, the page of the document a notification names (?doc=), else 1.
+  assert.match(page, /const focusPage = focusIndex >= 0 \? Math\.floor\(focusIndex \/ PAGE_SIZE\) \+ 1 : 1;/);
   assert.match(page, /const page = Math\.max\(1, Number\(get\('page'\)\) \|\| focusPage\);/);
-  assert.match(page, /const last = Math\.max\(1, Math\.ceil\(documents\.length \/ DOCUMENTS_PER_PAGE\)\);/);
+  assert.match(page, /const last = Math\.max\(1, Math\.ceil\(documents\.length \/ PAGE_SIZE\)\);/);
   assert.match(page, /const currentPage = Math\.min\(page, last\);/);
-  assert.match(page, /pageSlice\(documents, currentPage, DOCUMENTS_PER_PAGE\)/);
-  assert.match(page, /<Pagination page=\{currentPage\} total=\{documents\.length\} perPage=\{DOCUMENTS_PER_PAGE\} noun="documents" scrollTarget=\{top\} onChange=\{\(next\) => update\(\{ page: next > 1 \? String\(next\) : '' \}\)\} \/>/);
+  assert.match(page, /pageSlice\(documents, currentPage, PAGE_SIZE\)/);
+  assert.match(page, /<Pagination page=\{currentPage\} total=\{documents\.length\} perPage=\{PAGE_SIZE\} noun="documents" scrollTarget=\{top\} onChange=\{\(next\) => update\(\{ page: next > 1 \? String\(next\) : '' \}\)\} \/>/);
   // A filter change or Clear returns to the first page.
   assert.match(page, /update\(\{ type: event\.target\.value, page: '' \}\)/);
   assert.match(page, /update\(\{ record: event\.target\.value, page: '' \}\)/);

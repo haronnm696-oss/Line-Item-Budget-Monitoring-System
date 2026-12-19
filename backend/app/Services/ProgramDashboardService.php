@@ -25,6 +25,12 @@ use Illuminate\Validation\ValidationException;
 
 class ProgramDashboardService
 {
+    /**
+     * Newest paid expenses and activity entries a project's detail sends; the
+     * page shows them PAGE_SIZE (10) at a time. The Audit log has everything.
+     */
+    public const DETAIL_LIST_LIMIT = 100;
+
     /** An older payroll escalation: refused (payroll is routed and paid by check now). */
     public const PAYROLL_CLOSED = 'Payroll is no longer approved here: it is routed through the offices and paid by check.';
     /** An older escalated expense verify step: expenses are no longer verified (the check makes them spent). */
@@ -1462,7 +1468,7 @@ class ProgramDashboardService
             ->tap(fn ($query) => ProjectFinancialService::onlySpent($query))
             ->orderByDesc('expense_date')
             ->orderByDesc('id')
-            ->limit(10)
+            ->limit(self::DETAIL_LIST_LIMIT)
             ->get()
             ->map(fn ($expense) => [
                 'id' => $expense->id,
@@ -1494,7 +1500,7 @@ class ProgramDashboardService
             })
             ->orderByDesc('created_at')
             ->orderByDesc('id')
-            ->limit(10)
+            ->limit(self::DETAIL_LIST_LIMIT)
             ->get();
 
         // Same wording as the Audit log page ("Release added", "Line item

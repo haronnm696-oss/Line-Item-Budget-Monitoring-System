@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiUrl, fieldErrors } from '../../api/leader';
 import client from '../../api/client';
@@ -23,6 +23,8 @@ import { peso } from '../money';
 import FileField from '../FileField';
 import { RowMenu } from '../ActionMenu';
 import { menuOptions, personnelActions } from '../../lib/projectRowActions';
+import Pagination from '../common/Pagination';
+import { usePagedRows } from '../../lib/usePagedRows';
 
 /**
  * The project's Personnel: the team appointed by Special Order, paid PS
@@ -46,6 +48,9 @@ export default function PersonnelSection({ projectId, teamCount, formB = null, o
   const data = list.data;
   const records = Array.isArray(data?.personnel) ? data.personnel : [];
   useReportCount(onCount, list.status === 'ready' ? records.length : null);
+  // Its own ?personnelPage=: the section sits under other paged lists (Payroll, project tabs).
+  const paged = usePagedRows(records, { param: 'personnelPage' });
+  const listTop = useRef(null);
 
   // Not allowed for this role: the section is not shown at all.
   if (list.status === 'error' && list.error?.status === 403) return null;
@@ -63,7 +68,7 @@ export default function PersonnelSection({ projectId, teamCount, formB = null, o
   }
 
   return (
-    <section className="program-card" aria-labelledby="personnel-title">
+    <section className="program-card" aria-labelledby="personnel-title" ref={listTop}>
       <div className="program-card-head">
         <div>
           <div className="program-card-title" id="personnel-title">Personnel</div>
@@ -95,7 +100,7 @@ export default function PersonnelSection({ projectId, teamCount, formB = null, o
               </tr>
             </thead>
             <tbody>
-              {records.map((record) => (
+              {paged.shown.map((record) => (
                 <tr key={record.id}>
                   <td>
                     <div className="project-name">{record.name}</div>
@@ -128,6 +133,7 @@ export default function PersonnelSection({ projectId, teamCount, formB = null, o
             </tbody>
           </table>
         </div>
+        <Pagination {...paged.pager} scrollTarget={listTop} noun="personnel" />
       </LoadState>
 
       {previewing?.special_order_document && (

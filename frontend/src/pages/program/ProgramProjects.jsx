@@ -14,6 +14,8 @@ import { projectSubtitle } from '../../lib/projectForm';
 import { formatPct, peso } from '../../components/money';
 import { formatDateTime, formatInManila, todayInManila } from '../../lib/datetime';
 import Tip, { SPENT_RULE } from '../../components/Tip';
+import Pagination from '../../components/common/Pagination';
+import { usePagedRows } from '../../lib/usePagedRows';
 
 const FILTER_KEYS = ['q', 'status', 'funder', 'leader', 'year', 'risk', 'archived'];
 const DASH = '—';
@@ -434,6 +436,10 @@ export default function ProgramProjects() {
   const atRiskCount = data?.at_risk_count ?? 0;
   const archivedCount = data?.archived_count ?? 0;
   const leaderConflicts = Array.isArray(data?.leader_conflicts) ? data.leader_conflicts : [];
+  // The filtered, sorted list arrives whole: PAGE_SIZE projects a page (?page=);
+  // a filter, the search or the sort goes back to page 1. Totals stay the server's (all projects).
+  const paged = usePagedRows(rows, { resetKey: queryKey });
+  const listTop = useRef(null);
 
   function ariaSort(key) {
     if (sortKey !== key) return 'none';
@@ -703,7 +709,7 @@ export default function ProgramProjects() {
         </p>
       )}
 
-      <section className="program-card">
+      <section className="program-card" ref={listTop}>
         {loading && !data ? (
           <div className="program-empty">Loading projects…</div>
         ) : rows.length === 0 ? (
@@ -731,7 +737,7 @@ export default function ProgramProjects() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((project) => {
+                {paged.shown.map((project) => {
                   const closed = project.health === 'Closed';
                   const lastEntry = relativeDate(project.last_entry_date);
                   return (
@@ -835,6 +841,7 @@ export default function ProgramProjects() {
             </table>
           </div>
         )}
+        {rows.length > 0 && <Pagination {...paged.pager} scrollTarget={listTop} noun="projects" busy={loading} />}
       </section>
     </>
   );

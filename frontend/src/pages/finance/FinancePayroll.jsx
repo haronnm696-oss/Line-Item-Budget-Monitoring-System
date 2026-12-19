@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
@@ -15,6 +16,8 @@ import DetailModal from '../../components/DetailModal';
 import DocumentList from '../../components/leader/DocumentList';
 import { peso } from '../../components/money';
 import PersonnelSection from '../../components/personnel/PersonnelSection';
+import Pagination from '../../components/common/Pagination';
+import { usePagedRows } from '../../lib/usePagedRows';
 
 /**
  * Payroll (Finance/Admin, read-only): every pay-period batch of the project
@@ -32,6 +35,8 @@ export default function FinancePayroll() {
   const list = useApiData(picker.projectId ? ENDPOINTS.payrollBatches(picker.projectId) : null);
   const batches = Array.isArray(list.data?.batches) ? list.data.batches : [];
   const opened = open?.type === 'payroll' ? batches.find((batch) => batch.id === open.id) ?? null : null;
+  const paged = usePagedRows(batches);
+  const listTop = useRef(null);
 
   return (
     <div className="ld-page">
@@ -45,7 +50,7 @@ export default function FinancePayroll() {
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
         <LoadState state={list} loadingText="Loading payroll…" emptyText="No payroll has been prepared for this project yet." isEmpty={batches.length === 0}>
-          <section className="program-card ld-list-card">
+          <section className="program-card ld-list-card" ref={listTop}>
             <div className="ra-table-wrap">
               <table className="program-table ld-table ra-table">
                 <caption className="pa-sr-only">Payroll batches</caption>
@@ -58,7 +63,7 @@ export default function FinancePayroll() {
                   </tr>
                 </thead>
                 <tbody>
-                  {batches.map((batch) => (
+                  {paged.shown.map((batch) => (
                     <tr key={batch.key}>
                       <td data-label="Pay period">
                         <button type="button" className="ld-link" onClick={() => update({ open: batch.key })}>{batch.reference}</button>
@@ -81,6 +86,7 @@ export default function FinancePayroll() {
                 </tbody>
               </table>
             </div>
+            <Pagination {...paged.pager} scrollTarget={listTop} noun="payroll batches" />
           </section>
         </LoadState>
 

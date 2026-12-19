@@ -21,9 +21,6 @@ export const DISBURSEMENT_TABS = [
   ['routing', 'In routing'],
 ];
 
-/** Rows a page (the same numbered pagination as the other lists). */
-export const DISBURSEMENTS_PER_PAGE = 10;
-
 const whole = (value, min, max) => {
   const n = Number(value);
   return Number.isInteger(n) && n >= min && n <= max ? n : null;

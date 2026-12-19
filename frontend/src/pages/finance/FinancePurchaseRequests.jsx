@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
 import { useAssignedProject } from '../../lib/useAssignedProject';
@@ -12,6 +12,8 @@ import RoutingTimeline from '../../components/assistant/RoutingTimeline';
 import PurchaseRequestItemsTable from '../../components/PurchaseRequestItemsTable';
 import PurchaseRequestDownload from '../../components/PurchaseRequestDownload';
 import { peso } from '../../components/money';
+import Pagination from '../../components/common/Pagination';
+import { usePagedRows } from '../../lib/usePagedRows';
 
 const STATUS = [
   ['routing', 'In routing'],
@@ -48,6 +50,9 @@ export default function FinancePurchaseRequests() {
   const projectId = picker.projectId;
   const list = useApiData(projectId ? `${ENDPOINTS.purchaseRequests(projectId)}${status ? `?workflow_status=${status}` : ''}` : null);
   const rows = Array.isArray(list.data?.purchase_requests) ? list.data.purchase_requests : [];
+  // PAGE_SIZE requests a page (?page=); the Status filter goes back to page 1.
+  const paged = usePagedRows(rows, { resetKey: status });
+  const listTop = useRef(null);
   const toggle = (id) => setExpanded((current) => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -76,8 +81,8 @@ export default function FinancePurchaseRequests() {
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
         <LoadState state={list} loadingText="Loading purchase requests…" emptyText="No purchase request in this stage." isEmpty={rows.length === 0}>
-          <div className="pr-item-list">
-            {rows.map((row) => (
+          <div className="pr-item-list" ref={listTop}>
+            {paged.shown.map((row) => (
               <section key={row.id} className="program-card">
                 <div className="pl-head">
                   <div>
@@ -113,6 +118,7 @@ export default function FinancePurchaseRequests() {
               </section>
             ))}
           </div>
+          <Pagination {...paged.pager} scrollTarget={listTop} noun="purchase requests" />
         </LoadState>
       </LoadState>
     </div>

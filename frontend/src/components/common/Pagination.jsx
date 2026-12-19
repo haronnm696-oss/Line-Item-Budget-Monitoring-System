@@ -1,19 +1,24 @@
-import { lastPageOf, pageItems, pageRange } from '../../lib/pagination';
+import { PAGE_SIZE, PAGE_WINDOW_COMPACT, lastPageOf, pageRange, pageWindow } from '../../lib/pagination';
 
 /**
- * The footer of a paged list, inside the list's card: "Showing 16–30 of 47
- * entries" on the left; ‹ Prev, page numbers (with … gaps) and Next › on
- * the right. The page controls are left out when everything fits on one
- * page. Narrow screens show "Page 3 of 5" between Prev and Next instead of
- * the numbers.
+ * The footer of a paged list, inside the list's card. Left: "Showing 16–30 of
+ * 47 entries". Right: one rounded group with « First, ‹ Previous, up to five
+ * page numbers in a row centred on the current page (never "…"), › Next and
+ * » Last. The group is left out when everything fits on one page.
+ * Phones (≤480px): centred, the count on top without the noun, and below it
+ * ‹, up to three numbers and › (no « »).
  *
  * Choosing a page calls onChange(page) and smoothly scrolls `scrollTarget`
  * (a ref to the top of the list) into view. `busy`: a page is loading; the
  * controls stay where they are so the layout does not jump.
  */
-export default function Pagination({ page, total, perPage, lastPage = null, noun = 'rows', onChange, scrollTarget = null, busy = false }) {
+export default function Pagination({ page, total, perPage = PAGE_SIZE, lastPage = null, noun = 'rows', onChange, scrollTarget = null, busy = false }) {
   const last = lastPage ?? lastPageOf(total, perPage);
   const { from, to } = pageRange(page, perPage, total);
+  const pages = pageWindow(page, last);
+  const compact = new Set(pageWindow(page, last, PAGE_WINDOW_COMPACT));
+  const atFirst = page <= 1;
+  const atLast = page >= last;
 
   function go(next) {
     if (next < 1 || next > last || next === page) return;
@@ -25,51 +30,47 @@ export default function Pagination({ page, total, perPage, lastPage = null, noun
     }
   }
 
+  // aria-disabled (not disabled) keeps the button in the tab order; go() ignores it.
+  const step = (label, symbol, target, disabled, wideOnly = false) => (
+    <button
+      type="button"
+      className={`pg-btn${wideOnly ? ' pg-wide' : ''}`}
+      aria-label={label}
+      aria-disabled={disabled || undefined}
+      onClick={() => go(target)}
+    >
+      <span aria-hidden="true">{symbol}</span>
+    </button>
+  );
+
   return (
     <div className="pg-foot" aria-busy={busy || undefined}>
       <span className="pg-count" aria-live="polite">
-        Showing {from}–{to} of {total} {noun}
+        Showing <b>{from}–{to}</b> of <b>{total}</b><span className="pg-noun"> {noun}</span>
       </span>
       {last > 1 && (
         <nav className="pg-nav" aria-label="Pagination">
-          <button
-            type="button"
-            className="pg-btn pg-step"
-            aria-label="Previous page"
-            disabled={page <= 1}
-            onClick={() => go(page - 1)}
-          >
-            <span aria-hidden="true">‹</span> Prev
-          </button>
+          {step('First page', '«', 1, atFirst, true)}
+          {step('Previous page', '‹', page - 1, atFirst)}
+          <span className="pg-divider" aria-hidden="true" />
           <ul className="pg-pages">
-            {pageItems(page, last).map((item, index) => (
-              item === 'gap' ? (
-                <li key={`gap-${index}`} className="pg-gap" aria-hidden="true">…</li>
-              ) : (
-                <li key={item}>
-                  <button
-                    type="button"
-                    className={`pg-btn${item === page ? ' is-current' : ''}`}
-                    aria-current={item === page ? 'page' : undefined}
-                    aria-label={`Page ${item}`}
-                    onClick={() => go(item)}
-                  >
-                    {item}
-                  </button>
-                </li>
-              )
+            {pages.map((item) => (
+              <li key={item} className={compact.has(item) ? undefined : 'pg-wide'}>
+                <button
+                  type="button"
+                  className={`pg-btn${item === page ? ' is-current' : ''}`}
+                  aria-current={item === page ? 'page' : undefined}
+                  aria-label={`Page ${item}`}
+                  onClick={() => go(item)}
+                >
+                  {item}
+                </button>
+              </li>
             ))}
           </ul>
-          <span className="pg-compact">Page {page} of {last}</span>
-          <button
-            type="button"
-            className="pg-btn pg-step"
-            aria-label="Next page"
-            disabled={page >= last}
-            onClick={() => go(page + 1)}
-          >
-            Next <span aria-hidden="true">›</span>
-          </button>
+          <span className="pg-divider" aria-hidden="true" />
+          {step('Next page', '›', page + 1, atLast)}
+          {step('Last page', '»', last, atLast, true)}
         </nav>
       )}
     </div>

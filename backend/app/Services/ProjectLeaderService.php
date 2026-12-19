@@ -11,6 +11,7 @@ use App\Models\Project;
 use App\Models\ProjectUser;
 use App\Models\User;
 use App\Support\ManilaClock;
+use App\Support\Paging;
 use Illuminate\Support\Collection;
 
 /**
@@ -26,7 +27,8 @@ use Illuminate\Support\Collection;
  */
 class ProjectLeaderService
 {
-    public const PER_PAGE = 25;
+    /** Transactions a page: the same 10 as every numbered list (Paging, the frontend's PAGE_SIZE). */
+    public const PER_PAGE = Paging::DEFAULT_PER_PAGE;
     /** Disbursements on the Overview (newest first). */
     public const RECENT_DISBURSEMENTS = 5;
 
@@ -178,7 +180,7 @@ class ProjectLeaderService
     // ---------------------------------------------------------------- transactions
 
     /**
-     * Spent transactions of the project, newest first, 25 per page: verified
+     * Spent transactions of the project, newest first, 10 per page: verified
      * expenses and verified payroll (one row per batch and line item), the
      * same records Total spent adds up.
      *

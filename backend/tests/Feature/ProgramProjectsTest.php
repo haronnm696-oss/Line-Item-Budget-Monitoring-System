@@ -6,6 +6,7 @@ use App\Models\ApprovalRequest;
 use App\Models\FundingAgency;
 use App\Models\Project;
 use App\Models\User;
+use App\Services\ProgramDashboardService;
 use Carbon\Carbon;
 use Database\Seeders\DemoDatasetSeeder;
 use Database\Seeders\DemoUsersSeeder;
@@ -128,8 +129,9 @@ class ProgramProjectsTest extends TestCase
             $detail->json('line_items.total.spent')
         );
 
-        $this->assertLessThanOrEqual(10, count($detail->json('expenses')));
-        $this->assertLessThanOrEqual(10, count($detail->json('activity')));
+        // The newest DETAIL_LIST_LIMIT of each; the page shows them 10 at a time.
+        $this->assertLessThanOrEqual(ProgramDashboardService::DETAIL_LIST_LIMIT, count($detail->json('expenses')));
+        $this->assertLessThanOrEqual(ProgramDashboardService::DETAIL_LIST_LIMIT, count($detail->json('activity')));
         $this->assertNotEmpty($detail->json('activity'));
         $this->assertContains('Dr. Aminah Macarambon', collect($detail->json('team'))->pluck('name')->all());
     }

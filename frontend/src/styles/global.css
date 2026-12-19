@@ -3719,29 +3719,46 @@ button.pp-menu-item{
 /* Program Leader audit log is paged: the page scrolls, not the card (wide tables still scroll sideways). */
 .au-scroll.is-paged{max-height:none;overflow-x:auto;overflow-y:visible}
 
-/* Numbered pagination (components/common/Pagination.jsx): the bottom of a list's card. */
-.pg-foot{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;margin-top:6px;padding-top:14px;border-top:1px solid #F1ECE4}
-.pg-count{font-size:13px;color:#4A4040;font-variant-numeric:tabular-nums}
-.pg-nav{display:flex;align-items:center;gap:6px;min-width:0}
-.pg-pages{display:flex;align-items:center;gap:6px;list-style:none;margin:0;padding:0}
-.pg-btn{
-  display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;padding:0 12px;
-  border:1px solid var(--pg-border);border-radius:10px;background:#fff;
-  font:inherit;font-size:13.5px;font-weight:650;color:var(--pg-ink);font-variant-numeric:tabular-nums;cursor:pointer;
+/*
+ * Numbered pagination (components/common/Pagination.jsx): the bottom of a list's card.
+ * Its colours come from the surface it sits on (the shell's ink, else the
+ * system --ink / --muted / --line-strong), so it follows light and dark mode.
+ */
+.pg-foot{
+  --pg-text-primary:var(--pg2-ink,var(--ink));
+  --pg-text-secondary:var(--pg2-muted,var(--muted));
+  --pg-text-disabled:color-mix(in srgb,var(--pg-text-primary) 32%,transparent);
+  --pg-border-strong:color-mix(in srgb,var(--pg-text-primary) 24%,transparent);
+  --pg-fill-ghost-hover:color-mix(in srgb,var(--pg-text-primary) 7%,transparent);
+  --pg-current:#6F1D2A;
+  display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;
+  margin-top:6px;padding-top:14px;border-top:1px solid var(--pg2-line,var(--line));
 }
-.pg-btn:hover:not(:disabled):not(.is-current){border-color:var(--pg-brand);color:var(--pg-brand)}
-.pg-btn.is-current{background:var(--pg-brand);border-color:var(--pg-brand);color:#fff;cursor:default}
-.pg-btn:disabled{opacity:.45;cursor:not-allowed}
-.pg-btn:focus-visible{outline:2px solid var(--pg-brand);outline-offset:2px}
-.pg-gap{min-width:20px;text-align:center;color:var(--pg-muted)}
-.pg-compact{display:none;font-size:13px;font-weight:650;color:var(--pg-ink);white-space:nowrap}
+.pg-count{font-size:13px;color:var(--pg-text-secondary);font-variant-numeric:tabular-nums}
+.pg-count b{color:var(--pg-text-primary);font-weight:500}
+.pg-nav{
+  display:inline-flex;align-items:center;gap:2px;padding:3px;min-width:0;
+  border:.5px solid var(--pg-border-strong);border-radius:999px;
+}
+.pg-pages{display:flex;align-items:center;gap:2px;list-style:none;margin:0;padding:0}
+.pg-divider{width:1px;height:16px;margin:0 3px;background:var(--pg-border-strong);flex:0 0 1px}
+.pg-btn{
+  display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;
+  border:0;border-radius:999px;background:transparent;
+  font:inherit;font-size:13px;font-weight:500;line-height:1;color:var(--pg-text-primary);font-variant-numeric:tabular-nums;cursor:pointer;
+}
+.pg-btn span{font-size:15px}
+.pg-btn:hover:not([aria-disabled="true"]):not(.is-current){background:var(--pg-fill-ghost-hover)}
+.pg-btn.is-current{background:var(--pg-current);color:#fff;cursor:default}
+.pg-btn[aria-disabled="true"]{color:var(--pg-text-disabled);cursor:default}
+.pg-btn:focus-visible{outline:2px solid var(--pg-current);outline-offset:2px}
 /* While another page loads, the current rows stay (dimmed) so nothing jumps. */
 .pg-stale{opacity:.55;transition:opacity .15s ease}
-@media (max-width: 640px){
-  .pg-foot{flex-direction:column;align-items:stretch}
-  .pg-nav{justify-content:space-between}
-  .pg-pages{display:none}
-  .pg-compact{display:inline}
+/* Phones: centred, the count on top (no noun), then ‹ up to 3 numbers › (no « », no dividers). */
+@media (max-width: 480px){
+  .pg-foot{flex-direction:column;justify-content:center;align-items:center;text-align:center}
+  .pg-noun,.pg-wide,.pg-divider{display:none}
+  .pg-btn{width:38px;height:38px}
 }
 .au-tz{margin:12px 0 0;font-size:12px;color:#6B5F5F}
 .program-shell .program-table tr.pu-highlight td{background:#FBF3DF}

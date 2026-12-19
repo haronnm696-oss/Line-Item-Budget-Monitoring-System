@@ -10,7 +10,7 @@ import { notAssignedText } from '../../lib/myProjects';
 import { useUrlQuery } from '../../lib/useUrlQuery';
 import { RECORD_PAGE } from '../../lib/assistantStatus';
 import { formatDate } from '../../lib/datetime';
-import { pageSlice } from '../../lib/pagination';
+import { PAGE_SIZE, pageSlice } from '../../lib/pagination';
 import { normalizeRole } from '../../lib/roles';
 import { SHARED_DOCUMENT_TYPES, canAddDocument, uploaderText } from '../../lib/sharedRecords';
 import LoadState from '../../components/LoadState';
@@ -38,7 +38,6 @@ const RECORDS = [
   ['project', 'Added with "Add document"'],
 ];
 const TYPE_LABEL = Object.fromEntries(DOCUMENT_TYPES);
-const DOCUMENTS_PER_PAGE = 8;
 
 function sizeLabel(bytes) {
   const n = Number(bytes) || 0;
@@ -85,11 +84,11 @@ export default function Documents() {
   // The document a notification points at, and the page it is on.
   const focusId = Number(get('doc')) || null;
   const focusIndex = focusId ? documents.findIndex((doc) => doc.id === focusId) : -1;
-  const focusPage = focusIndex >= 0 ? Math.floor(focusIndex / DOCUMENTS_PER_PAGE) + 1 : 1;
+  const focusPage = focusIndex >= 0 ? Math.floor(focusIndex / PAGE_SIZE) + 1 : 1;
   const page = Math.max(1, Number(get('page')) || focusPage);
-  const last = Math.max(1, Math.ceil(documents.length / DOCUMENTS_PER_PAGE));
+  const last = Math.max(1, Math.ceil(documents.length / PAGE_SIZE));
   const currentPage = Math.min(page, last);
-  const shown = pageSlice(documents, currentPage, DOCUMENTS_PER_PAGE);
+  const shown = pageSlice(documents, currentPage, PAGE_SIZE);
   const previewable = (doc) => doc && doc.available !== false && (doc.mime === 'application/pdf' || String(doc.mime).startsWith('image/'));
   const focused = focusIndex >= 0 && previewable(documents[focusIndex]) ? documents[focusIndex] : null;
   const preview = chosen === undefined ? focused : chosen;
@@ -227,7 +226,7 @@ export default function Documents() {
                   </tbody>
                 </table>
               </div>
-              <Pagination page={currentPage} total={documents.length} perPage={DOCUMENTS_PER_PAGE} noun="documents" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />
+              <Pagination page={currentPage} total={documents.length} perPage={PAGE_SIZE} noun="documents" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />
             </section>
 
             <section className="program-card ra-preview-card" aria-live="polite">
