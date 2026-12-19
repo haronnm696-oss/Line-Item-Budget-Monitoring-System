@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DATE_BOUNDS, inDateRange } from '../lib/dateRange';
 import AuditLogList from '../components/AuditLogList';
+import Pagination from '../components/common/Pagination';
+import { usePagedRows } from '../lib/usePagedRows';
 import LoadState from '../components/LoadState';
 import { PH_TIME_LABEL } from '../lib/datetime';
 import { SEARCH_DEBOUNCE_MS, recordLine, searchParam } from '../lib/auditLogList';
@@ -112,6 +114,9 @@ export default function AuditTrail() {
     const matchesDate = dateFilter === '' || a.date === dateFilter;
     return matchesAction && matchesRecordType && matchesDate;
   });
+  // PAGE_SIZE entries a page (?page=); the search or any filter goes back to page 1.
+  const paged = usePagedRows(filtered, { resetKey: [q, action, recordType, dateFilter].join('|') });
+  const listTop = useRef(null);
 
   function clearFilters() {
     setSearch('');
@@ -204,20 +209,16 @@ export default function AuditTrail() {
       </div>
 
       <LoadState state={state} loadingText="Loading audit entries…">
-      <div className="panel au-card">
+      <div className="panel au-card" ref={listTop}>
         {filtered.length === 0 ? (
           <div className="pa-empty">
             <span>{hasFilters ? 'No entries match' : 'No audit entries yet.'}</span>
             {hasFilters && <button type="button" className="pp-clear" onClick={clearFilters}>Clear filters</button>}
           </div>
         ) : (
-          <AuditLogList rows={filtered.map(auditRow)} />
+          <AuditLogList paged rows={paged.shown.map(auditRow)} />
         )}
-        <div className="au-foot au-foot-end">
-          <span className="au-count" aria-live="polite">
-            {filtered.length} of {log.length} entr{log.length === 1 ? 'y' : 'ies'} displayed
-          </span>
-        </div>
+        {filtered.length > 0 && <Pagination {...paged.pager} scrollTarget={listTop} noun="entries" />}
         <p className="au-tz">Times in {PH_TIME_LABEL}.</p>
       </div>
       </LoadState>

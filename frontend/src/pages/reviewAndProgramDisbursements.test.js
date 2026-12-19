@@ -40,7 +40,7 @@ test('the page uses the same List of disbursements view, for every project, read
   // A Project filter and column, the date filters, the total and Export CSV.
   assert.match(view, /<label htmlFor=\{`\$\{idPrefix\}-project`\}>Project<\/label>/);
   assert.match(view, /\{allProjects && <th scope="col">Project<\/th>\}/);
-  assert.match(view, /<th scope="row" colSpan=\{columns - 2\}>Total \(\{scope\}\)<\/th>/);
+  assert.match(view, /<th scope="row" colSpan=\{columns - 2\}>Total \(all \{rows\.length\} · \{scope\}\)<\/th>/);
   assert.match(view, />Export CSV<\/button>/);
   for (const label of ['Year', 'Quarter', 'Month']) assert.match(view, new RegExp(`>${label}</label>`));
   // No "In routing" tab on the all-projects list.

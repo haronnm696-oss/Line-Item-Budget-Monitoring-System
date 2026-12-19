@@ -14,12 +14,10 @@ import Pagination from '../../components/common/Pagination';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import { peso } from '../../components/money';
 import { useReleases } from '../../lib/releasedFunds';
-import { pageSlice } from '../../lib/pagination';
+import { PAGE_SIZE, pageSlice } from '../../lib/pagination';
 
 const STATUS = [['all', 'All'], ...SUBMISSION_TABS];
 const DEFAULTS = { status: 'all' };
-// The list pages eight rows at a time so the page height stays bounded.
-const PER_PAGE = 8;
 
 /**
  * Expenses and receipts (Research Assistant). Expenses are no longer
@@ -49,9 +47,9 @@ export default function AssistantExpenses() {
   // The whole filtered list arrives at once (no server paging): page it here,
   // with the page in the URL like the Tracking and Purchase requests lists.
   const page = Math.max(1, Number(get('page')) || 1);
-  const last = Math.max(1, Math.ceil(items.length / PER_PAGE));
+  const last = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const currentPage = Math.min(page, last);
-  const shown = pageSlice(items, currentPage, PER_PAGE);
+  const shown = pageSlice(items, currentPage, PAGE_SIZE);
   const missing = compliance.data?.missing_items ?? [];
   const missingCount = Number(compliance.data?.missing_receipt) || 0;
 
@@ -96,7 +94,7 @@ export default function AssistantExpenses() {
               <p className="ld-empty">{status === 'all' ? 'No expense on this project yet.' : 'No expense in this status.'}</p>
             )}
             {items.length > 0 && <SubmissionTable items={shown} caption="Project expenses" onOpen={(item) => update({ open: item.key, expense: '' })} busyKey={actions.busyKey} />}
-            {items.length > 0 && <Pagination page={currentPage} total={items.length} perPage={PER_PAGE} noun="expenses" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />}
+            {items.length > 0 && <Pagination page={currentPage} total={items.length} perPage={PAGE_SIZE} noun="expenses" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />}
           </section>
 
           <section className="program-card">

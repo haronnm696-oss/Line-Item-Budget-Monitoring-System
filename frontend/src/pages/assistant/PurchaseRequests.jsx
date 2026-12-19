@@ -16,7 +16,7 @@ import Pagination from '../../components/common/Pagination';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import { useReleases } from '../../lib/releasedFunds';
 import { purchaseRequestLineItems } from '../../lib/purchaseRequestItems';
-import { pageSlice } from '../../lib/pagination';
+import { PAGE_SIZE, pageSlice } from '../../lib/pagination';
 import { forNewRequest, newRequestCardLabel } from '../../lib/routing';
 import { peso } from '../../components/money';
 import { useAuth } from '../../context/AuthContext';
@@ -30,8 +30,6 @@ const STATUS = [
   ...SUBMISSION_TABS.map(([value, label]) => [value, TAB_LABEL[value] ?? label]),
 ];
 const DEFAULTS = { status: 'all' };
-// Both the line-item panel and the list page eight rows at a time.
-const PER_PAGE = 8;
 
 /**
  * Purchase requests (Research Assistant): create (draft, or save with the
@@ -77,12 +75,12 @@ export default function PurchaseRequests() {
   // The whole filtered list arrives at once (no server paging): page it here,
   // with the page in the URL like the Tracking list.
   const page = Math.max(1, Number(get('page')) || 1);
-  const last = Math.max(1, Math.ceil(items.length / PER_PAGE));
+  const last = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const currentPage = Math.min(page, last);
-  const shown = pageSlice(items, currentPage, PER_PAGE);
-  const roomLast = Math.max(1, Math.ceil(lines.length / PER_PAGE));
+  const shown = pageSlice(items, currentPage, PAGE_SIZE);
+  const roomLast = Math.max(1, Math.ceil(lines.length / PAGE_SIZE));
   const roomCurrent = Math.min(roomPage, roomLast);
-  const roomShown = pageSlice(lines, roomCurrent, PER_PAGE);
+  const roomShown = pageSlice(lines, roomCurrent, PAGE_SIZE);
 
   return (
     <div className="ld-page" ref={top}>
@@ -151,8 +149,8 @@ export default function PurchaseRequests() {
                   );
                 })}
               </ul>
-              {lines.length > PER_PAGE && (
-                <Pagination page={roomCurrent} total={lines.length} perPage={PER_PAGE} noun="line items" onChange={setRoomPage} />
+              {lines.length > PAGE_SIZE && (
+                <Pagination page={roomCurrent} total={lines.length} perPage={PAGE_SIZE} noun="line items" onChange={setRoomPage} />
               )}
             </div>
           </section>
@@ -165,7 +163,7 @@ export default function PurchaseRequests() {
         >
           <section className="program-card ld-list-card pr-list-card">
             <SubmissionTable items={shown} pillType="purchase_request" caption="Project purchase requests" onOpen={(item) => update({ open: item.key, request: '' })} onResubmit={encode ? actions.resubmit : null} busyKey={actions.busyKey} />
-            <Pagination page={currentPage} total={items.length} perPage={PER_PAGE} noun="purchase requests" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />
+            <Pagination page={currentPage} total={items.length} perPage={PAGE_SIZE} noun="purchase requests" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />
           </section>
         </LoadState>
 

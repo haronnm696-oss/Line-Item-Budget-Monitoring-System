@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Chip, { statusTone } from '../components/Chip';
 import { PROJECT_STATUSES, STATUS_PILLS, statusText } from '../lib/projectStatus';
@@ -10,6 +10,8 @@ import { useApiData } from '../lib/useApiData';
 import { useAuth } from '../context/AuthContext';
 import { normalizeRole } from '../lib/roles';
 import { myProjects, notAssignedText, projectRoleFor } from '../lib/myProjects';
+import Pagination from '../components/common/Pagination';
+import { usePagedRows } from '../lib/usePagedRows';
 
 export default function Projects() {
   // Only the user's projects for their role (lib/myProjects.js, the one rule).
@@ -40,6 +42,9 @@ export default function Projects() {
       (p.title.toLowerCase().includes(search.toLowerCase()) || p.code.toLowerCase().includes(search.toLowerCase()))
     );
   });
+  // PAGE_SIZE projects a page (?page=); the search or a filter goes back to page 1.
+  const paged = usePagedRows(filtered, { resetKey: [search, status, agency, program].join('|') });
+  const listTop = useRef(null);
 
   return (
     <>
@@ -80,7 +85,7 @@ export default function Projects() {
       </div>
 
       <LoadState state={state} loadingText="Loading your projects…" isEmpty={projects.length === 0} emptyText={myRole ? notAssignedText(myRole) : 'You are not assigned to any project yet.'}>
-      <div className="panel wide-scroll">
+      <div className="panel wide-scroll" ref={listTop}>
         <table>
           <thead>
             <tr>
@@ -95,7 +100,7 @@ export default function Projects() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((p) => (
+            {paged.shown.map((p) => (
               <tr key={p.id} onClick={() => navigate(`/projects/${p.id}`)} style={{ cursor: 'pointer' }}>
                 <td className="num mono-b">{p.code}</td>
                 <td>{p.title}</td>
@@ -116,6 +121,7 @@ export default function Projects() {
             )}
           </tbody>
         </table>
+        {filtered.length > 0 && <Pagination {...paged.pager} scrollTarget={listTop} noun="projects" />}
       </div>
       </LoadState>
     </>

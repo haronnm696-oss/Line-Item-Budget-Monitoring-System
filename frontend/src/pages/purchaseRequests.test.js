@@ -11,32 +11,32 @@ const css = source('styles/global.css');
 test('Purchase requests: client-side paging wired through the shared helpers', () => {
   assert.match(page, /import \{ useRef, useState \} from 'react';/);
   assert.match(page, /import Pagination from '\.\.\/\.\.\/components\/common\/Pagination';/);
-  assert.match(page, /import \{ pageSlice \} from '\.\.\/\.\.\/lib\/pagination';/);
-  assert.match(page, /const PER_PAGE = 8;/);
+  assert.match(page, /import \{ PAGE_SIZE, pageSlice \} from '\.\.\/\.\.\/lib\/pagination';/);
+  assert.doesNotMatch(page, /PER_PAGE/, 'the shared PAGE_SIZE (10), not a size of its own');
   // The list page lives in the URL (?page=) and clamps to the last page.
   assert.match(page, /const page = Math\.max\(1, Number\(get\('page'\)\) \|\| 1\);/);
   assert.match(page, /const top = useRef\(null\);/);
   assert.match(page, /<div className="ld-page" ref=\{top\}>/);
 });
 
-test('Purchase requests: the expanded line items are a two-column grid, 8 a page', () => {
-  assert.match(page, /const roomLast = Math\.max\(1, Math\.ceil\(lines\.length \/ PER_PAGE\)\);/);
+test('Purchase requests: the expanded line items are a two-column grid, PAGE_SIZE a page', () => {
+  assert.match(page, /const roomLast = Math\.max\(1, Math\.ceil\(lines\.length \/ PAGE_SIZE\)\);/);
   assert.match(page, /const roomCurrent = Math\.min\(roomPage, roomLast\);/);
-  assert.match(page, /const roomShown = pageSlice\(lines, roomCurrent, PER_PAGE\);/);
+  assert.match(page, /const roomShown = pageSlice\(lines, roomCurrent, PAGE_SIZE\);/);
   assert.match(page, /<ul className="ld-mini-list pr-room-grid">/);
   assert.match(page, /roomShown\.map\(\(line\) =>/);
-  assert.match(page, /<Pagination page=\{roomCurrent\} total=\{lines\.length\} perPage=\{PER_PAGE\} noun="line items" onChange=\{setRoomPage\} \/>/);
+  assert.match(page, /<Pagination page=\{roomCurrent\} total=\{lines\.length\} perPage=\{PAGE_SIZE\} noun="line items" onChange=\{setRoomPage\} \/>/);
   // Opening the panel starts at page 1.
   assert.match(page, /if \(!roomOpen\) setRoomPage\(1\);/);
 });
 
-test('Purchase requests: the table is sliced 8 a page and the footer sits in the card', () => {
-  assert.match(page, /const last = Math\.max\(1, Math\.ceil\(items\.length \/ PER_PAGE\)\);/);
+test('Purchase requests: the table is sliced PAGE_SIZE a page and the footer sits in the card', () => {
+  assert.match(page, /const last = Math\.max\(1, Math\.ceil\(items\.length \/ PAGE_SIZE\)\);/);
   assert.match(page, /const currentPage = Math\.min\(page, last\);/);
-  assert.match(page, /const shown = pageSlice\(items, currentPage, PER_PAGE\);/);
+  assert.match(page, /const shown = pageSlice\(items, currentPage, PAGE_SIZE\);/);
   assert.match(page, /<section className="program-card ld-list-card pr-list-card">/);
   assert.match(page, /<SubmissionTable items=\{shown\}/);
-  assert.match(page, /<Pagination page=\{currentPage\} total=\{items\.length\} perPage=\{PER_PAGE\} noun="purchase requests" scrollTarget=\{top\} onChange=\{\(next\) => update\(\{ page: next > 1 \? String\(next\) : '' \}\)\} \/>/);
+  assert.match(page, /<Pagination page=\{currentPage\} total=\{items\.length\} perPage=\{PAGE_SIZE\} noun="purchase requests" scrollTarget=\{top\} onChange=\{\(next\) => update\(\{ page: next > 1 \? String\(next\) : '' \}\)\} \/>/);
 });
 
 test('Purchase requests: the Status filter goes back to page 1; the rows keep their behaviour', () => {

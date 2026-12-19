@@ -8,6 +8,8 @@ import ProgramPill from '../../components/program/ProgramPill';
 import { printHtmlDocument } from '../../lib/download';
 import { executiveReportHtml, healthSummaryText } from '../../lib/programReports';
 import { ROLE_MAP } from '../../lib/roles';
+import Pagination from '../../components/common/Pagination';
+import { usePagedRows } from '../../lib/usePagedRows';
 
 function messageFor(error, fallback) {
   return error?.response?.data?.message || fallback;
@@ -55,6 +57,9 @@ export default function ProgramExecutiveReport() {
   const projects = Array.isArray(payload?.projects) ? payload.projects : [];
   const rows = [...projects].sort((a, b) => (Number(b.budget) || 0) - (Number(a.budget) || 0));
   const funders = Array.isArray(payload?.funders) ? payload.funders : [];
+  // On screen PAGE_SIZE projects a page (?page=); Print / Save as PDF still lists every project.
+  const paged = usePagedRows(rows, { resetKey: funder });
+  const listTop = useRef(null);
   const funderLabel = funder
     ? (funders.find((agency) => String(agency.id) === String(funder))?.label ?? `Funder #${funder}`)
     : 'All funders';
@@ -145,7 +150,7 @@ export default function ProgramExecutiveReport() {
             </table>
           </section>
 
-          <section className="er-section" aria-labelledby="er-projects-title">
+          <section className="er-section" aria-labelledby="er-projects-title" ref={listTop}>
             <h2 className="er-h2" id="er-projects-title">All projects</h2>
             {rows.length === 0 ? (
               <p className="er-empty">No projects match this funding source.</p>
@@ -166,7 +171,7 @@ export default function ProgramExecutiveReport() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((row) => (
+                    {paged.shown.map((row) => (
                       <tr key={row.id}>
                         <td>{row.title}</td>
                         <td className="er-code">{row.code}</td>
@@ -183,6 +188,7 @@ export default function ProgramExecutiveReport() {
                 </table>
               </div>
             )}
+            {rows.length > 0 && <Pagination {...paged.pager} scrollTarget={listTop} noun="projects" />}
           </section>
         </article>
       )}

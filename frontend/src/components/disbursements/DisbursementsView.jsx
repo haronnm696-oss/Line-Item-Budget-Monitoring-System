@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
 import { formatDate } from '../../lib/datetime';
-import { pageSlice } from '../../lib/pagination';
+import { PAGE_SIZE, pageSlice } from '../../lib/pagination';
 import {
-  DISBURSEMENTS_PER_PAGE, DISBURSEMENT_TABS, MONTHS, QUARTERS,
+  DISBURSEMENT_TABS, MONTHS, QUARTERS,
   batchLink, daysSince, disbursementCsvHeaders, disbursementCsvRows, disbursementQuery, filterLabel, hasPeople,
   payeeText, programDisbursementQuery, projectLabel, readFilters, routingKind, routingWhere,
 } from '../../lib/disbursements';
@@ -91,8 +91,8 @@ function DisbursementList({ projectId, role, filters, page, onQuery, top, idPref
     const stamp = new Date().toISOString().slice(0, 10);
     saveBlob(new Blob([content], { type: 'text/csv;charset=utf-8;' }), `list_of_disbursements_${stamp}.csv`);
   }
-  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / DISBURSEMENTS_PER_PAGE)));
-  const shown = pageSlice(rows, currentPage, DISBURSEMENTS_PER_PAGE);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(rows.length / PAGE_SIZE)));
+  const shown = pageSlice(rows, currentPage, PAGE_SIZE);
   const set = (changes) => onQuery({ ...changes, page: '' });
   const toggle = (id) => setOpen((current) => {
     const next = new Set(current);
@@ -221,7 +221,7 @@ function DisbursementList({ projectId, role, filters, page, onQuery, top, idPref
               </tbody>
               <tfoot>
                 <tr className="ld-total">
-                  <th scope="row" colSpan={columns - 2}>Total ({scope})</th>
+                  <th scope="row" colSpan={columns - 2}>Total (all {rows.length} · {scope})</th>
                   <td className="num">{peso(meta?.amount ?? 0)}</td>
                   <td />
                 </tr>
@@ -231,7 +231,7 @@ function DisbursementList({ projectId, role, filters, page, onQuery, top, idPref
           <Pagination
             page={currentPage}
             total={rows.length}
-            perPage={DISBURSEMENTS_PER_PAGE}
+            perPage={PAGE_SIZE}
             noun="disbursements"
             scrollTarget={top}
             onChange={(next) => onQuery({ page: next > 1 ? String(next) : '' })}
@@ -245,9 +245,9 @@ function DisbursementList({ projectId, role, filters, page, onQuery, top, idPref
 function RoutingList({ projectId, page, onPage, top }) {
   const state = useApiData(projectId ? ENDPOINTS.projectRouting(projectId) : null);
   const rows = Array.isArray(state.data?.routing) ? state.data.routing : [];
-  const last = Math.max(1, Math.ceil(rows.length / DISBURSEMENTS_PER_PAGE));
+  const last = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const currentPage = Math.min(page, last);
-  const shown = pageSlice(rows, currentPage, DISBURSEMENTS_PER_PAGE);
+  const shown = pageSlice(rows, currentPage, PAGE_SIZE);
 
   return (
     <LoadState state={state} loadingText="Loading what is in routing…" emptyText="Nothing is in routing: no purchase request or payroll is moving through the offices." isEmpty={rows.length === 0}>
@@ -301,7 +301,7 @@ function RoutingList({ projectId, page, onPage, top }) {
             </tbody>
           </table>
         </div>
-        <Pagination page={currentPage} total={rows.length} perPage={DISBURSEMENTS_PER_PAGE} noun="records" scrollTarget={top} onChange={onPage} />
+        <Pagination page={currentPage} total={rows.length} perPage={PAGE_SIZE} noun="records" scrollTarget={top} onChange={onPage} />
       </section>
     </LoadState>
   );

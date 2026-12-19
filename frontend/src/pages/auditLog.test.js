@@ -96,7 +96,7 @@ test('names have no role tips and the project code has a title on hover, no ⓘ'
 test('both pages use the compact list and keep the hiding rules for repeated lines', () => {
   assert.match(program, /<AuditLogList paged rows=\{visibleEntries\(entries\)\.map/);
   assert.match(program, /visibleChanges\(entry\)/);
-  assert.match(leader, /<AuditLogList rows=\{filtered\.map\(auditRow\)\} \/>/);
+  assert.match(leader, /<AuditLogList paged rows=\{paged\.shown\.map\(auditRow\)\} \/>/);
 });
 
 // ------------------------------------------------------------------ search
@@ -143,12 +143,15 @@ test('an empty result says "No entries match" with Clear filters; numbered pages
   }
   assert.doesNotMatch(program, /Load more|loadMore/);
   assert.match(program, /<Pagination\s+page=\{Math\.min\(page, lastPage\)\}\s+lastPage=\{lastPage\}\s+total=\{total\}\s+perPage=\{PAGE_SIZE\}\s+noun="entries"/);
-  assert.match(leader, /entries displayed|entr\{log\.length === 1 \? 'y' : 'ies'\} displayed/);
+  // /audit: the filtered entries are paged on the client, back to page 1 on any filter.
+  assert.match(leader, /const paged = usePagedRows\(filtered, \{ resetKey: \[q, action, recordType, dateFilter\]\.join\('\|'\) \}\);/);
+  assert.match(leader, /<AuditLogList paged rows=\{paged\.shown\.map\(auditRow\)\} \/>/);
+  assert.match(leader, /<Pagination \{\.\.\.paged\.pager\} scrollTarget=\{listTop\} noun="entries" \/>/);
 });
 
-test('Program Leader audit log: no scrolling inside the card; the /audit page keeps its scroll box', () => {
+test('paged audit logs (Program Leader and /audit): no scrolling inside the card', () => {
   assert.match(list, /className=\{`au-scroll\$\{paged \? ' is-paged' : ''\}`\}/);
-  assert.match(leader, /<AuditLogList rows=\{filtered\.map\(auditRow\)\} \/>/, '/audit is not paged');
+  assert.match(leader, /<AuditLogList paged rows=/, '/audit is paged now');
   const css = source('styles/global.css');
   assert.match(css, /\.au-scroll\.is-paged\{max-height:none;overflow-x:auto;overflow-y:visible\}/);
 });

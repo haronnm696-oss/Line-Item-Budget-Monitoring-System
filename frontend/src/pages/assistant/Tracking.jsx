@@ -5,8 +5,8 @@ import { useAssignedProject } from '../../lib/useAssignedProject';
 import { notAssignedText } from '../../lib/myProjects';
 import { useUrlQuery } from '../../lib/useUrlQuery';
 import { SUBMISSION_TYPES, parseOpen } from '../../lib/assistantStatus';
-import { DISBURSEMENTS_PER_PAGE, daysSince, routingWhere } from '../../lib/disbursements';
-import { pageSlice } from '../../lib/pagination';
+import { daysSince, routingWhere } from '../../lib/disbursements';
+import { PAGE_SIZE, pageSlice } from '../../lib/pagination';
 import { formatDate } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
 import ProjectHeader from '../../components/ProjectHeader';
@@ -45,9 +45,9 @@ export default function Tracking() {
     onChanged: () => { list.retry(); setRefreshKey((value) => value + 1); },
   });
   const items = Array.isArray(list.data?.items) ? list.data.items : [];
-  const last = Math.max(1, Math.ceil(items.length / DISBURSEMENTS_PER_PAGE));
+  const last = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const currentPage = Math.min(page, last);
-  const shown = pageSlice(items, currentPage, DISBURSEMENTS_PER_PAGE);
+  const shown = pageSlice(items, currentPage, PAGE_SIZE);
 
   return (
     <div className="ld-page" ref={top}>
@@ -117,7 +117,7 @@ export default function Tracking() {
                 </tbody>
               </table>
             </div>
-            <Pagination page={currentPage} total={items.length} perPage={DISBURSEMENTS_PER_PAGE} noun="records" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />
+            <Pagination page={currentPage} total={items.length} perPage={PAGE_SIZE} noun="records" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />
           </section>
         </LoadState>
 

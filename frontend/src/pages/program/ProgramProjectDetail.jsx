@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { assignToProject, fetchProgramProject } from '../../api/program';
 import { ENDPOINTS } from '../../api/endpoints';
@@ -35,6 +35,8 @@ import { canAssignTo } from '../../lib/assignForm';
 import { activityTitle, menuOptions, trancheActions } from '../../lib/projectRowActions';
 import Tip from '../../components/Tip';
 import KpiCard, { KPI_ICONS } from '../../components/program/KpiCard';
+import Pagination from '../../components/common/Pagination';
+import { usePagedRows } from '../../lib/usePagedRows';
 
 const LIQUIDATION_TONE = { Approved: 'healthy', Pending: 'watch', Rejected: 'risk', 'Not submitted': 'watch' };
 
@@ -68,6 +70,17 @@ export default function ProgramProjectDetail() {
   const selectTab = (nextTab, nextSub = null) => {
     setSearchParams(detailTabSearch(searchParams, nextTab, nextSub), { state: location.state, preventScrollReset: true });
   };
+
+  // The tabs stay mounted, so each list keeps its own page in the URL (PAGE_SIZE rows a page).
+  // Called before the loading / error returns below (hooks run on every render).
+  const releasesPaged = usePagedRows(data?.tranches, { param: 'releasesPage' });
+  const teamPaged = usePagedRows(data?.team, { param: 'teamPage' });
+  const expensesPaged = usePagedRows(data?.expenses, { param: 'expensesPage' });
+  const activityPaged = usePagedRows(data?.activity, { param: 'activityPage' });
+  const releasesTop = useRef(null);
+  const teamTop = useRef(null);
+  const expensesTop = useRef(null);
+  const activityTop = useRef(null);
 
   // The funder's releases for the releases KPI card (released so far, available from them).
   const funds = useReleases(id);
@@ -319,7 +332,7 @@ export default function ProgramProjectDetail() {
       </TabPanel>
 
       <TabPanel idPrefix="pd" tabKey="releases" current={tab}>
-        <section className="program-card">
+        <section className="program-card" ref={releasesTop}>
           <div className="program-card-head">
             <div>
               <div className="program-card-title">Releases</div>
@@ -383,7 +396,7 @@ export default function ProgramProjectDetail() {
                   </tr>
                 </thead>
                 <tbody>
-                  {tranches.map((tranche) => (
+                  {releasesPaged.shown.map((tranche) => (
                     <tr key={tranche.id}>
                       <td>
                         <div className="project-name">{tranche.name}</div>
@@ -425,13 +438,14 @@ export default function ProgramProjectDetail() {
               </table>
             </div>
           )}
+          {tranches.length > 0 && <Pagination {...releasesPaged.pager} scrollTarget={releasesTop} noun="releases" />}
         </section>
       </TabPanel>
 
       <TabPanel idPrefix="pd" tabKey="team" current={tab}>
         <DetailTabs label="Team" idPrefix="pd-team" variant="underline" tabs={DETAIL_SUB_TABS.team} current={sub} counts={counts} onSelect={(key) => selectTab('team', key)} />
         <TabPanel idPrefix="pd-team" tabKey="members" current={sub}>
-          <section className="program-card">
+          <section className="program-card" ref={teamTop}>
             <div className="program-card-head">
               <div>
                 <div className="program-card-title">Team</div>
@@ -450,7 +464,7 @@ export default function ProgramProjectDetail() {
               <p className="pl-inbox-empty">No one is assigned yet.</p>
             ) : (
               <ul className="pd-list">
-                {team.map((member) => (
+                {teamPaged.shown.map((member) => (
                   <li key={`${member.user_id}-${member.role_slug}`}>
                     <b>{member.name}</b>
                     <span>{member.role}</span>
@@ -458,6 +472,7 @@ export default function ProgramProjectDetail() {
                 ))}
               </ul>
             )}
+            {team.length > 0 && <Pagination {...teamPaged.pager} scrollTarget={teamTop} noun="members" />}
           </section>
         </TabPanel>
         <TabPanel idPrefix="pd-team" tabKey="personnel" current={sub}>
@@ -468,7 +483,7 @@ export default function ProgramProjectDetail() {
       <TabPanel idPrefix="pd" tabKey="spending" current={tab}>
         <DetailTabs label="Spending" idPrefix="pd-spending" variant="underline" tabs={DETAIL_SUB_TABS.spending} current={sub} counts={counts} onSelect={(key) => selectTab('spending', key)} />
         <TabPanel idPrefix="pd-spending" tabKey="expenses" current={sub}>
-          <section className="program-card">
+          <section className="program-card" ref={expensesTop}>
             <div className="program-card-head">
               <div>
                 <div className="program-card-title">Recent paid expenses</div>
@@ -489,7 +504,7 @@ export default function ProgramProjectDetail() {
                     </tr>
                   </thead>
                   <tbody>
-                    {expenses.map((expense) => (
+                    {expensesPaged.shown.map((expense) => (
                       <tr key={expense.id}>
                         <td>{formatDate(expense.date)}</td>
                         <td>
@@ -505,6 +520,7 @@ export default function ProgramProjectDetail() {
                 </table>
               </div>
             )}
+            {expenses.length > 0 && <Pagination {...expensesPaged.pager} scrollTarget={expensesTop} noun="expenses" />}
           </section>
         </TabPanel>
         <TabPanel idPrefix="pd-spending" tabKey="requests" current={sub}>
@@ -536,7 +552,7 @@ export default function ProgramProjectDetail() {
       </TabPanel>
 
       <TabPanel idPrefix="pd" tabKey="activity" current={tab}>
-        <section className="program-card">
+        <section className="program-card" ref={activityTop}>
           <div className="program-card-head">
             <div>
               <div className="program-card-title">Recent activity</div>
@@ -547,7 +563,7 @@ export default function ProgramProjectDetail() {
             <p className="pl-inbox-empty">No recorded activity yet.</p>
           ) : (
             <ul className="pd-list">
-              {activity.map((entry) => (
+              {activityPaged.shown.map((entry) => (
                 <li key={entry.id}>
                   <b>{activityTitle(entry)}</b>
                   <span>
@@ -558,6 +574,7 @@ export default function ProgramProjectDetail() {
               ))}
             </ul>
           )}
+          {activity.length > 0 && <Pagination {...activityPaged.pager} scrollTarget={activityTop} noun="entries" />}
         </section>
       </TabPanel>
 

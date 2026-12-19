@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { DATE_BOUNDS, inDateRange } from '../../lib/dateRange';
+import { PAGE_SIZE } from '../../lib/pagination';
+import Pagination from '../../components/common/Pagination';
 import { useSearchParams } from 'react-router-dom';
 import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
@@ -23,7 +25,7 @@ import { detailFields, fundedBy, recordedByText, trailSteps, transactionEyebrow 
 const FILTERS = ['from', 'to', 'line_item', 'category', 'receipt'];
 
 /**
- * Transactions: what Total spent adds up, newest first, 25 per page, with
+ * Transactions: what Total spent adds up, newest first, PAGE_SIZE per page, with
  * date range, line item and category filters in the URL. Spent = verified
  * expenses and verified payroll (one payroll row per batch and line item,
  * `kind: 'payroll'`; its documents are the batch's payroll files).
@@ -51,6 +53,7 @@ export default function Transactions() {
   const [docsFor, setDocsFor] = useState(null);
   const [feedback, setFeedback] = useState(null); // { tone, text }
   const [notifying, setNotifying] = useState(null); // expense id
+  const top = useRef(null);
 
   // Finance/Admin asks the Research Assistant for a missing receipt.
   async function notifyRa(row) {
@@ -152,7 +155,7 @@ export default function Transactions() {
           <div className="program-banner error" role="alert">{validationError}</div>
         ) : (
           <LoadState state={result} loadingText="Loading transactions…" emptyText={missingOnly ? '✓ Every paid expense matching these filters has a receipt.' : (hasFilters ? 'No paid expenses or recorded payroll match these filters.' : 'No paid expenses or recorded payroll yet.')} isEmpty={rows.length === 0}>
-            <section className="program-card">
+            <section className="program-card" ref={top}>
               <div className="program-card-head">
                 <div>
                   <div className="program-card-title">{meta?.total ?? 0} transaction{meta?.total === 1 ? '' : 's'}</div>
@@ -208,14 +211,26 @@ export default function Transactions() {
                       </tr>
                     ))}
                   </tbody>
+                  {/* The server's total of every filtered row, not of this page. */}
+                  <tfoot>
+                    <tr className="ld-total">
+                      <th scope="row" colSpan={3}>Total (all {meta?.total ?? 0})</th>
+                      <td className="num">{peso(meta?.amount ?? 0)}</td>
+                      <td />
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
-              {meta && meta.last_page > 1 && (
-                <nav className="ld-pager" aria-label="Pages">
-                  <button type="button" className="program-btn sm" disabled={meta.page <= 1} onClick={() => update({ page: String(meta.page - 1) })}>Previous</button>
-                  <span>Page {meta.page} of {meta.last_page}</span>
-                  <button type="button" className="program-btn sm" disabled={meta.page >= meta.last_page} onClick={() => update({ page: String(meta.page + 1) })}>Next</button>
-                </nav>
+              {meta && (
+                <Pagination
+                  page={meta.page}
+                  lastPage={meta.last_page}
+                  total={meta.total}
+                  perPage={PAGE_SIZE}
+                  noun="transactions"
+                  scrollTarget={top}
+                  onChange={(next) => update({ page: next > 1 ? String(next) : '' })}
+                />
               )}
             </section>
           </LoadState>

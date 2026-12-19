@@ -123,7 +123,7 @@ class ProjectLeaderPagesTest extends TestCase
             ->assertCreated()->assertJsonPath('budget_request.status', 'pending');
     }
 
-    public function test_transactions_are_verified_expenses_newest_first_25_per_page_with_filters(): void
+    public function test_transactions_are_verified_expenses_newest_first_10_per_page_with_filters(): void
     {
         foreach (range(1, 27) as $day) {
             $this->expenseIn('verified', null, true, ['expense_date' => sprintf('2026-10-%02d', $day), 'amount' => 100]);
@@ -132,10 +132,12 @@ class ProjectLeaderPagesTest extends TestCase
         $this->expenseIn('verified', null, true, ['expense_date' => '2026-10-28', 'lib_category_id' => $this->ps->id, 'amount' => 500]);
 
         $first = $this->actingAs($this->researcher)->getJson("/api/projects/{$this->project->id}/transactions")->assertOk();
-        $this->assertCount(25, $first->json('transactions'));
-        $this->assertEquals(['page' => 1, 'per_page' => 25, 'total' => 28, 'last_page' => 2, 'amount' => 3200], $first->json('meta'));
+        $this->assertCount(10, $first->json('transactions'));
+        // The amount is the total of every filtered row, not of the page.
+        $this->assertEquals(['page' => 1, 'per_page' => 10, 'total' => 28, 'last_page' => 3, 'amount' => 3200], $first->json('meta'));
         $this->assertSame('2026-10-28', $first->json('transactions.0.date'));
-        $this->assertCount(3, $this->getJson("/api/projects/{$this->project->id}/transactions?page=2")->json('transactions'));
+        $this->assertCount(10, $this->getJson("/api/projects/{$this->project->id}/transactions?page=2")->json('transactions'));
+        $this->assertCount(8, $this->getJson("/api/projects/{$this->project->id}/transactions?page=3")->json('transactions'));
 
         $this->getJson("/api/projects/{$this->project->id}/transactions?category=PS")->assertJsonPath('meta.total', 1);
         $this->getJson("/api/projects/{$this->project->id}/transactions?line_item={$this->lineItem->id}&from=2026-10-20&to=2026-10-27")

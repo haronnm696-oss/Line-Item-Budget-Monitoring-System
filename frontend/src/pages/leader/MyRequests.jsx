@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiWrite } from '../../api/http';
@@ -18,6 +18,8 @@ import { formatDate } from '../../lib/datetime';
 import { statusLabel } from '../../lib/budgetRequestForm';
 import { withdrawConfirm } from '../../lib/confirmSummaries';
 import ConfirmDialog from '../../components/assistant/ConfirmDialog';
+import Pagination from '../../components/common/Pagination';
+import { usePagedRows } from '../../lib/usePagedRows';
 
 const NEW_TYPES = ['fund_release', 'realignment', 'liquidation'];
 
@@ -53,6 +55,9 @@ export default function MyRequests() {
   const rawNew = searchParams.get('new');
   const dialog = NEW_TYPES.includes(rawNew) ? { type: rawNew, trancheId: searchParams.get('tranche') } : null;
   const highlight = searchParams.get('request');
+  // PAGE_SIZE requests a page; a highlighted request (?request=) opens on its own page.
+  const paged = usePagedRows(rows, { focus: highlight ? (row) => String(row.id) === highlight : null });
+  const listTop = useRef(null);
   const editRow = rows.find((row) => String(row.id) === searchParams.get('edit') && row.can_resubmit && row.edit) ?? null;
 
   function setParams(changes) {
@@ -106,7 +111,7 @@ export default function MyRequests() {
           emptyText="No budget requests yet."
           isEmpty={rows.length === 0}
         >
-          <section className="program-card">
+          <section className="program-card" ref={listTop}>
             <div className="program-scroll">
               <table className="program-table ld-table">
                 <thead>
@@ -121,7 +126,7 @@ export default function MyRequests() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => (
+                  {paged.shown.map((row) => (
                     <tr key={row.id} className={String(row.id) === highlight ? 'ld-highlight' : ''}>
                       <td>
                         <div className="project-name">{row.title}</div>
@@ -171,6 +176,7 @@ export default function MyRequests() {
                 </tbody>
               </table>
             </div>
+            <Pagination {...paged.pager} scrollTarget={listTop} noun="requests" />
           </section>
         </LoadState>
       </LoadState>

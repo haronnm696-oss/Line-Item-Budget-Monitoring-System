@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { apiUrl, fieldErrors } from '../../api/leader';
 import client from '../../api/client';
@@ -15,6 +15,8 @@ import { errorList } from '../../lib/formErrors';
 import { useSubmitErrors } from '../../lib/useSubmitErrors';
 import { RowMenu } from '../ActionMenu';
 import { documentActions, menuOptions } from '../../lib/projectRowActions';
+import Pagination from '../common/Pagination';
+import { usePagedRows } from '../../lib/usePagedRows';
 
 function sizeLabel(bytes) {
   const n = Number(bytes) || 0;
@@ -40,6 +42,9 @@ export default function ProjectDocumentsSection({ projectId, onCount = null }) {
   const documents = Array.isArray(list.data?.documents) ? list.data.documents : [];
   // `onCount` (optional, project page tab badge): the number of documents once loaded.
   useReportCount(onCount, list.status === 'ready' ? documents.length : null);
+  // Its own ?projectDocsPage=: on the Documents page it sits beside the paged record documents.
+  const paged = usePagedRows(documents, { param: 'projectDocsPage' });
+  const listTop = useRef(null);
 
   if (list.status === 'error' && list.error?.status === 403) return null;
 
@@ -55,7 +60,7 @@ export default function ProjectDocumentsSection({ projectId, onCount = null }) {
   }
 
   return (
-    <section className="program-card" aria-labelledby="project-docs-title">
+    <section className="program-card" aria-labelledby="project-docs-title" ref={listTop}>
       <div className="program-card-head">
         <div>
           <div className="program-card-title" id="project-docs-title">Project documents</div>
@@ -69,7 +74,7 @@ export default function ProjectDocumentsSection({ projectId, onCount = null }) {
       <LoadState state={list} loadingText="Loading project documents…" emptyText="No project documents yet." isEmpty={documents.length === 0}>
         <div className="ld-docs">
           <ul className="ld-doc-list">
-            {documents.map((doc) => {
+            {paged.shown.map((doc) => {
               const missing = doc.available === false;
               const canPreview = !missing && (doc.mime === 'application/pdf' || String(doc.mime).startsWith('image/'));
               const open = preview?.id === doc.id;
@@ -110,6 +115,7 @@ export default function ProjectDocumentsSection({ projectId, onCount = null }) {
             </div>
           )}
         </div>
+        <Pagination {...paged.pager} scrollTarget={listTop} noun="documents" />
       </LoadState>
 
       {dialog?.kind === 'upload' && <UploadDialog projectId={projectId} onClose={() => setDialog(null)} onSaved={done} />}
