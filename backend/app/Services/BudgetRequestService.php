@@ -445,9 +445,8 @@ class BudgetRequestService
     private function requireReturned(ApprovalRequest $approval, string $verb): void
     {
         if (! $approval->isReturned()) {
-            $label = strtolower($approval->statusLabel());
             throw ValidationException::withMessages([
-                'status' => ["This budget request cannot be {$verb} while it is {$label}."],
+                'status' => [self::stateMessage('budget request', $approval->displayStatus(), $approval->statusLabel(), $verb)],
             ]);
         }
     }

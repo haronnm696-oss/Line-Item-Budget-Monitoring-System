@@ -309,7 +309,7 @@ class PayrollTest extends TestCase
         $this->rate($this->researcher, 0);
         $this->postJson("/api/projects/{$this->project->id}/payroll/compute", ['month' => $this->month])
             ->assertStatus(422)
-            ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be computed while it is in routing.');
+            ->assertJsonPath('errors.workflow_status.0', 'This payroll is in routing, so it cannot be computed.');
         $this->assertSame(30000.0, (float) Payroll::where('personnel_id', $this->researcher->id)->value('gross_pay'));
     }
 
@@ -398,10 +398,10 @@ class PayrollTest extends TestCase
         $this->startRouting($this->batch())->assertCreated();
         $this->postJson("/api/projects/{$this->project->id}/payroll/compute", ['month' => $this->month])
             ->assertStatus(422)
-            ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be computed while it is in routing.');
+            ->assertJsonPath('errors.workflow_status.0', 'This payroll is in routing, so it cannot be computed.');
         $this->postJson("/api/projects/{$this->project->id}/payroll", ['month' => $this->month, 'lib_category_id' => $this->ps->id])
             ->assertStatus(422)
-            ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be changed while it is in routing.');
+            ->assertJsonPath('errors.workflow_status.0', 'This payroll is in routing, so it cannot be changed.');
     }
 
     public function test_rows_are_edited_only_while_the_batch_is_a_draft(): void
@@ -426,7 +426,7 @@ class PayrollTest extends TestCase
         $this->startRouting($batch)->assertCreated();
         $this->patchJson("/api/payroll/{$payroll->id}", ['lib_category_id' => $this->ps->id])
             ->assertStatus(422)
-            ->assertJsonPath('errors.workflow_status.0', 'This payroll cannot be edited while it is in routing.');
+            ->assertJsonPath('errors.workflow_status.0', 'This payroll is in routing, so it cannot be edited.');
 
         // Sent back to draft by an office: editable again.
         $this->postJson("/api/payroll-batches/{$batch->id}/back-to-draft", ['remarks' => 'Check the line item.'])->assertOk();

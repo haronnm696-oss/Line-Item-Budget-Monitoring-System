@@ -69,9 +69,20 @@ export function projectKpiCards(kpis, releases) {
       key: 'routing',
       label: 'In routing',
       count: loaded ? inRouting : null,
-      sub: loaded
-        ? (inRouting > 0 ? `${peso(kpis.in_routing_amount)} moving through the offices` : 'Nothing moving through the offices')
-        : null,
+      sub: loaded ? routingSub(inRouting, kpis) : null,
     },
   ];
+}
+
+/**
+ * The In routing line. Older expenses waiting for their check are named
+ * too ("0 moving through the offices · 2 waiting for the check"), so the
+ * card agrees with the Research Assistant's Tracking count.
+ */
+export function routingSub(inRouting, kpis) {
+  const waiting = Number(kpis?.awaiting_check) || 0;
+  if (waiting > 0) {
+    return `${inRouting.toLocaleString('en-PH')} moving through the offices · ${waiting.toLocaleString('en-PH')} waiting for the check`;
+  }
+  return inRouting > 0 ? `${peso(kpis.in_routing_amount)} moving through the offices` : 'Nothing moving through the offices';
 }

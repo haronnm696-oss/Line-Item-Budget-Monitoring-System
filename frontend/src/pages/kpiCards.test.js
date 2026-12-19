@@ -84,6 +84,10 @@ test('KPI row: Total budget (maroon), Total spent, Remaining balance, Available 
   assert.equal(routing.count, 2);
   assert.equal(routing.sub, '₱45,000.00 moving through the offices');
   assert.equal(projectKpiCards({ ...kpis, in_routing: 0 }, releases)[4].sub, 'Nothing moving through the offices');
+  // Older expenses waiting for their check are named too (the RA Tracking count).
+  assert.equal(projectKpiCards({ ...kpis, in_routing: 0, awaiting_check: 2 }, releases)[4].sub, '0 moving through the offices · 2 waiting for the check');
+  assert.equal(projectKpiCards({ ...kpis, awaiting_check: 1 }, releases)[4].sub, '2 moving through the offices · 1 waiting for the check');
+  assert.equal(projectKpiCards({ ...kpis, awaiting_check: 1 }, releases)[4].count, 2);
 });
 
 test('KPI row while loading: "—" for every figure, no lines and no bars', () => {
@@ -195,12 +199,15 @@ test('Program Leader: 6 cards in one grid, 3 + 3, or 6 in a row at ≥1440px', (
   assert.match(all, /@media \(min-width: 1440px\)\{\s*\.project-header \.project-kpis > \.pl-kpi-grid\.has-more\{grid-template-columns:repeat\(6,minmax\(0,1fr\)\)\}/);
 });
 
-test('second row: compact cards, icon + label + value on one line, a 20px value, a line below only when there is one', () => {
+test('second row: compact cards, the value in one place (right of the label, one line, centered), a 20px value, a line below only when there is one', () => {
   const { all } = kpiRowCss();
-  assert.match(all, /\.project-header \.project-kpi-extra \.pl-kpi\{flex-direction:row;flex-wrap:wrap;align-items:center;/);
-  assert.match(all, /\.project-header \.project-kpi-extra \.pl-kpi-head\{flex:1 1 auto\}/);
-  assert.match(all, /\.project-header \.project-kpi-extra \.pl-kpi-value\{margin-left:auto;font-size:20px\}/);
-  assert.match(all, /\.project-header \.project-kpi-extra \.pl-kpi-sub,\.project-header \.project-kpi-extra \.pl-track\{flex:1 0 100%\}/);
+  // A grid, not a wrapping flex row: a long label wraps in its own column and never pushes the value down.
+  assert.match(all, /\.project-header \.project-kpi-extra \.pl-kpi\{display:grid;grid-template-columns:minmax\(0,1fr\) auto;align-items:center;/);
+  assert.match(all, /\.project-header \.project-kpi-extra \.pl-kpi-head\{grid-column:1;grid-row:1\}/);
+  assert.match(all, /\.project-header \.project-kpi-extra \.pl-kpi-value\{grid-column:2;grid-row:1;align-self:center;justify-self:end;margin:0;font-size:20px\}/);
+  // The line and bar span the card below, so they never move the value.
+  assert.match(all, /\.project-header \.project-kpi-extra \.pl-kpi-sub,\.project-header \.project-kpi-extra \.pl-track\{grid-column:1 \/ -1\}/);
+  assert.doesNotMatch(all, /project-kpi-extra \.pl-kpi\{flex-direction:row;flex-wrap:wrap/);
   // KpiCard leaves the line out when there is none.
   assert.match(source('components/program/KpiCard.jsx'), /\{sub != null && sub !== '' && <div className="pl-kpi-sub">\{sub\}<\/div>\}/);
   // RA's second-row cards have no line.

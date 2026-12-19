@@ -21,7 +21,7 @@ use Throwable;
  */
 trait RunsWorkflow
 {
-    /** Labels of the workflow stages, used in "cannot be X while it is Y". */
+    /** Labels of the workflow stages, used in the messages of requireState(). */
     abstract protected function stageLabels(): array;
 
     protected function requireRole(?Project $project, User $actor, array $slugs, string $message): void
@@ -42,11 +42,61 @@ trait RunsWorkflow
     {
         $stage = $record->getAttribute('workflow_status');
         if (! in_array($stage, $allowed, true)) {
-            $label = strtolower($this->stageLabels()[$stage] ?? (string) $stage);
-            throw ValidationException::withMessages([
-                'workflow_status' => ["This {$this->noun()} cannot be {$verb} while it is {$label}."],
-            ]);
+            $noun = $this->nounFor($record);
+            $message = $this->stageMessage((string) $stage, $verb, $noun)
+                ?? self::stateMessage($noun, (string) $stage, $this->stageLabels()[$stage] ?? null, $verb);
+            throw ValidationException::withMessages(['workflow_status' => [$message]]);
         }
+    }
+
+    /**
+     * Why a record in $stage cannot be $verb, in plain words: "This payroll
+     * is in routing, so it cannot be computed." A finished stage needs no
+     * reason: "This purchase request has already been paid."
+     */
+    public static function stateMessage(string $noun, string $stage, ?string $label, string $verb): string
+    {
+        $phrase = self::statePhrase($stage, $label);
+
+        return str_starts_with($phrase, 'has already been ') || $stage === 'cancelled'
+            ? "This {$noun} {$phrase}."
+            : "This {$noun} {$phrase}, so it cannot be {$verb}.";
+    }
+
+    /** "is still a draft", "is in routing", "has already been paid", ... */
+    private static function statePhrase(string $stage, ?string $label): string
+    {
+        $label = strtolower(trim((string) ($label ?? $stage)));
+
+        return match ($stage) {
+            'draft' => 'is still a draft',
+            'routing' => 'is in routing',
+            'pending' => 'is pending',
+            'submitted' => 'has been submitted',
+            'endorsed' => 'has been approved by the Project Leader',
+            'returned' => 'was returned',
+            'approved' => 'has been approved',
+            'fulfilled' => 'has been fulfilled',
+            'withdrawn' => 'has been withdrawn',
+            'archived' => 'has been archived',
+            'cancelled' => 'has been cancelled',
+            'paid' => 'has already been paid',
+            // "Paid" (older expense) or "Recorded" (payroll).
+            'verified' => 'has already been ' . $label,
+            default => 'is ' . $label,
+        };
+    }
+
+    /** A clearer message for one stage and action (null: the general one). */
+    protected function stageMessage(string $stage, string $verb, string $noun): ?string
+    {
+        return null;
+    }
+
+    /** The record's name in messages (noun() unless a service has several kinds). */
+    protected function nounFor(Model $record): string
+    {
+        return $this->noun();
     }
 
     protected function requireReason(string $reason, string $message): string
