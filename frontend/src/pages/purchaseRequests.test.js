@@ -39,23 +39,30 @@ test('Purchase requests: the table is sliced PAGE_SIZE a page and the footer sit
   assert.match(page, /<Pagination page=\{currentPage\} total=\{items\.length\} perPage=\{PAGE_SIZE\} noun="purchase requests" scrollTarget=\{top\} onChange=\{\(next\) => update\(\{ page: next > 1 \? String\(next\) : '' \}\)\} \/>/);
 });
 
-test('Purchase requests: the Status filter goes back to page 1; the rows keep their behaviour', () => {
-  assert.match(page, /onChange=\{\(event\) => update\(\{ status: event\.target\.value, page: '' \}\)\}/);
+test('Purchase requests: status chips with counts go back to page 1; the rows keep their behaviour', () => {
+  // Every request arrives at once; the chips count and filter them here.
+  assert.match(page, /\?tab=all&type=purchase_request/);
+  assert.match(page, /const chips = statusChips\(all, purchaseRequestLabel, PURCHASE_REQUEST_ORDER\);/);
+  assert.match(page, /<StatusChips chips=\{chips\} value=\{status\} onChange=\{\(key\) => update\(\{ status: key, page: '' \}\)\} \/>/);
+  assert.match(page, /<StatusNotes notes=\{notes\} \/>/);
+  assert.doesNotMatch(page, /<select id="ra-pr-status"/, 'chips replace the Status dropdown');
+  // The chips stay when a filter is chosen: only an empty project says "No purchase request".
+  assert.match(page, /isEmpty=\{all\.length === 0\}/);
   assert.match(page, /pillType="purchase_request"/);
   // Resubmit is the Research Assistant's (the Project Leader reads the same page).
   assert.match(page, /onResubmit=\{encode \? actions\.resubmit : null\}/);
   assert.match(page, /New purchase request/);
-  // The shared table (used by the Expenses page too) is not modified.
-  assert.match(source('components/assistant/SubmissionTable.jsx'), /<th scope="col">Status and next step<\/th>/);
+  assert.match(source('components/assistant/SubmissionTable.jsx'), /<th scope="col">Status<\/th>/);
 });
 
-test('Purchase requests styles: the grid collapses to one column and the table columns are fixed', () => {
+test('Purchase requests styles: the grid collapses to one column; the compact table has fixed columns', () => {
   assert.match(css, /\.pr-room-grid\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\);column-gap:28px\}/);
   assert.match(css, /\.pr-room-grid li:nth-child\(2\)\{border-top:none;padding-top:2px\}/);
   // The ≤900px breakpoint puts the line items back in one column.
   assert.match(css, /@media \(max-width: 900px\)\{\s*\.pr-room-grid\{grid-template-columns:1fr\}\s*\.pr-room-grid li:nth-child\(2\)\{border-top:1px solid var\(--pg2-line\);padding-top:11px\}\s*\}/);
   // Fixed desktop columns so page 2 (a new table) keeps the same left edges.
-  assert.match(css, /@media \(min-width:901px\)\{\s*\.pr-list-card \.ra-table\{table-layout:fixed\}\s*\.pr-list-card \.ra-table th:nth-child\(1\)\{width:124px\}\s*\.pr-list-card \.ra-table th:nth-child\(3\)\{width:124px\}\s*\.pr-list-card \.ra-table th:nth-child\(4\)\{width:140px\}\s*\.pr-list-card \.ra-table th:nth-child\(5\)\{width:286px\}\s*\}/);
+  // (The shared compact table, the same on Expenses and Tracking: compactLists.test.js.)
+  assert.match(css, /@media \(min-width:901px\)\{\s*\.ra-table\.is-compact\{table-layout:fixed\}/);
 });
 
 test('the record modal Download menu opens to the right and stays inside the dialog', () => {

@@ -30,7 +30,8 @@ const EXPENSE_STAGE = {
   ...STAGE,
   submitted: ['Waiting for the check', 'watch', '◷'],
   endorsed: ['Waiting for the check', 'watch', '◷'],
-  archived: ['Archived (not counted)', 'neutral', '⊘'],
+  // "Not counted" is said once above the list (lib/statusChips.js EXPENSE_NOTES).
+  archived: ['Archived', 'neutral', '⊘'],
 };
 
 /**
@@ -77,6 +78,12 @@ export function returnedLine(item) {
   if (!item || item.workflow_status !== 'returned') return null;
   const who = item.returned_by?.name ?? 'Reviewer';
   return item.return_reason ? `${who}: “${item.return_reason}”` : `Returned by ${who}`;
+}
+
+/** A row's own explanation (its status badge's tooltip): the reviewer's reason when returned, else its next step. */
+export function rowHint(item) {
+  if (!item) return null;
+  return returnedLine(item) ?? item.next_step ?? null;
 }
 
 /** “remarks” of a routed draft an office sent back (back to draft), else null. */

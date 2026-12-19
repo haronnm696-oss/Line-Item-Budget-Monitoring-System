@@ -255,6 +255,24 @@ class ResearchAssistantPagesTest extends TestCase
             ->assertStatus(422);
     }
 
+    public function test_expense_rows_flag_a_paid_expense_without_a_receipt_like_compliance(): void
+    {
+        $missing = $this->expenseIn('verified', null, false);
+        $withReceipt = $this->expenseIn('verified', null, false);
+        $waiting = $this->expenseIn('submitted', null, false);
+        $this->actingAs($this->assistant);
+        $this->attachReceipt($withReceipt->id);
+
+        $items = collect($this->getJson($this->url('my-submissions?tab=all&type=expense'))->assertOk()->json('items'))->keyBy('id');
+        $this->assertTrue($items[$missing->id]['receipt_missing']);
+        $this->assertFalse($items[$withReceipt->id]['receipt_missing']);
+        // Not paid yet: no receipt is due.
+        $this->assertFalse($items[$waiting->id]['receipt_missing']);
+        // The same count as the overview's missing receipts.
+        $flagged = $items->where('receipt_missing', true)->count();
+        $this->assertSame($flagged, $this->getJson($this->url('assistant-overview'))->json('kpis.missing_receipts'));
+    }
+
     public function test_a_late_receipt_writes_one_audit_entry_and_notifies_finance(): void
     {
         $expense = $this->expenseIn('verified', null, false);
