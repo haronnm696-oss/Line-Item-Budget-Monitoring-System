@@ -62,7 +62,8 @@ test('Purchase requests styles: the grid collapses to one column; the compact ta
   assert.match(css, /@media \(max-width: 900px\)\{\s*\.pr-room-grid\{grid-template-columns:1fr\}\s*\.pr-room-grid li:nth-child\(2\)\{border-top:1px solid var\(--pg2-line\);padding-top:11px\}\s*\}/);
   // Fixed desktop columns so page 2 (a new table) keeps the same left edges.
   // (The shared compact table, the same on Expenses and Tracking: compactLists.test.js.)
-  assert.match(css, /@media \(min-width:901px\)\{\s*\.ra-table\.is-compact\{table-layout:fixed\}/);
+  // The Reference column follows the longest reference (120–220px): auto layout.
+  assert.match(css, /@media \(min-width:901px\)\{\s*\.ra-table\.is-compact\{table-layout:auto\}/);
 });
 
 test('the record modal Download menu opens to the right and stays inside the dialog', () => {

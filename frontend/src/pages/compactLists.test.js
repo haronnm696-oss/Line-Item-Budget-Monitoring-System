@@ -146,11 +146,54 @@ test('rows: one line each with "…", the full text as the title, and the row op
   assert.match(table, /onClick=\{\(event\) => \{ if \(!event\.target\.closest\('button, a'\)\) onOpen\(item\); \}\}/);
   assert.match(css, /\.ra-table\.is-compact \.ra-desc,\.ra-table\.is-compact \.ra-details,\.ra-table\.is-compact \.ra-where,\.ra-table\.is-compact \.ra-by\{\s*overflow:hidden;text-overflow:ellipsis;white-space:nowrap;/);
   // 8-10px rows; the reference and the amount never break; the amount is right-aligned.
-  assert.match(css, /\.ra-table\.is-compact td,\.program-shell \.ra-table\.is-compact td\{padding:9px 10px;/);
+  assert.match(css, /\.ra-table\.is-compact td,\.program-shell \.ra-table\.is-compact td\{padding:9px 12px 9px 10px;/);
   assert.match(css, /\.ra-table\.is-compact \.ra-ref,\.ra-table\.is-compact \.ra-ref \.ld-link\{white-space:nowrap\}/);
   assert.match(css, /\.ra-table\.is-compact \.ld-amount\{white-space:nowrap;text-align:right\}/);
   // The mobile cards keep their own spacing.
   assert.match(css, /@media \(max-width:900px\)\{[^}]*\.ra-table\.is-compact td,\.program-shell \.ra-table\.is-compact td\{padding:2px 0\}/);
   // The old side panel and its layout are gone.
   assert.doesNotMatch(css, /ra-expenses-layout/);
+});
+
+/** The declarations of the first rule whose selector list is exactly `selector`. */
+function rule(selector, within = css) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = new RegExp(`(?:^|[}\\s])${escaped}\\{([^}]*)\\}`).exec(within);
+  assert.ok(match, `no rule for ${selector}`);
+  return match[1];
+}
+const desktopAt = css.search(/@media \(min-width:901px\)\{\s*\.ra-table\.is-compact\{table-layout:auto\}/);
+// Up to the block's closing brace (the line after its last rule).
+const desktop = css.slice(desktopAt, css.indexOf('\n}', css.indexOf('td.rq-actions', desktopAt)) + 2);
+
+test('a long reference (18+ characters) never runs over the Description column', () => {
+  const reference = 'WQ-SMP-OR-2026-011-LONG';
+  assert.ok(reference.length >= 18);
+  // The full reference is the title of what the row shows (cut or not).
+  assert.match(table, /<button type="button" className="ld-link" title=\{item\.reference\} onClick=\{\(\) => onOpen\(item\)\}>\{item\.reference\}<\/button>/);
+  assert.match(table, /<div className="ra-type" title=\{item\.type_label\}>/);
+  // Past 220px it is cut with "…" inside its own box…
+  const link = rule('.ra-table.is-compact .ra-ref .ld-link,.ra-table.is-compact .ra-ref .ra-type');
+  for (const part of ['display:block', 'max-width:220px', 'overflow:hidden', 'text-overflow:ellipsis', 'white-space:nowrap']) {
+    assert.ok(link.includes(part), `reference: ${part}`);
+  }
+  // …and every cell clips what is left and keeps 12px on its right (the gap before Description).
+  const cell = rule('.ra-table.is-compact td,.program-shell .ra-table.is-compact td');
+  assert.match(cell, /padding:9px 12px 9px 10px/);
+  assert.match(cell, /overflow:hidden/);
+  assert.match(rule('.ra-table.is-compact th,.program-shell .ra-table.is-compact th'), /padding-right:12px;overflow:hidden/);
+  // The column follows the longest reference on the page: auto layout, shrink to content, at least 120px.
+  assert.ok(desktopAt > -1, 'the desktop compact block');
+  assert.doesNotMatch(desktop, /table-layout:fixed|th:nth-child\(1\)\{width:150px\}/);
+  assert.match(desktop, /\.ra-table\.is-compact th:nth-child\(1\),\.ra-table\.is-compact td\.ra-ref\{width:1%;min-width:120px\}/);
+  assert.match(desktop, /\.ra-table\.is-compact \.ra-ref \.ld-link\{min-width:120px\}/);
+  // Description takes the rest; its one line ends in "…" rather than widening the table.
+  assert.match(desktop, /\.ra-table\.is-compact td\.ra-desc-cell\{max-width:0\}/);
+  assert.match(table, /<td data-label="Reference" className="ra-ref">/);
+  assert.match(table, /<td data-label="Description" className="ra-desc-cell">/);
+  // Prepared by and the Tracking office line are cut inside their own width too.
+  assert.match(table, /<td data-label="Prepared by"><div className="ra-by" title=\{preparedByText\(item\)\}>/);
+  assert.match(PAGES.requests, /<td data-label="Prepared by"><div className="ra-by" title=/);
+  assert.match(css, /\.ra-table\.is-compact \.ra-by\{max-width:140px\}/);
+  assert.match(css, /\.ra-table\.is-compact \.ra-where\{[^}]*max-width:200px\}/);
 });

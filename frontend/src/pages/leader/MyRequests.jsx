@@ -143,7 +143,7 @@ export default function MyRequests() {
                         <div className="ra-details" title={sub}>{sub}</div>
                       </td>
                       <td data-label="Amount" className="num ld-amount">{row.amount != null ? peso(row.amount) : ''}</td>
-                      <td data-label="Prepared by" className="ra-by" title={row.requested_by?.name ?? ''}>{row.requested_by?.name ?? '—'}</td>
+                      <td data-label="Prepared by"><div className="ra-by" title={row.requested_by?.name ?? ''}>{row.requested_by?.name ?? '—'}</div></td>
                       <td data-label="Status" className="ra-status">
                         <HintBadge label={requestLabel(row)} hint={requestHint(row)} />
                       </td>

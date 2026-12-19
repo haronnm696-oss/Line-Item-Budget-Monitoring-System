@@ -47,15 +47,16 @@ export default function SubmissionTable({
                 onClick={(event) => { if (!event.target.closest('button, a')) onOpen(item); }}
               >
                 <td data-label="Reference" className="ra-ref">
-                  <button type="button" className="ld-link" onClick={() => onOpen(item)}>{item.reference}</button>
-                  {showType && <div className="ra-type">{item.type_label}</div>}
+                  {/* A reference wider than 220px ends in "…"; the full one is its title. */}
+                  <button type="button" className="ld-link" title={item.reference} onClick={() => onOpen(item)}>{item.reference}</button>
+                  {showType && <div className="ra-type" title={item.type_label}>{item.type_label}</div>}
                 </td>
                 <td data-label="Description" className="ra-desc-cell">
                   <div className="ra-desc" title={item.title}>{item.title}</div>
                   {item.details && <div className="ra-details" title={item.details}>{item.details}</div>}
                 </td>
                 <td data-label="Amount" className="num ld-amount">{item.amount != null ? peso(item.amount) : ''}</td>
-                <td data-label="Prepared by" className="ra-by" title={preparedByText(item)}>{preparedByText(item)}</td>
+                <td data-label="Prepared by"><div className="ra-by" title={preparedByText(item)}>{preparedByText(item)}</div></td>
                 <td data-label="Status" className="ra-status">
                   {showStage && <HintBadge label={pill.label} tone={pill.tone} icon={pill.icon} hint={hintOf(item)} />}
                   {where && <div className="ra-where" title={where}>{where}</div>}
