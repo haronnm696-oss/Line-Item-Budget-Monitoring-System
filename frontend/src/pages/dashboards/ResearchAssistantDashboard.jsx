@@ -73,7 +73,7 @@ export default function ResearchAssistantDashboard() {
       )}
 
       <LoadState state={picker.state} emptyText={notAssignedText(picker.role)} isEmpty={picker.state.status === 'ready' && !picker.project}>
-        <LoadState state={overview} loadingText="Loading your submissions…">
+        <LoadState state={overview} loadingText="Loading your submissions…" skeleton="cards">
           {data && (
             <>
               <section className="program-card">

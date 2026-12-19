@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { assignToProject, fetchProgramProject } from '../../api/program';
+import { SkeletonPage } from '../../components/Skeleton';
 import { ENDPOINTS } from '../../api/endpoints';
 import ProgramPill from '../../components/program/ProgramPill';
 import { ProjectFormDialog, RemoveDialog, TrancheDialog } from '../../components/program/ProjectSetup';
@@ -115,7 +116,7 @@ export default function ProgramProjectDetail() {
 
   // The header's Back (RoleShell) is the only back control.
   if (loading && !data) {
-    return <div className="program-card pl-loading">Loading project…</div>;
+    return <SkeletonPage label="Loading project…" />;
   }
 
   if (error || !data) {

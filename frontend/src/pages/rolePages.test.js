@@ -96,7 +96,7 @@ test('the project switcher: a code-only button (title and role in its label) wit
 
 test('the profile pill and dropdown head show the account role; the switcher owns the project role', () => {
   const shell = source('layouts/RoleShell.jsx');
-  assert.match(shell, /import \{ ROLE_MAP \} from '\.\.\/lib\/roles';/);
+  assert.match(shell, /import \{ ROLE_MAP, normalizeRole \} from '\.\.\/lib\/roles';/);
   assert.match(shell, /const accountRoleLabel = ROLE_MAP\[user\?\.account_role\]\?\.label \?\? roleInfo\?\.label \?\? fallbackName;/);
   assert.match(shell, /<span>\{accountRoleLabel\}<\/span>/);
   assert.match(shell, /<em>\{accountRoleLabel\}<\/em>/);

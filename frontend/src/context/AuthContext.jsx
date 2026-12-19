@@ -21,16 +21,22 @@ function withNormalizedRole(u) {
   return code ? { ...u, role: code } : u;
 }
 
+function readStoredUser() {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    return withNormalizedRole(raw ? JSON.parse(raw) : null);
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const raw = sessionStorage.getItem(STORAGE_KEY);
-      return withNormalizedRole(raw ? JSON.parse(raw) : null);
-    } catch {
-      return null;
-    }
-  });
-  const [checking, setChecking] = useState(true);
+  const [user, setUser] = useState(readStoredUser);
+  // Stale-while-revalidate: with a user saved in this tab (a page refresh),
+  // the pages open at once while GET /api/me confirms the session in the
+  // background (a 401 signs out, see lib:unauthorized below). The server
+  // still checks every request. Without one, the loading view waits for it.
+  const [checking, setChecking] = useState(() => !readStoredUser());
 
   useEffect(() => {
     // On first load, ask the backend whether a Sanctum session is still

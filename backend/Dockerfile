@@ -20,7 +20,7 @@ RUN apt-get update \
         bcmath \
         zip \
         gd \
-    && a2enmod rewrite headers \
+    && a2enmod rewrite headers deflate \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
@@ -52,7 +52,9 @@ COPY docker/000-default.conf /etc/apache2/sites-available/000-default.conf
 COPY docker/php.ini /usr/local/etc/php/conf.d/99-app.ini
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY docker/mpm_prefork.conf /etc/apache2/mods-available/mpm_prefork.conf
-RUN chmod +x /usr/local/bin/entrypoint.sh
+# gzip for JSON and JS (mod_deflate, enabled above).
+COPY docker/deflate.conf /etc/apache2/conf-available/lib-deflate.conf
+RUN a2enconf lib-deflate && chmod +x /usr/local/bin/entrypoint.sh
 
 EXPOSE 80
 

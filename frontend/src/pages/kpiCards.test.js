@@ -58,7 +58,7 @@ test('every project page uses the one ProjectKpiRow, through ProjectHeader; none
   // The header always renders the row (no switch turns it off) and is its only user.
   const header = source('components/ProjectHeader.jsx');
   assert.match(header, /import ProjectKpiRow from '\.\/ProjectKpiRow';/);
-  assert.match(header, /\n {6}<ProjectKpiRow kpis=\{shown\.kpis\} releases=\{shown\.releases\} links=\{kpiLinks\} more=\{kpiMore\} extra=\{kpiExtra\} \/>\n/);
+  assert.match(header, /\n {6}<ProjectKpiRow kpis=\{shown\.kpis\} releases=\{shown\.releases\} loading=\{Boolean\(shown\.loading\)\} links=\{kpiLinks\} more=\{kpiMore\} extra=\{kpiExtra\} \/>\r?\n/);
   assert.doesNotMatch(header, /summary=|summary &&|ReleasesSummary|releaseCards/);
   for (const path of PROJECT_PAGES) assert.doesNotMatch(source(path), /import ProjectKpiRow|<ProjectKpiRow/, path);
   // The old pieces are gone.

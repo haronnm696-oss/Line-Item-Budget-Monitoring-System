@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { SkeletonTable } from '../../components/Skeleton';
 import { fetchProgramOverview } from '../../api/program';
 import { formatPct, peso } from '../../components/money';
 import { formatInManila } from '../../lib/datetime';
@@ -122,7 +123,7 @@ export default function ProgramExecutiveReport() {
       )}
 
       {!ready && !error && (
-        <section className="program-card pa-empty" aria-busy="true">Preparing the executive report…</section>
+        <SkeletonTable rows={6} columns={5} label="Preparing the executive report…" />
       )}
 
       {ready && (

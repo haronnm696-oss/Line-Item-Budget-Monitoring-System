@@ -1,11 +1,18 @@
+import { SkeletonFor } from './Skeleton';
+
 /**
  * Loading, error ("Try again") and empty states for pages that show real data.
  * Renders children only when the data is ready and not empty. The page's main
  * action stays in its header, never repeated in the empty state.
+ *
+ * While loading it shows a skeleton shaped like the content (`skeleton`:
+ * 'table' (default), 'cards', 'kpis' or 'page', see components/Skeleton.jsx),
+ * so the layout does not jump when the data arrives; `loadingText` is what
+ * screen readers hear.
  */
-export default function LoadState({ state, loadingText = 'Loading…', emptyText = 'Nothing to show yet.', isEmpty = false, children }) {
+export default function LoadState({ state, loadingText = 'Loading…', skeleton = 'table', emptyText = 'Nothing to show yet.', isEmpty = false, children }) {
   if (state.status === 'idle' || state.status === 'loading') {
-    return <div className="program-card pa-empty" aria-busy="true">{loadingText}</div>;
+    return <SkeletonFor kind={skeleton} label={loadingText} />;
   }
   if (state.status === 'error') {
     return (

@@ -1,7 +1,7 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { normalizeRole } from '../lib/roles';
-import Landing from '../pages/Landing';
+import { Landing } from './pages';
 
 export default function HomeRoute() {
   const { user, homePath } = useAuth();

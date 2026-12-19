@@ -3523,6 +3523,33 @@ button.pp-menu-item{
 .pa-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 .pa-skel-lines{display:flex;flex-direction:column;gap:7px}
 
+/* Shared loading skeleton (components/Skeleton.jsx): same pulse as above.
+   The shapes sit inside the real card, KPI and table classes. */
+.skel{display:inline-block;max-width:100%;vertical-align:middle;background:#F3ECE1;border-radius:6px;animation:paSkelPulse 1.2s ease-in-out infinite}
+.skel-block{display:block}
+.skel-lines{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1}
+.skel-group{display:flex;flex-direction:column;gap:16px}
+.skel-cards{gap:16px}
+.program-shell .program-card.skel-card{min-height:240px}
+.skel-card .program-card-head{margin-bottom:14px}
+.skel-table td,.skel-table th{height:20px}
+.skel-page-head{margin-bottom:4px;max-width:720px}
+.skel-group.skel-rows{gap:0}
+.skel-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px;border-bottom:1px solid #EFE8DC}
+.skel-row:last-child{border-bottom:none}
+@media (prefers-reduced-motion: reduce){.skel{animation:none}}
+
+/* Top progress bar (components/TopProgress.jsx): page chunks and data loading. */
+.top-progress{position:fixed;top:0;left:0;right:0;height:3px;z-index:1000;pointer-events:none}
+.top-progress>span{display:block;height:100%;width:0;background:linear-gradient(90deg,#6F1D2A,#BE9A3E);border-radius:0 2px 2px 0;box-shadow:0 0 6px rgba(190,154,62,.45)}
+.top-progress.is-running>span{animation:topProgressGrow 8s cubic-bezier(.08,.6,.2,1) forwards}
+.top-progress.is-done>span{width:100%;opacity:0;transition:width .2s ease-out,opacity .3s ease .15s}
+@keyframes topProgressGrow{0%{width:0}10%{width:35%}100%{width:88%}}
+@media (prefers-reduced-motion: reduce){
+  .top-progress.is-running>span{animation:none;width:100%;opacity:.6}
+  .top-progress.is-done>span{transition:none}
+}
+
 /* Program Reports: printable executive report (/program-reports/executive) */
 .er-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .er-toolbar .spacer{flex:1}

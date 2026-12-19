@@ -23,6 +23,8 @@ export function useReleases(projectId) {
   return {
     releases,
     kpis,
+    // The first load of the figures (the KPI row shows skeleton values meanwhile).
+    loading: state.status === 'loading',
     blocked: noFundsReleased(releases),
     recordBlocked: recordBlocked(releases, lineItems),
     refresh: state.refresh,

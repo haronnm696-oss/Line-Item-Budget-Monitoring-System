@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ENDPOINTS } from '../../api/endpoints';
 import { useApiData } from '../../lib/useApiData';
+import { SkeletonRows } from '../Skeleton';
 import { printHtmlDocument, saveBlob } from '../../lib/download';
 import {
   categoryRows, QUARTER_OPTIONS, QUARTERLY_BASIS, quarterlyCsv, quarterlyDocumentHtml, quarterlyFileName, quarterOf,
@@ -118,7 +119,7 @@ export default function QuarterlyReportCard({ projectId, project, signatories, p
       </div>
 
       {(state.status === 'loading' || state.status === 'idle') && (
-        <p className="qr-state" aria-busy="true">Loading the quarterly report…</p>
+        <SkeletonRows rows={4} label="Loading the quarterly report…" />
       )}
       {state.status === 'error' && (
         <div className="qr-state" role="alert">

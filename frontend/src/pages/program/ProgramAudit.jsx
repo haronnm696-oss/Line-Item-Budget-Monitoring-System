@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DATE_MAX, DATE_MIN, inDateRange } from '../../lib/dateRange';
+import { SkeletonRows } from '../../components/Skeleton';
 import { Link, useSearchParams } from 'react-router-dom';
 import { fetchProgramAudit } from '../../api/program';
 import { PH_TIME_LABEL } from '../../lib/datetime';
@@ -277,7 +278,7 @@ export default function ProgramAudit() {
 
       <section ref={listTop} className="program-card au-card" aria-busy={loading || paging} aria-label="Audit entries">
         {loading ? (
-          <div className="program-empty">Loading audit entries…</div>
+          <SkeletonRows rows={6} label="Loading audit entries…" />
         ) : error ? null : entries.length === 0 ? (
           <div className="pa-empty">
             <span>{hasFilters ? 'No entries match' : 'No audit entries yet.'}</span>

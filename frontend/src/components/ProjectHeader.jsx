@@ -106,7 +106,7 @@ export default function ProjectHeader({
         {actions && <div className="program-head-actions ph-actions">{actions}</div>}
       </div>
 
-      <ProjectKpiRow kpis={shown.kpis} releases={shown.releases} links={kpiLinks} more={kpiMore} extra={kpiExtra} />
+      <ProjectKpiRow kpis={shown.kpis} releases={shown.releases} loading={Boolean(shown.loading)} links={kpiLinks} more={kpiMore} extra={kpiExtra} />
     </div>
   );
 }
