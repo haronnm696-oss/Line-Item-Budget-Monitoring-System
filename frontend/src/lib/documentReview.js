@@ -38,6 +38,23 @@ export function reviewActions(doc) {
   };
 }
 
+/**
+ * Every action of one row of the Documents table, in order: the buttons at
+ * the end of the row (`short` is their label) and, at ≤768px, the items of
+ * its "⋯" menu (`label`). Preview needs a previewable file; Download a file
+ * that is still there; Delete is the uploader's (`can_delete`).
+ */
+export function documentRowActions(doc, { canPreview = false, showing = false } = {}) {
+  const review = reviewActions(doc);
+  const list = [];
+  if (canPreview) list.push({ key: 'preview', label: showing ? 'Hide preview' : 'Preview', short: showing ? 'Hide' : 'Preview' });
+  if (doc?.available !== false) list.push({ key: 'download', label: 'Download', short: 'Download' });
+  if (review.markReviewed) list.push({ key: 'review', label: 'Mark reviewed', short: 'Mark reviewed' });
+  if (review.returnWithNote) list.push({ key: 'return', label: 'Return with note', short: 'Return' });
+  if (doc?.can_delete) list.push({ key: 'delete', label: 'Delete', short: 'Delete', danger: true });
+  return list;
+}
+
 /** What the Research Assistant reads under a returned file. */
 export const RETURNED_HINT = 'Upload a corrected file; the new one shows as New. This does not hold up the routing.';
 

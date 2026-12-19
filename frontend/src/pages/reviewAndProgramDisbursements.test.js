@@ -10,7 +10,7 @@ import {
   disbursementCsvHeaders, disbursementCsvRows, programDisbursementQuery, projectLabel,
 } from '../lib/disbursements.js';
 import { csvRows } from '../lib/csv.js';
-import { REVIEW_STATUS, reviewActions, reviewByLine, reviewPill } from '../lib/documentReview.js';
+import { REVIEW_STATUS, documentRowActions, reviewActions, reviewByLine, reviewPill } from '../lib/documentReview.js';
 import { checkRows } from '../lib/routing.js';
 
 // No JSX renderer is set up for node:test, so pages are checked as source.
@@ -114,10 +114,25 @@ test('only the Project Leader (can_review) has Mark reviewed and Return with not
   assert.deepEqual(reviewActions({ review: { status: 'returned' }, can_review: true }), { markReviewed: true, returnWithNote: false });
 });
 
+test('Documents row actions: Preview, Download, Mark reviewed, Return, Delete, in that order', () => {
+  const keys = (doc, options) => documentRowActions(doc, options).map((action) => action.key);
+  // Project Leader, new file: both review actions.
+  assert.deepEqual(keys({ review: { status: 'new' }, can_review: true }, { canPreview: true }), ['preview', 'download', 'review', 'return']);
+  // Research Assistant, own file: no review actions, Delete last.
+  assert.deepEqual(keys({ review: { status: 'returned' }, can_review: false, can_delete: true }, { canPreview: true }), ['preview', 'download', 'delete']);
+  // A missing file has no Download; Hide while it is shown.
+  const shown = documentRowActions({ available: false, review: null }, { canPreview: true, showing: true });
+  assert.deepEqual(shown.map((action) => [action.key, action.short]), [['preview', 'Hide']]);
+  // The menu names Return in full; the row button is short.
+  const ret = documentRowActions({ review: { status: 'new' }, can_review: true }).find((action) => action.key === 'return');
+  assert.deepEqual([ret.label, ret.short], ['Return with note', 'Return']);
+  assert.equal(documentRowActions({ can_delete: true }).find((action) => action.key === 'delete').danger, true);
+});
+
 test('Return with note asks for the note in a confirmation; the badge reloads after a review', () => {
-  const review = source('components/documents/DocumentReview.jsx');
+  const review = source('components/documents/useDocumentReview.jsx');
   assert.match(review, /<ConfirmDialog[\s\S]*reasonLabel="Note for the Research Assistant"[\s\S]*reasonRequiredText=\{RETURN_NOTE_REQUIRED\}[\s\S]*confirmLabel="Return document"/);
-  assert.match(review, /apiWrite\('post', ENDPOINTS\.documentReview\(doc\.id\), body\)/);
+  assert.match(review, /async function send\(doc, body\) \{\s*const data = await apiWrite\('post', ENDPOINTS\.documentReview\(doc\.id\), body\);/);
   assert.match(review, /badges\.refreshBadges\(\)/);
   assert.match(source('components/assistant/ConfirmDialog.jsx'), /return \{ reason: reasonRequiredText \}/);
 });
@@ -125,8 +140,10 @@ test('Return with note asks for the note in a confirmation; the badge reloads af
 test('the review shows on the Documents page and on the PR, payroll and expense attachments', () => {
   const page = source('pages/assistant/Documents.jsx');
   assert.match(page, /<th scope="col" className="ra-doc-review-head">Review<\/th>/);
-  assert.match(page, /<ReviewStatus review=\{doc\.review\} hint=\{!doc\.can_review\} \/>/);
-  assert.match(page, /<ReviewActions\s+doc=\{doc\}/);
+  assert.match(page, /<ReviewStatus review=\{doc\.review\} hint=\{!doc\.can_review\} compact \/>/);
+  // Mark reviewed / Return come from the row's action list (buttons, or the "⋯" menu at ≤768px).
+  assert.match(page, /else if \(key === 'review'\) review\.markReviewed\(doc\);/);
+  assert.match(page, /else if \(key === 'return'\) review\.startReturn\(doc\);/);
   // DocumentList is the attachment list of purchase requests, payroll and expenses.
   const list = source('components/leader/DocumentList.jsx');
   assert.match(list, /<ReviewStatus review=\{doc\.review\} hint=\{!doc\.can_review\} \/>/);

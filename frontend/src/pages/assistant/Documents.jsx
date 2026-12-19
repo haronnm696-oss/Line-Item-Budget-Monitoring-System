@@ -19,7 +19,10 @@ import Pagination from '../../components/common/Pagination';
 import ProjectDocumentsSection from '../../components/projects/ProjectDocumentsSection';
 import AddDocumentDialog from '../../components/assistant/AddDocumentDialog';
 import ConfirmDialog from '../../components/assistant/ConfirmDialog';
-import ReviewActions, { ReviewStatus } from '../../components/documents/DocumentReview';
+import { ReviewStatus } from '../../components/documents/DocumentReview';
+import { useDocumentReview } from '../../components/documents/useDocumentReview';
+import { RowMenu } from '../../components/ActionMenu';
+import { documentRowActions } from '../../lib/documentReview';
 
 const DOCUMENT_TYPES = [
   ['', 'All document types'],
@@ -80,6 +83,11 @@ export default function Documents() {
     ...(recordType ? { record: recordType } : {}),
   }).toString();
   const list = useApiData(picker.projectId ? `${ENDPOINTS.projectDocuments(picker.projectId)}${query ? `?${query}` : ''}` : null);
+  // The Project Leader's Mark reviewed / Return with note (one dialog for the buttons and the "⋯" menu).
+  const review = useDocumentReview({
+    onDone: (text) => { setNotice({ tone: 'ok', text }); list.retry(); },
+    onError: (text) => setNotice({ tone: 'error', text }),
+  });
   const documents = Array.isArray(list.data?.documents) ? list.data.documents : [];
   const filtered = Boolean(documentType || recordType);
   // The document a notification points at, and the page it is on.
@@ -157,7 +165,8 @@ export default function Documents() {
           emptyText={filtered ? 'No document matches these filters.' : 'No documents yet. Use "Add document", or attach receipts and quotations when you encode.'}
           isEmpty={documents.length === 0}
         >
-          <div className="pl-row pl-row-main ra-docs-layout">
+          {/* The table has the full width; the preview opens under it (ra-docs-layout is one column). */}
+          <div className="ra-docs-layout">
             <section className="program-card ld-list-card">
               <div className="ra-table-scroll">
                 <table className="program-table ld-table ra-table ra-doc-table">
@@ -168,8 +177,7 @@ export default function Documents() {
                       <th scope="col" className="ra-doc-type-head">Type</th>
                       <th scope="col" className="ra-doc-record-head">Record</th>
                       <th scope="col" className="ra-doc-review-head">Review</th>
-                      <th scope="col" className="ra-doc-by-head">Uploaded by</th>
-                      <th scope="col" className="ra-doc-date-head num">Date uploaded</th>
+                      <th scope="col" className="ra-doc-uploaded-head">Uploaded</th>
                       <th scope="col" className="ra-doc-actions-head">Actions</th>
                     </tr>
                   </thead>
@@ -178,6 +186,15 @@ export default function Documents() {
                       const missing = doc.available === false;
                       const canPreview = previewable(doc);
                       const showing = preview?.id === doc.id;
+                      const rowActions = documentRowActions(doc, { canPreview, showing });
+                      const run = (key) => {
+                        if (key === 'preview') setPreview(showing ? null : doc);
+                        else if (key === 'download') window.location.assign(apiUrl(doc.download_url));
+                        else if (key === 'review') review.markReviewed(doc);
+                        else if (key === 'return') review.startReturn(doc);
+                        else if (key === 'delete') { setNotice(null); setRemoving(doc); }
+                      };
+                      const busyRow = review.busyId === doc.id;
                       return (
                         <tr key={doc.id} className={showing ? 'ra-doc-on' : ''}>
                           <td data-label="Document" className="ra-doc-name-cell">
@@ -195,30 +212,41 @@ export default function Documents() {
                             ) : doc.shared ? <span>Project (shared)</span> : <span className="muted">—</span>}
                           </td>
                           <td data-label="Review" className="ra-doc-review-cell">
-                            {doc.review ? <ReviewStatus review={doc.review} hint={!doc.can_review} /> : <span className="muted">—</span>}
+                            {/* "Reviewed by …" is the badge's tooltip; the note of a returned file shows. */}
+                            {doc.review ? <ReviewStatus review={doc.review} hint={!doc.can_review} compact /> : <span className="muted">—</span>}
                           </td>
-                          <td data-label="Uploaded by" className="ra-doc-by-cell"><div className="ra-doc-record" title={uploaderText(doc)}>{uploaderText(doc)}</div></td>
-                          <td data-label="Date uploaded" className="num ra-doc-date-cell">{formatDate(doc.uploaded_at)}</td>
+                          <td data-label="Uploaded" className="ra-doc-uploaded-cell">
+                            <div className="ra-doc-record" title={uploaderText(doc)}>{uploaderText(doc)}</div>
+                            {/* The whole date, never cut ("Dec 19, 2026"). */}
+                            <div className="ra-doc-date">{formatDate(doc.uploaded_at)}</div>
+                          </td>
                           <td data-label="Actions" className="ra-doc-actions-cell">
-                            <div className="ld-doc-actions">
-                              <ReviewActions
-                                doc={doc}
-                                onDone={(text) => { setNotice({ tone: 'ok', text }); list.retry(); }}
-                                onError={(text) => setNotice({ tone: 'error', text })}
-                              />
-                              {canPreview && (
-                                <button type="button" className="program-btn sm" aria-pressed={showing} onClick={() => setPreview(showing ? null : doc)}>
-                                  {showing ? 'Hide' : 'Preview'}
-                                </button>
-                              )}
-                              {missing
-                                ? <span className="ld-file-missing" role="note"><span aria-hidden="true">⊘</span> File not available</span>
-                                : <a className="program-btn sm" href={apiUrl(doc.download_url)}>Download</a>}
-                              {doc.can_delete && (
-                                <button type="button" className="program-btn sm danger" onClick={() => { setNotice(null); setRemoving(doc); }}>
-                                  Delete<span className="pa-sr-only"> {doc.file_name}</span>
-                                </button>
-                              )}
+                            {missing && <span className="ld-file-missing" role="note"><span aria-hidden="true">⊘</span> File not available</span>}
+                            {/* Buttons at the end of the row; at ≤768px the same actions in a "⋯" menu. */}
+                            <div className="ld-doc-actions ra-doc-buttons">
+                              {rowActions.map((action) => (
+                                action.key === 'download' ? (
+                                  <a key={action.key} className="program-btn sm" href={apiUrl(doc.download_url)}>
+                                    {action.short}<span className="pa-sr-only"> {doc.file_name}</span>
+                                  </a>
+                                ) : (
+                                  <button
+                                    key={action.key}
+                                    type="button"
+                                    className={`program-btn sm${action.danger ? ' danger' : ''}`}
+                                    disabled={busyRow && ['review', 'return'].includes(action.key)}
+                                    {...(action.key === 'preview' ? { 'aria-pressed': showing } : {})}
+                                    onClick={() => run(action.key)}
+                                  >
+                                    {busyRow && action.key === 'review' ? 'Saving…' : action.short}
+                                    {action.key === 'return' && <span className="pa-sr-only"> with note</span>}
+                                    <span className="pa-sr-only"> {doc.file_name}</span>
+                                  </button>
+                                )
+                              ))}
+                            </div>
+                            <div className="ra-doc-menu">
+                              <RowMenu name={doc.file_name} options={rowActions.map((action) => ({ key: action.key, label: action.label, danger: action.danger, disabled: busyRow && ['review', 'return'].includes(action.key), onSelect: () => run(action.key) }))} />
                             </div>
                           </td>
                         </tr>
@@ -230,25 +258,27 @@ export default function Documents() {
               <Pagination page={currentPage} total={documents.length} perPage={DOCUMENTS_PER_PAGE} noun="documents" scrollTarget={top} onChange={(next) => update({ page: next > 1 ? String(next) : '' })} />
             </section>
 
-            <section className="program-card ra-preview-card" aria-live="polite">
-              <div className="program-card-head">
-                <div>
-                  <div className="program-card-title">Preview</div>
-                  {preview && <div className="program-card-sub">{preview.file_name}</div>}
-                </div>
-              </div>
-              {preview ? (
-                <div className="ld-preview">
-                  {String(preview.mime).startsWith('image/') ? (
-                    <img src={apiUrl(`${preview.download_url}?inline=1`)} alt={preview.file_name} />
-                  ) : (
-                    <iframe src={apiUrl(`${preview.download_url}?inline=1`)} title={`Preview of ${preview.file_name}`} />
-                  )}
-                </div>
-              ) : (
-                <p className="ld-empty">Nothing selected</p>
+            {/* Under the table, once a file is chosen (Preview on its row). */}
+            <div aria-live="polite">
+              {preview && (
+                <section className="program-card ra-preview-card">
+                  <div className="program-card-head">
+                    <div>
+                      <div className="program-card-title">Preview</div>
+                      <div className="program-card-sub">{preview.file_name}</div>
+                    </div>
+                    <button type="button" className="program-btn sm" onClick={() => setPreview(null)}>Close preview</button>
+                  </div>
+                  <div className="ld-preview">
+                    {String(preview.mime).startsWith('image/') ? (
+                      <img src={apiUrl(`${preview.download_url}?inline=1`)} alt={preview.file_name} />
+                    ) : (
+                      <iframe src={apiUrl(`${preview.download_url}?inline=1`)} title={`Preview of ${preview.file_name}`} />
+                    )}
+                  </div>
+                </section>
               )}
-            </section>
+            </div>
           </div>
         </LoadState>
         {/* MOA and Forms A/B/C: preview and download (the Program Leader uploads). */}
@@ -262,6 +292,7 @@ export default function Documents() {
           onSaved={(text) => { setAdding(false); setNotice({ tone: 'ok', text }); list.retry(); }}
         />
       )}
+      {review.dialog}
       {removing && (
         <ConfirmDialog
           title="Delete this document?"

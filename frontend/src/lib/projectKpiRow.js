@@ -68,10 +68,19 @@ export function projectKpiCards(kpis, releases) {
     {
       key: 'routing',
       label: 'In routing',
-      count: loaded ? inRouting : null,
+      count: loaded ? routingCount(inRouting, kpis) : null,
       sub: loaded ? routingSub(inRouting, kpis) : null,
     },
   ];
+}
+
+/**
+ * The In routing value: what moves through the offices plus the older
+ * expenses waiting for their check, so "0" never shows while something
+ * waits (the line under it splits the two). Both 0: "0".
+ */
+export function routingCount(inRouting, kpis) {
+  return inRouting + (Number(kpis?.awaiting_check) || 0);
 }
 
 /**

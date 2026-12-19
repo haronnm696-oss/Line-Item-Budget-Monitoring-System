@@ -87,7 +87,12 @@ test('KPI row: Total budget (maroon), Total spent, Remaining balance, Available 
   // Older expenses waiting for their check are named too (the RA Tracking count).
   assert.equal(projectKpiCards({ ...kpis, in_routing: 0, awaiting_check: 2 }, releases)[4].sub, '0 moving through the offices · 2 waiting for the check');
   assert.equal(projectKpiCards({ ...kpis, awaiting_check: 1 }, releases)[4].sub, '2 moving through the offices · 1 waiting for the check');
-  assert.equal(projectKpiCards({ ...kpis, awaiting_check: 1 }, releases)[4].count, 2);
+  // The value is the total, so it never reads "0" while something waits for its check.
+  const waitingOnly = projectKpiCards({ ...kpis, in_routing: 0, awaiting_check: 2 }, releases)[4];
+  assert.deepEqual([waitingOnly.count, waitingOnly.sub], [2, '0 moving through the offices · 2 waiting for the check']);
+  assert.equal(projectKpiCards({ ...kpis, awaiting_check: 1 }, releases)[4].count, 3);
+  const nothing = projectKpiCards({ ...kpis, in_routing: 0, awaiting_check: 0 }, releases)[4];
+  assert.deepEqual([nothing.count, nothing.sub], [0, 'Nothing moving through the offices']);
 });
 
 test('KPI row while loading: "—" for every figure, no lines and no bars', () => {

@@ -4348,28 +4348,44 @@ button.pp-menu-item{
 .program-card .ra-panel-actions{margin-top:14px}
 .program-tab.ra-tab-alert{color:var(--pg-risk)}
 .program-tab.ra-tab-alert::before{content:'⚠ '}
-.ra-docs-layout{align-items:start}
-/* The table needs the room: a 340px preview keeps all six columns inside the list card. */
-@media (min-width:901px){.ra-docs-layout{grid-template-columns:minmax(0,1fr) 340px}}
-.ra-table-scroll .ra-doc-table{min-width:900px}
-.ra-preview-card{position:sticky;top:16px}
-.ra-preview-card .ld-preview iframe{height:50vh}
-.ra-preview-card .ld-preview img{max-height:50vh}
-/* Documents table: the fixed widths keep every row's cells on the same left edge. */
+/*
+ * Documents (pages/assistant/Documents.jsx): the table has the full width
+ * and the preview opens under it, so at ≥1280px the six columns fit with no
+ * sideways scroll: 1280 - 270 sidebar - 68 page padding - 50 card - a
+ * scrollbar leaves ~875px, over the 840px floor (596px of fixed columns,
+ * the rest for Document and Record). One header per column, each clipped to
+ * its own cell, so none overlaps.
+ */
+.ra-docs-layout{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ra-table-scroll .ra-doc-table{min-width:840px}
+.ra-preview-card .ld-preview iframe{height:60vh}
+.ra-preview-card .ld-preview img{max-height:60vh}
+/* Fixed widths keep every row's cells on the same left edge; Document and Record share the rest. */
 .ra-doc-table{table-layout:fixed}
-.ra-doc-table th.ra-doc-name-head{width:160px}
-.ra-doc-table th.ra-doc-type-head{width:88px}
-.ra-doc-table th.ra-doc-by-head{width:150px}
-.ra-doc-table th.ra-doc-date-head{width:112px}
-/* The Project Leader's review (New / Reviewed / Returned, with the note). */
-.ra-doc-table th.ra-doc-review-head{width:150px}
+.ra-doc-table th{overflow:hidden;text-overflow:ellipsis}
+.ra-doc-table th.ra-doc-type-head{width:92px}
+/* The Project Leader's review (New / Reviewed / Returned; "Reviewed by …" is the badge's tooltip). */
+.ra-doc-table th.ra-doc-review-head{width:132px}
 .ra-doc-table .ra-doc-review-cell{white-space:normal}
-/* Preview, Download, (own uploads) Delete, and the Project Leader's Mark reviewed / Return with note. */
-.ra-doc-table th.ra-doc-actions-head{width:250px;text-align:right}
+/* Uploaded: the name on top (cut with "…", full name on hover), the whole date under it. */
+.ra-doc-table th.ra-doc-uploaded-head{width:140px}
+.ra-doc-date{margin-top:2px;font-size:12px;color:var(--pg2-muted);white-space:nowrap}
+/* Preview, Download, Mark reviewed, Return, Delete: always at the end of the row (they wrap, never hide). */
+.ra-doc-table th.ra-doc-actions-head{width:232px;text-align:right}
 .ra-doc-table .ld-doc-main span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ra-doc-record{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ra-doc-table .ra-doc-record a{color:var(--pg-brand);font-weight:650}
 .ra-doc-actions-cell .ld-doc-actions{justify-content:flex-end}
+.ra-doc-actions-cell .ld-file-missing{display:block;text-align:right;margin-bottom:4px}
+/* The "⋯" menu replaces the buttons at ≤768px. */
+.ra-doc-menu{display:none;justify-content:flex-end}
+@media (max-width:768px){
+  .ra-doc-buttons{display:none !important}
+  .ra-doc-menu{display:flex}
+  .ra-doc-actions-cell .ld-file-missing{text-align:left}
+}
+.doc-review-pill{display:inline-flex}
+.doc-review-pill[title]{cursor:help}
 .ra-doc-table tr.ra-doc-on,.ra-doc-table tr.ra-doc-on:hover{background:#FBF3DF}
 .ld-doc-main span a{color:var(--pg-brand);font-weight:650}
 .ra-own-docs{margin-top:14px;padding-top:12px;border-top:1px solid var(--pg2-line)}
@@ -4392,7 +4408,6 @@ button.pp-menu-item{
 @media (max-width: 900px){
   .ra-balance-grid,.ra-balance-grid.is-legacy{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ra-payroll-totals{grid-template-columns:1fr}
-  .ra-preview-card{position:static}
   /* The submissions table becomes one card per record. */
   .ra-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
   .ra-table,.ra-table tbody,.ra-table tr,.ra-table td{display:block;width:100%}
