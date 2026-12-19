@@ -4291,33 +4291,47 @@ button.pp-menu-item{
    full-width table, 8-10px rows, one line of description and one of
    sub-text cut with "…" (the full text is the cell's title and in the side
    panel), the reference and the amount never break. A row without wrapping
-   stays under about 64px. */
-.ra-table.is-compact td,.program-shell .ra-table.is-compact td{padding:9px 10px;vertical-align:middle;line-height:1.35}
+   stays under about 64px. No text ever leaves its own cell: every cell
+   clips (overflow:hidden) and keeps 12px on its right, so the Reference and
+   Description columns always have a clear gap. */
+.ra-table.is-compact td,.program-shell .ra-table.is-compact td{padding:9px 12px 9px 10px;vertical-align:middle;line-height:1.35;overflow:hidden}
+.ra-table.is-compact th,.program-shell .ra-table.is-compact th{padding-right:12px;overflow:hidden;text-overflow:ellipsis}
 .ra-table.is-compact .ra-ref,.ra-table.is-compact .ra-ref .ld-link{white-space:nowrap}
+/* A reference longer than 220px is cut with "…" (the full one is its title). */
+.ra-table.is-compact .ra-ref .ld-link,.ra-table.is-compact .ra-ref .ra-type{
+  display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;
+}
 .ra-table.is-compact .ld-amount{white-space:nowrap;text-align:right}
 .ra-table.is-compact .ra-desc,.ra-table.is-compact .ra-details,.ra-table.is-compact .ra-where,.ra-table.is-compact .ra-by{
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal;
 }
 .ra-table.is-compact .ra-desc{font-weight:600}
 .ra-table.is-compact .ra-details{margin-top:1px}
-.ra-table.is-compact .ra-where{font-size:12px;color:var(--pg-muted);margin-top:3px}
+.ra-table.is-compact .ra-where{font-size:12px;color:var(--pg-muted);margin-top:3px;max-width:200px}
+.ra-table.is-compact .ra-by{max-width:140px}
 .ra-table.is-compact .ra-row{cursor:pointer}
 .ra-table.is-compact .ra-row-resubmit{margin-top:4px}
 .ra-table.is-compact .tip-btn.is-plain{display:inline-flex;max-width:100%}
 .tip-btn.is-plain{text-decoration:none;border-radius:99px}
+/* Desktop: the Reference column is as wide as the longest reference on the
+   page (shrink to content, 120px to 220px); Amount fits its figures; Prepared
+   by and Status keep their width; Description takes the rest (max-width:0 lets
+   its one line end in "…" instead of widening the table). */
 @media (min-width:901px){
-  .ra-table.is-compact{table-layout:fixed}
-  .ra-table.is-compact th:nth-child(1){width:150px}
-  .ra-table.is-compact th:nth-child(3){width:128px}
+  .ra-table.is-compact{table-layout:auto}
+  .ra-table.is-compact th:nth-child(1),.ra-table.is-compact td.ra-ref{width:1%;min-width:120px}
+  .ra-table.is-compact .ra-ref .ld-link{min-width:120px}
+  .ra-table.is-compact td.ra-desc-cell{max-width:0}
+  .ra-table.is-compact th:nth-child(3),.ra-table.is-compact td.ld-amount{width:1%}
   .ra-table.is-compact th:nth-child(4){width:140px}
   .ra-table.is-compact th:nth-child(5){width:210px}
   .ra-table.is-compact th:nth-child(3){text-align:right}
   /* Project requests: Request, Amount, Prepared by, Status, actions. */
-  .rq-table.is-compact th:nth-child(1){width:auto}
-  .rq-table.is-compact th:nth-child(2){width:128px;text-align:right}
-  .rq-table.is-compact th:nth-child(3){width:150px;text-align:left}
+  .rq-table.is-compact th:nth-child(1){width:auto;min-width:0}
+  .rq-table.is-compact th:nth-child(2){width:1%;text-align:right}
+  .rq-table.is-compact th:nth-child(3){width:140px;text-align:left}
   .rq-table.is-compact th:nth-child(4){width:130px}
-  .rq-table.is-compact th:nth-child(5){width:190px}
+  .rq-table.is-compact th:nth-child(5),.rq-table.is-compact td.rq-actions{width:1%}
 }
 .rq-table .ld-doc-actions{flex-wrap:nowrap}
 @media (max-width:900px){
