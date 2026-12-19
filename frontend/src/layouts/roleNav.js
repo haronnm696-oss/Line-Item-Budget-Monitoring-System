@@ -16,6 +16,8 @@ export const PROGRAM_NAV = [
   {
     label: 'Records',
     items: [
+      // Every project's disbursements in one list (read only).
+      { to: '/program-disbursements', label: 'List of disbursements', icon: 'disbursements' },
       { to: '/program-reports', label: 'Reports', icon: 'reports' },
       { to: '/program-audit', label: 'Audit log', icon: 'audit' },
     ],
@@ -40,7 +42,8 @@ export const ROLE_NAV = {
         // (the Project Leader adds documents only).
         { to: '/purchase-requests', label: 'Purchase requests', icon: 'cart' },
         { to: '/payroll', label: 'Payroll', icon: 'payroll' },
-        { to: '/documents', label: 'Documents', icon: 'documents' },
+        // Badge: the Research Assistants' files not reviewed yet ("New").
+        { to: '/documents', label: 'Documents', icon: 'documents', badge: 'documents' },
       ],
     },
     {

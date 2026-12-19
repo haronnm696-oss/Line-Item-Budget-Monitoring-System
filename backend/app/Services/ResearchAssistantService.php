@@ -230,9 +230,12 @@ class ResearchAssistantService
 
         $typeOf = array_flip(array_map(fn ($class) => (new $class())->getMorphClass(), $classes));
         $roles = $this->memberRoles($project);
+        // The Project Leader's review of the Research Assistants' files (New / Reviewed / Returned).
+        $assistants = DocumentReviewService::assistantIds((int) $project->id);
+        $documents->loadMissing('reviewer');
 
         return [
-            'documents' => $documents->map(function (Document $document) use ($typeOf, $roles, $user) {
+            'documents' => $documents->map(function (Document $document) use ($typeOf, $roles, $user, $assistants, $project) {
                 $type = $typeOf[$document->documentable_type] ?? null;
                 $owner = $document->documentable;
                 $row = \App\Http\Controllers\DocumentController::row($document);
@@ -253,7 +256,7 @@ class ResearchAssistantService
                     'shared' => $owner instanceof Project,
                     // Only the person who uploaded it, while its record allows it.
                     'can_delete' => (int) $document->uploaded_by === (int) $user->id && ! ($rules['locked'] ?? false),
-                ];
+                ] + DocumentReviewService::payload($document, $assistants, $user, $project);
             })->values()->all(),
         ];
     }

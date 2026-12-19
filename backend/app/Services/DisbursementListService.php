@@ -34,9 +34,80 @@ class DisbursementListService
     public function list(Project $project, User $viewer, array $filters = []): array
     {
         $withPeople = $viewer->canSeePersonnelPay($project);
-        $all = $this->expenseRows($project)->concat($this->legacyPayrollRows($project));
-        $years = $all->pluck('date')->filter()->map(fn ($date) => (int) substr($date, 0, 4))->unique()->sortDesc()->values()->all();
+        $all = $this->rowsOf([(int) $project->id]);
+        [$rows, $years] = $this->filtered($all, $filters, $withPeople);
 
+        return [
+            'disbursements' => $rows,
+            'meta' => $this->meta($rows, $filters, $years, $withPeople),
+            'line_items' => $project->libCategories()->orderBy('category_type')->orderBy('id')->get()
+                ->map(fn ($item) => ['id' => $item->id, 'name' => $item->line_item_name, 'type' => $item->category_type])->values()->all(),
+        ];
+    }
+
+    /**
+     * The Program Leader's List of disbursements: every project in one list
+     * (read only), each row with its project (code and title). Filters:
+     * project, year, month or quarter. Archived projects are left out
+     * unless a year is chosen (their rows of that year show) or the project
+     * itself is chosen. The years offered include the archived projects'.
+     *
+     * @param array{project?: int|null, year?: int|null, month?: int|null, quarter?: int|null} $filters
+     * @return array<string, mixed>
+     */
+    public function listForProgram(User $viewer, array $filters = []): array
+    {
+        $projects = Project::query()->orderBy('code')->orderBy('id')->get(['id', 'code', 'title', 'archived_at']);
+        $all = $this->rowsOf($projects->pluck('id')->map(fn ($id) => (int) $id)->all());
+
+        $chosen = ! empty($filters['project']) ? (int) $filters['project'] : null;
+        $archived = $projects->filter(fn (Project $p) => $p->isArchived())->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $shown = $all->filter(fn (array $row) => $chosen
+            ? $row['project_id'] === $chosen
+            : (! in_array($row['project_id'], $archived, true) || ! empty($filters['year'])));
+
+        [$rows, $years] = $this->filtered($shown, array_diff_key($filters, ['project' => true]), true);
+        // Every year with a disbursement, archived projects too, so their year can be chosen.
+        $years = $this->yearsOf($chosen ? $shown : $all);
+
+        $byId = $projects->keyBy('id');
+        $rows = array_map(function (array $row) use ($byId) {
+            $project = $byId[$row['project_id']] ?? null;
+
+            return $row + ['project' => $project ? [
+                'id' => (int) $project->id,
+                'code' => $project->code,
+                'title' => $project->title,
+                'archived' => $project->isArchived(),
+            ] : null];
+        }, $rows);
+
+        return [
+            'disbursements' => $rows,
+            'meta' => $this->meta($rows, $filters, $years, true),
+            'projects' => $projects->map(fn (Project $p) => [
+                'id' => (int) $p->id,
+                'code' => $p->code,
+                'title' => $p->title,
+                'archived' => $p->isArchived(),
+            ])->values()->all(),
+        ];
+    }
+
+    /** Every spent row of these projects (expenses, then payroll verified before routing). */
+    private function rowsOf(array $projectIds): Collection
+    {
+        return $this->expenseRows($projectIds)->concat($this->legacyPayrollRows($projectIds));
+    }
+
+    /**
+     * Rows matching the filters, newest first (with the people paid when
+     * the viewer may see them), and the years of all the rows.
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: array<int, int>}
+     */
+    private function filtered(Collection $all, array $filters, bool $withPeople): array
+    {
         $rows = $all->filter(fn (array $row) => $this->matches($row, $filters))
             ->sortBy([['date', 'desc'], ['sort_key', 'desc']])
             ->values();
@@ -49,23 +120,31 @@ class DisbursementListService
         }
 
         return [
-            'disbursements' => $rows->map(fn (array $row) => array_diff_key($row, ['sort_key' => true]))->values()->all(),
-            'meta' => [
-                'count' => $rows->count(),
-                'amount' => round((float) $rows->sum('amount'), 2),
-                'filters' => array_filter($filters, fn ($value) => $value !== null && $value !== ''),
-                'years' => $years,
-                'shows_people' => $withPeople,
-            ],
-            'line_items' => $project->libCategories()->orderBy('category_type')->orderBy('id')->get()
-                ->map(fn ($item) => ['id' => $item->id, 'name' => $item->line_item_name, 'type' => $item->category_type])->values()->all(),
+            $rows->map(fn (array $row) => array_diff_key($row, ['sort_key' => true]))->values()->all(),
+            $this->yearsOf($all),
+        ];
+    }
+
+    private function yearsOf(Collection $rows): array
+    {
+        return $rows->pluck('date')->filter()->map(fn ($date) => (int) substr($date, 0, 4))->unique()->sortDesc()->values()->all();
+    }
+
+    private function meta(array $rows, array $filters, array $years, bool $withPeople): array
+    {
+        return [
+            'count' => count($rows),
+            'amount' => round((float) collect($rows)->sum('amount'), 2),
+            'filters' => array_filter($filters, fn ($value) => $value !== null && $value !== ''),
+            'years' => $years,
+            'shows_people' => $withPeople,
         ];
     }
 
     /** Verified expenses (every source), one row each. */
-    private function expenseRows(Project $project): Collection
+    private function expenseRows(array $projectIds): Collection
     {
-        return ProjectFinancialService::onlySpent($project->expenses())
+        return ProjectFinancialService::onlySpent(Expense::query()->whereIn('project_id', $projectIds))
             ->with(['libCategory', 'recordedBy', 'purchaseRequest.requestedBy', 'payrollBatch.preparedBy'])
             ->get()
             ->map(function (Expense $expense) {
@@ -82,6 +161,7 @@ class DisbursementListService
                     'kind' => $source === Expense::SOURCE_PAYROLL ? 'payroll' : 'expense',
                     'source' => $source,
                     'id' => 'expense-' . $expense->id,
+                    'project_id' => (int) $expense->project_id,
                     'expense_id' => $expense->id,
                     'date' => ($expense->date_issued ?? $expense->expense_date)?->toDateString(),
                     'check_no' => $expense->check_no,
@@ -101,13 +181,14 @@ class DisbursementListService
     }
 
     /** Payroll verified before routing: one row per batch and line item, no check number. */
-    private function legacyPayrollRows(Project $project): Collection
+    private function legacyPayrollRows(array $projectIds): Collection
     {
-        return ProjectFinancialService::payrollEntries([(int) $project->id])
+        return ProjectFinancialService::payrollEntries($projectIds)
             ->map(fn (array $entry) => [
                 'kind' => 'payroll',
                 'source' => 'payroll_verified',
                 'id' => $entry['key'],
+                'project_id' => $entry['project_id'],
                 'expense_id' => null,
                 'date' => $entry['date'],
                 'check_no' => null,

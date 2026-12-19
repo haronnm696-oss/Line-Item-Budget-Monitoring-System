@@ -34,7 +34,9 @@ test('Documents columns: fixed widths so rows align; name/meta and record trunca
   assert.match(css, /\.ra-doc-table th\.ra-doc-date-head\{width:112px\}/);
   assert.match(css, /\.ra-doc-table th\.ra-doc-actions-head\{width:250px;text-align:right\}/);
   // The doc table has its own floor and the list gets the wider column of the layout.
-  assert.match(css, /\.ra-table-scroll \.ra-doc-table\{min-width:760px\}/);
+  // Wider since the Review column (New / Reviewed / Returned).
+  assert.match(css, /\.ra-table-scroll \.ra-doc-table\{min-width:900px\}/);
+  assert.match(css, /\.ra-doc-table th\.ra-doc-review-head\{width:150px\}/);
   assert.match(css, /\.ra-table-scroll \.ra-doc-table\{min-width:0\}/);
   assert.match(css, /@media \(min-width:901px\)\{\.ra-docs-layout\{grid-template-columns:minmax\(0,1fr\) 340px\}\}/);
   assert.match(css, /\.ra-doc-table \.ld-doc-main span\{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis\}/);

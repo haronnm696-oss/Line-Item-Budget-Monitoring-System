@@ -30,6 +30,7 @@ import ProgramProjectDetail from './pages/program/ProgramProjectDetail';
 import ProgramReports from './pages/program/ProgramReports';
 import ProgramExecutiveReport from './pages/program/ProgramExecutiveReport';
 import ProgramAudit from './pages/program/ProgramAudit';
+import ProgramDisbursements from './pages/program/ProgramDisbursements';
 import ProgramUsers from './pages/program/ProgramUsers';
 import AssistantExpenses from './pages/assistant/AssistantExpenses';
 import AssistantPayroll from './pages/assistant/AssistantPayroll';
@@ -142,6 +143,7 @@ export default function App() {
               <Route path="/program-reports" element={<ProgramReports />} />
               <Route path="/program-reports/executive" element={<ProgramExecutiveReport />} />
               <Route path="/program-audit" element={<ProgramAudit />} />
+              <Route path="/program-disbursements" element={<ProgramDisbursements />} />
               <Route path="/program-users" element={<ProgramUsers />} />
 
               {/* Legacy bookmarks land inside the new shell. */}

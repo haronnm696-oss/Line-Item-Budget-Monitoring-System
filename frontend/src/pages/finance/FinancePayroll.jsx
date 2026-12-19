@@ -8,6 +8,8 @@ import { formatDateTime } from '../../lib/datetime';
 import LoadState from '../../components/LoadState';
 import ProjectHeader from '../../components/ProjectHeader';
 import StagePill from '../../components/assistant/StagePill';
+import CheckDetails from '../../components/assistant/CheckDetails';
+import { checkRows } from '../../lib/routing';
 import RoutingTimeline from '../../components/assistant/RoutingTimeline';
 import DetailModal from '../../components/DetailModal';
 import DocumentList from '../../components/leader/DocumentList';
@@ -69,6 +71,10 @@ export default function FinancePayroll() {
                         {batch.blocked_text
                           ? <div className="ra-next fin-blocked">⊘ {batch.blocked_text}</div>
                           : batch.next_step && <div className="ra-next">{batch.next_step}</div>}
+                        {/* Paid: the check, on the row too. */}
+                        {checkRows(batch.routing).length > 0 && (
+                          <div className="project-code">{checkRows(batch.routing).map((row) => `${row.label} ${row.value}`).join(' · ')}</div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -95,8 +101,8 @@ export default function FinancePayroll() {
               <div><dt>People</dt><dd>{opened.details}</dd></div>
               <div><dt>Prepared by</dt><dd>{opened.submitted_by?.name ?? '—'}</dd></div>
               {opened.routing?.routed_at && <div><dt>Routing started</dt><dd>{formatDateTime(opened.routing.routed_at)}</dd></div>}
-              {opened.routing?.check_no && <div><dt>Check no.</dt><dd>{opened.routing.check_no}</dd></div>}
             </dl>
+            <CheckDetails routing={opened.routing} />
             {opened.next_step && <p className="ld-waiting"><span aria-hidden="true">◷</span> {opened.next_step}</p>}
             {opened.routing && (opened.routing.routed_at || (opened.routing.steps ?? []).length > 0) && <RoutingTimeline routing={opened.routing} />}
             <h3 className="ld-panel-sub">Payroll files</h3>

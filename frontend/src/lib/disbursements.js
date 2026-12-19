@@ -51,6 +51,48 @@ export function disbursementQuery(filters) {
   return text ? `?${text}` : '';
 }
 
+/**
+ * The Program Leader's list of every project (GET /program/disbursements):
+ * the date filters plus a project id ('' or null: all projects).
+ */
+export function programDisbursementQuery(filters) {
+  const base = disbursementQuery(filters);
+  const project = whole(filters?.project, 1, Number.MAX_SAFE_INTEGER);
+  if (!project) return base;
+  return `${base ? `${base}&` : '?'}project=${project}`;
+}
+
+/** "PRJ-001 · Title" (with "(archived)"), or "—". */
+export function projectLabel(project) {
+  if (!project) return '—';
+  const text = [project.code, project.title].filter(Boolean).join(' · ') || '—';
+  return project.archived ? `${text} (archived)` : text;
+}
+
+/** The CSV columns of the List of disbursements (Project first on the Program Leader's list). */
+export function disbursementCsvRows(rows, { withProject = false } = {}) {
+  return (rows ?? []).map((row) => ({
+    ...(withProject ? { 'Project code': row.project?.code ?? '', 'Project title': row.project?.title ?? '' } : {}),
+    'Date issued': row.date ?? '',
+    'Check no.': row.check_no ?? '',
+    Payee: payeeText(row) === '—' ? '' : payeeText(row),
+    Purpose: row.purpose ?? '',
+    Reference: row.reference ?? '',
+    'Line item': row.line_item ?? '',
+    Category: row.category ?? '',
+    Amount: Number(row.amount) || 0,
+    'Prepared by': row.prepared_by ?? '',
+  }));
+}
+
+/** The headers of disbursementCsvRows, in order. */
+export function disbursementCsvHeaders({ withProject = false } = {}) {
+  return [
+    ...(withProject ? ['Project code', 'Project title'] : []),
+    'Date issued', 'Check no.', 'Payee', 'Purpose', 'Reference', 'Line item', 'Category', 'Amount', 'Prepared by',
+  ];
+}
+
 /** "October–December 2026", "March 2026", "2026", "All dates". */
 export function filterLabel(filters) {
   const { year, month, quarter } = readFilters(filters);

@@ -39,6 +39,22 @@ class DisbursementController extends Controller
     }
 
     /**
+     * GET /api/program/disbursements?project=&year=&month=&quarter= — the
+     * Program Leader's List of disbursements of every project (read only).
+     */
+    public function programIndex(Request $request)
+    {
+        $filters = $request->validate([
+            'project' => ['nullable', 'integer', Rule::exists('projects', 'id')],
+            'year' => ['nullable', 'integer', 'between:2000,2100'],
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            'quarter' => ['nullable', 'integer', 'between:1,4', 'prohibits:month'],
+        ]);
+
+        return response()->json($this->list->listForProgram($request->user(), $filters));
+    }
+
+    /**
      * GET /api/projects/{project}/routing — purchase requests and payroll in
      * routing, with their office. The Research Assistant, Project Leader,
      * Finance/Admin and the Program Leader.

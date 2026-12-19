@@ -21,6 +21,7 @@ const FOCUSABLE = 'button:not([disabled]), textarea:not([disabled]), input:not([
  *   was typed, is under it).
  * - With `reasonLabel` a reason is required (for example cancelling an
  *   approved purchase request); the server checks it too.
+ *   `reasonRequiredText` is the message when it is left empty.
  * - Accessibility: on open the reason field, else Cancel / Back, has focus,
  *   so Enter never confirms by accident; Escape is Cancel / Back (only this
  *   dialog closes, not the form or panel under it); Tab stays inside; focus
@@ -41,6 +42,7 @@ export default function ConfirmDialog({
   cancelLabel = review ? 'Back' : 'Cancel',
   danger = false,
   reasonLabel = null,
+  reasonRequiredText = 'A reason is required.',
   busy = false,
   onClose,
   onConfirm,
@@ -52,7 +54,7 @@ export default function ConfirmDialog({
   // Where focus goes on open, decided once (the dialog mounts when it opens).
   const focusTarget = useRef(confirmFocusTarget({ reasonLabel }));
   const problems = useSubmitErrors({ reason }, () => {
-    if (reasonLabel && !reason.trim()) return { reason: 'A reason is required.' };
+    if (reasonLabel && !reason.trim()) return { reason: reasonRequiredText };
     return {};
   });
   const { errors } = problems;

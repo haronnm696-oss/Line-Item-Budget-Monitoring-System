@@ -31,6 +31,7 @@ export const ROUTE_ROLES = {
   '/program-reports': ['PRG'],
   '/program-reports/executive': ['PRG'],
   '/program-audit': ['PRG'],
+  '/program-disbursements': ['PRG'],
   '/program-users': ['PRG'],
   '/program-leader-dashboard': ['PRG'],
   '/dashboard/program-leader': ['PRG'],

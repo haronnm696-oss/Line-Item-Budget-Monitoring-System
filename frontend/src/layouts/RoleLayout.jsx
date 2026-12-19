@@ -14,15 +14,17 @@ import { ROLE_NAV } from './roleNav';
 const BADGE_LABEL = {
   requests: (count) => `${count} request${count === 1 ? '' : 's'} decided since you last looked`,
   tracking: (count) => `${count} in routing or waiting for a check`,
+  documents: (count) => `${count} new document${count === 1 ? '' : 's'} to review`,
 };
 
 /** Which badge endpoint each role uses, and how its counts map to nav badges. */
 const BADGE_SOURCE = {
-  // Project Leader: Project requests = decisions not seen yet (nothing waits for their review).
+  // Project Leader: Project requests = decisions not seen yet; Documents = the
+  // Research Assistants' files still "New" (the review never holds up routing).
   PL: {
     role: 'project-leader',
     url: ENDPOINTS.leaderBadges,
-    read: (data) => ({ requests: Number(data?.requests) || 0 }),
+    read: (data) => ({ requests: Number(data?.requests) || 0, documents: Number(data?.documents) || 0 }),
   },
   // Research Assistant: Tracking = in routing or waiting for a check (same query as the Overview KPI).
   RA: {

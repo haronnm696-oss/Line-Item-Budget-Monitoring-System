@@ -27,6 +27,7 @@ import DocumentList from '../../components/leader/DocumentList';
 import AssistantRecordPanel from '../../components/assistant/AssistantRecordPanel';
 import StagePill from '../../components/assistant/StagePill';
 import RoutingTimeline from '../../components/assistant/RoutingTimeline';
+import CheckDetails from '../../components/assistant/CheckDetails';
 import { useRecordActions } from '../../components/assistant/useRecordActions';
 import ConfirmDialog from '../../components/assistant/ConfirmDialog';
 import { peso } from '../../components/money';
@@ -231,7 +232,8 @@ export default function AssistantPayroll() {
                 <section className="program-card">
                   <div className="program-card-head">
                     <div>
-                      <div className="program-card-title">Prepare the {label} payroll</div>
+                      {/* Only the Research Assistant prepares it; everyone else reads "<month> payroll". */}
+                      <div className="program-card-title">{encode ? `Prepare the ${label} payroll` : `${label} payroll`}</div>
                       <div className="program-card-sub">Honorarium × months effective</div>
                     </div>
                   </div>
@@ -278,6 +280,8 @@ export default function AssistantPayroll() {
                       </div>
                       <StagePill status={batch.workflow_status} />
                     </div>
+                    {/* Paid: the Cashier's check (Check no., Date issued, Recorded by), for every reader. */}
+                    {batch.workflow_status === 'paid' && <CheckDetails routing={record?.routing} />}
 
                     {record && returnedLine(record) ? (
                       <div className="program-banner error ld-return-banner" role="note"><b>Returned.</b> {returnedLine(record)}</div>
