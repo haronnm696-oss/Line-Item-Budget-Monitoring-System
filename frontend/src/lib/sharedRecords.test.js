@@ -46,7 +46,9 @@ test('Project Leader and Research Assistant: "Add document" on Documents; Delete
   const page = source('pages/assistant/Documents.jsx');
   assert.match(page, /\{picker\.projectId && canAddDocument\(role\) && \(/);
   assert.match(page, />Add document<\/button>/);
-  assert.match(page, /\{doc\.can_delete && \(/);
+  // Delete is in the row's actions only when the server says the file is yours (can_delete).
+  assert.match(source('lib/documentReview.js'), /if \(doc\?\.can_delete\) list\.push\(\{ key: 'delete'/);
+  assert.match(page, /else if \(key === 'delete'\) \{ setNotice\(null\); setRemoving\(doc\); \}/);
   assert.match(page, /<ConfirmDialog\s+title="Delete this document\?"/);
   assert.match(page, /apiWrite\('delete', ENDPOINTS\.document\(doc\.id\)\)/);
 });
